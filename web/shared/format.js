@@ -1,0 +1,44 @@
+export const TZ = 'Asia/Kolkata'
+
+export function rupees(paise) {
+  if (paise === null || paise === undefined) return ''
+  return '₹' + (paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })
+}
+
+export function when(iso, opts = {}) {
+  if (!iso) return ''
+  return new Date(iso).toLocaleString('en-IN', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short', ...opts })
+}
+
+export function timeOnly(iso) {
+  return iso ? new Date(iso).toLocaleTimeString('en-IN', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }) : ''
+}
+
+export function dayLabel(isoDay) {
+  return new Date(isoDay + 'T00:00:00+05:30').toLocaleDateString('en-IN', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' })
+}
+
+// Today's date in India as YYYY-MM-DD, plus n days.
+export function indiaDay(n = 0) {
+  const d = new Date(Date.now() + n * 86400000)
+  return d.toLocaleDateString('en-CA', { timeZone: TZ })
+}
+
+export function hhmmPlus(hhmm, hours) {
+  const [h, m] = hhmm.split(':').map(Number)
+  const t = h * 60 + m + hours * 60
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`
+}
+
+export const statusText = {
+  requested: 'Waiting for the companion',
+  accepted: 'Accepted, waiting for payment',
+  paid: 'Paid and confirmed',
+  in_progress: 'In progress',
+  completed: 'Completed',
+  declined: 'Declined',
+  expired: 'Expired',
+  cancelled: 'Cancelled',
+  no_show: 'No-show',
+  disputed: 'Under review',
+}

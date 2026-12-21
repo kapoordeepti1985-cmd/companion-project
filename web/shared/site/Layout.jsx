@@ -1,0 +1,136 @@
+import { BrandLogo } from './Logo.jsx'
+import { useEffect, useState } from 'react'
+import { Link, NavLink, useLocation } from 'react-router-dom'
+import { useAuth } from '../auth.jsx'
+import '../landing.css'
+
+// Sets the browser title and the search-engine description for a page.
+export function useMeta(title, description) {
+  useEffect(() => {
+    document.title = title
+    let m = document.querySelector('meta[name="description"]')
+    if (!m) { m = document.createElement('meta'); m.name = 'description'; document.head.appendChild(m) }
+    if (description) m.content = description
+  }, [title, description])
+}
+
+// Header, footer and scroll handling shared by every public page.
+export default function SiteLayout({ site, children }) {
+  const { user } = useAuth()
+  const { pathname, hash } = useLocation()
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    setOpen(false)
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
+    else window.scrollTo(0, 0)
+  }, [pathname, hash])
+  return (
+    <div className="lp">
+      {site.ticker && (
+        <div className="lp-ticker" aria-label="Announcements">
+          <div className="lp-ticker-track">
+            {[0, 1].map((k) => <span key={k} aria-hidden={k === 1}>{site.ticker.map((t) => <em key={t}>{t}</em>)}</span>)}
+          </div>
+        </div>
+      )}
+      <header className="lp-nav">
+        <div className="lp-wrap lp-nav-in">
+          <Link to="/" className="lp-logo" aria-label={site.brand}><BrandLogo brand={site.brand} /></Link>
+          <nav className={open ? 'lp-links open' : 'lp-links'}>
+            {site.nav.map(([to, label]) => to.includes('#') ? <Link key={to} to={to}>{label}</Link> : <NavLink key={to} to={to} end={to === '/'}>{label}</NavLink>)}
+          </nav>
+          {user
+            ? <Link to="/" className="lp-btn lp-btn-sm">Open app</Link>
+            : <><Link to="/signin" className="lp-signin">Sign in</Link><Link to={site.home.ctas[0][0]} className="lp-btn lp-btn-sm">{site.registerLabel || 'Join free'}</Link></>}
+          <button className="lp-burger" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>☰</button>
+        </div>
+      </header>
+      <main>{children}</main>
+      <SiteFooter site={site} />
+      <CookieConsent />
+    </div>
+  )
+}
+
+// Cookie choice banner. The choice is kept in this browser only.
+const CONSENT_KEY = 'cookie-consent-v1'
+function readConsent() { try { return JSON.parse(localStorage.getItem(CONSENT_KEY)) } catch { return null } }
+function CookieConsent() {
+  const [choice, setChoice] = useState(readConsent)
+  const [custom, setCustom] = useState(false)
+  const [analytics, setAnalytics] = useState(true)
+  if (choice) return null
+  const save = (c) => { const v = { ...c, at: new Date().toISOString() }; try { localStorage.setItem(CONSENT_KEY, JSON.stringify(v)) } catch { /* private mode */ } setChoice(v) }
+  return (
+    <div className="lp-cookie" role="dialog" aria-label="Cookie preferences">
+      <div className="lp-cookie-head">
+        <span className="lp-cookie-ico" aria-hidden="true">🛡️</span>
+        <div>
+          <h3>Your privacy, your choice</h3>
+          <p>We use essential cookies to keep you signed in and secure. With your OK we also use simple analytics to see which pages help people. We never sell your data or follow you around other websites.</p>
+        </div>
+      </div>
+      {custom && (
+        <div className="lp-cookie-opts">
+          <label><span>Essential<small>Sign-in, security and your settings. Always on.</small></span><input type="checkbox" checked disabled /></label>
+          <label><span>Analytics<small>Anonymous page counts that help us improve.</small></span><input type="checkbox" checked={analytics} onChange={(e) => setAnalytics(e.target.checked)} /></label>
+        </div>
+      )}
+      <div className="lp-cookie-btns">
+        {custom
+          ? <button className="lp-cookie-all" onClick={() => save({ essential: true, analytics })}>Save my choice</button>
+          : <button className="lp-cookie-all" onClick={() => save({ essential: true, analytics: true })}>Accept all</button>}
+        <button className="lp-cookie-ess" onClick={() => save({ essential: true, analytics: false })}>Essential only</button>
+        {!custom && <button className="lp-cookie-link" onClick={() => setCustom(true)}>Customise</button>}
+      </div>
+    </div>
+  )
+}
+
+function SiteFooter({ site }) {
+  return (
+    <footer className="lp-foot">
+      <div className="lp-wrap lp-foot-grid">
+        <div>
+          <Link to="/" className="lp-logo" aria-label={site.brand}><BrandLogo brand={site.brand} /></Link>
+          <p>{site.footerTagline}</p>
+          <p className="lp-small">18+ only. © {new Date().getFullYear()} {site.brand}.</p>
+        </div>
+        {site.footerColumns.map(([title, links]) => (
+          <nav key={title}>
+            <b>{title}</b>
+            {links.map(([to, label]) => <Link key={to} to={to}>{label}</Link>)}
+          </nav>
+        ))}
+      </div>
+    </footer>
+  )
+}
+
+// A plain page heading block used by the inner pages.
+export function PageHead({ eyebrow, title, lead, photo, children }) {
+  return (
+    <section className={photo ? 'lp-pagehead lp-pagehead-photo' : 'lp-pagehead'}>
+      {photo && <img className="lp-pagehead-img" src={`https://images.unsplash.com/${photo}?auto=format&fit=crop&w=1800&q=70`} alt="" />}
+      <div className="lp-wrap lp-narrow lp-pagehead-in">
+        {eyebrow && <p className="lp-pill"><span className="lp-dot" />{eyebrow}</p>}
+        <h1 className="lp-h1 lp-h1-sm">{title}</h1>
+        {lead && <p className="lp-sub">{lead}</p>}
+        {children}
+      </div>
+    </section>
+  )
+}
+
+export function CtaBand({ title, text, to, label, photo }) {
+  return (
+    <section className={photo ? 'lp-final lp-final-has' : 'lp-final'}>
+      {photo && <img className="lp-final-img" src={`https://images.unsplash.com/${photo}?auto=format&fit=crop&w=1800&q=70`} alt="" loading="lazy" />}
+      <div className="lp-wrap lp-narrow lp-final-in">
+        <h2 className="lp-h2">{title}</h2>
+        {text && <p className="lp-lead">{text}</p>}
+        <Link to={to} className="lp-btn lp-btn-light">{label} →</Link>
+      </div>
+    </section>
+  )
+}

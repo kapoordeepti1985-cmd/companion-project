@@ -1,0 +1,15 @@
+# One image for all six Python services; docker-compose picks the module per container.
+FROM python:3.12-slim
+WORKDIR /app
+COPY services/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY services/ ./services/
+COPY db/ ./db/
+# run as a normal user, not root
+RUN useradd --system --uid 10001 app && mkdir -p /data/media && chown -R app /data
+USER app
+WORKDIR /app/services
+ENV PYTHONUNBUFFERED=1
+# SERVICE is e.g. auth_service; PORT is its port
+# WORKERS = processes per service (each handles many requests at once with its own thread pool and DB pool)
+CMD ["sh", "-c", "uvicorn ${SERVICE}.main:app --host 0.0.0.0 --port ${PORT} --workers ${WORKERS:-1} --proxy-headers --forwarded-allow-ips='*' --no-server-header --timeout-keep-alive 30"]

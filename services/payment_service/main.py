@@ -1,0 +1,468 @@
+"""Payment service (companion app): booking payments, holding money until the booking ends,
+companion payouts and refunds. Port 8006.
+
+With the manual UPI provider every money movement is done by a person on the admin screen:
+confirming a payment, paying a companion, sending a refund. This service keeps the record."""
+from __future__ import annotations
+
+import datetime as dt
+import uuid
+
+from fastapi import Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from common import audit, internal
+from common.config import settings
+from common.security import CurrentUser, current_user, require_admin, require_internal
+from common.store import get_store
+from common.web import create_app, jsonable, new_id, now
+
+from . import razorpay
+from .providers import UPI_RE, provider, upi_link
+
+app = create_app("payment-service")
+
+from .membership import razorpay_live, router as membership_router  # noqa: E402
+
+app.include_router(membership_router)
+OPEN = ("created", "submitted", "captured")
+
+
+def _latest(booking_id) -> dict | None:
+    rows = get_store().select("booking_payments", {"booking_id": booking_id})
+    rows.sort(key=lambda r: r["created_at"], reverse=True)
+    return rows[0] if rows else None
+
+
+def _set_status(p: dict, status: str, extra: dict | None = None, reference: str | None = None):
+    s = get_store()
+    s.update("booking_payments", {"booking_id": p["booking_id"], "payment_id": p["payment_id"]}, {"status": status, **(extra or {})})
+    s.delete("payments_by_status", {"status": p["status"], "created_at": p["created_at"], "booking_id": p["booking_id"]})
+    s.insert("payments_by_status", {"status": status, "created_at": p["created_at"], "booking_id": p["booking_id"],
+                                    "payment_id": p["payment_id"], "amount_paise": p["amount_paise"],
+                                    "reference": reference if reference is not None else p.get("provider_payment_id")})
+
+
+def _payment_out(p: dict | None, include_instructions: bool) -> dict | None:
+    if not p:
+        return None
+    out = jsonable(p)
+    is_rz = (p.get("provider_order_id") or "").startswith("order_")
+    out["provider"] = "razorpay" if is_rz else settings.payment_provider
+    if include_instructions and p["status"] in ("created", "submitted"):
+        if is_rz:
+            on, mode = razorpay_live()
+            kid, _ = razorpay.keys(mode)
+            out["instructions"] = {"method": "razorpay", "key": kid, "order_id": p["provider_order_id"],
+                                   "amount_paise": p["amount_paise"], "currency": "INR"}
+        else:
+            out["instructions"] = provider().create(str(p["booking_id"]), p["amount_paise"])["instructions"]
+    return out
+
+
+def _booking_via_razorpay() -> tuple[bool, str]:
+    from .membership import pay_settings
+    on, mode = razorpay_live()
+    return on and pay_settings().get("booking_method") == "razorpay", mode
+
+
+def _booking(booking_id) -> dict:
+    return internal.get(settings.booking_url, f"/internal/bookings/{booking_id}")
+
+
+def _notify(user_id, kind, payload):
+    try:
+        internal.post(settings.chat_url, "/internal/notify", {"user_id": str(user_id), "kind": kind, "payload": payload})
+    except HTTPException:
+        pass
+
+
+# ---------------- internal ----------------
+
+class CreateIn(BaseModel):
+    booking_id: uuid.UUID
+    seeker_id: uuid.UUID
+    companion_id: uuid.UUID
+    amount_paise: int = Field(gt=0)
+    commission_paise: int = 0
+
+
+@app.post("/internal/payments", dependencies=[Depends(require_internal)])
+def create_payment(body: CreateIn):
+    s = get_store()
+    p = _latest(body.booking_id)
+    if p and p["status"] in OPEN:
+        return _payment_out(p, False)
+    use_rz, mode = _booking_via_razorpay()
+    if use_rz:
+        rz = razorpay.create_order(mode, body.amount_paise, f"bk_{body.booking_id.hex[:20]}",
+                                   {"booking_id": str(body.booking_id)})
+        res = {"provider_order_id": rz["id"]}
+    else:
+        res = provider().create(str(body.booking_id), body.amount_paise)
+    pid, t = new_id(), now()
+    row = {"booking_id": body.booking_id, "payment_id": pid, "provider_order_id": res["provider_order_id"],
+           "amount_paise": body.amount_paise, "fee_paise": 0, "status": "created", "created_at": t}
+    s.insert("booking_payments", row)
+    s.insert("payments_by_provider_order", {"provider_order_id": res["provider_order_id"], "booking_id": body.booking_id, "payment_id": pid})
+    s.insert("payments_by_status", {"status": "created", "created_at": t, "booking_id": body.booking_id,
+                                    "payment_id": pid, "amount_paise": body.amount_paise})
+    return _payment_out(row, False)
+
+
+@app.get("/internal/payments/{booking_id}", dependencies=[Depends(require_internal)])
+def internal_payment(booking_id: uuid.UUID):
+    p = _latest(booking_id)
+    if not p:
+        raise HTTPException(404, "No payment")
+    return _payment_out(p, False)
+
+
+class ScheduleIn(BaseModel):
+    booking_id: uuid.UUID
+    companion_id: uuid.UUID
+    amount_paise: int = Field(ge=0)
+    release_after: dt.datetime
+
+
+@app.post("/internal/payouts/schedule", dependencies=[Depends(require_internal)])
+def schedule_payout(body: ScheduleIn):
+    s = get_store()
+    if s.get("payouts", {"booking_id": body.booking_id}):
+        return {"ok": True, "existing": True}
+    s.insert("payouts", {"booking_id": body.booking_id, "companion_id": body.companion_id, "amount_paise": body.amount_paise,
+                         "on_hold": False, "release_after": body.release_after, "status": "held"})
+    s.insert("payouts_due", {"due_day": body.release_after.date(), "release_after": body.release_after,
+                             "booking_id": body.booking_id, "companion_id": body.companion_id, "amount_paise": body.amount_paise})
+    s.insert("payouts_by_status", {"status": "held", "booking_id": body.booking_id, "companion_id": body.companion_id,
+                                   "amount_paise": body.amount_paise, "release_after": body.release_after})
+    return {"ok": True}
+
+
+class BookingRef(BaseModel):
+    booking_id: uuid.UUID
+
+
+@app.post("/internal/payouts/hold", dependencies=[Depends(require_internal)])
+def hold_payout(body: BookingRef):
+    s = get_store()
+    if s.get("payouts", {"booking_id": body.booking_id}):
+        s.update("payouts", {"booking_id": body.booking_id}, {"on_hold": True})
+    return {"ok": True}
+
+
+def _refund(booking_id: uuid.UUID, amount_paise: int, reason: str):
+    s = get_store()
+    p = _latest(booking_id)
+    if not p or p["status"] != "captured" or amount_paise <= 0:
+        return None
+    rid = new_id()
+    s.insert("refunds_by_payment", {"payment_id": p["payment_id"], "refund_id": rid, "amount_paise": amount_paise,
+                                    "reason": reason, "status": "pending", "created_at": now()})
+    s.insert("refunds_by_status", {"status": "pending", "refund_id": rid, "payment_id": p["payment_id"],
+                                   "booking_id": booking_id, "amount_paise": amount_paise, "reason": reason})
+    return rid
+
+
+class RefundIn(BaseModel):
+    booking_id: uuid.UUID
+    amount_paise: int = Field(ge=0)
+    reason: str
+
+
+@app.post("/internal/refunds", dependencies=[Depends(require_internal)])
+def internal_refund(body: RefundIn):
+    rid = _refund(body.booking_id, body.amount_paise, body.reason)
+    return {"refund_id": rid and str(rid)}
+
+
+class SettleIn(BaseModel):
+    booking_id: uuid.UUID
+    companion_id: uuid.UUID
+    payout_paise: int = Field(ge=0)
+    refund_paise: int = Field(ge=0)
+    reason: str
+
+
+@app.post("/internal/payouts/settle", dependencies=[Depends(require_internal)])
+def settle(body: SettleIn):
+    """Dispute outcome: refund part, pay the companion the rest."""
+    s = get_store()
+    existing = s.get("payouts", {"booking_id": body.booking_id})
+    if existing and existing["status"] == "held":
+        s.delete("payouts_by_status", {"status": "held", "booking_id": body.booking_id})
+        s.delete("payouts", {"booking_id": body.booking_id})
+    if body.payout_paise > 0:
+        schedule_payout(ScheduleIn(booking_id=body.booking_id, companion_id=body.companion_id,
+                                   amount_paise=body.payout_paise, release_after=now()))
+    if body.refund_paise > 0:
+        _refund(body.booking_id, body.refund_paise, body.reason)
+    return {"ok": True}
+
+
+# ---------------- seeker and companion ----------------
+
+@app.get("/payments/booking/{booking_id}")
+def payment_for_booking(booking_id: uuid.UUID, user: CurrentUser = Depends(current_user)):
+    b = _booking(booking_id)
+    if str(user.user_id) not in (b["seeker_id"], b["companion_id"]):
+        raise HTTPException(404, "Not found")
+    p = _latest(booking_id)
+    out = _payment_out(p, include_instructions=str(user.user_id) == b["seeker_id"] and b["status"] == "accepted")
+    payout = get_store().get("payouts", {"booking_id": booking_id})
+    return {"payment": out, "payout": jsonable(payout) if str(user.user_id) == b["companion_id"] else None,
+            "booking_status": b["status"], "pay_by": b.get("pay_by")}
+
+
+class ReferenceIn(BaseModel):
+    reference: str
+
+
+@app.post("/payments/booking/{booking_id}/reference")
+def submit_reference(booking_id: uuid.UUID, body: ReferenceIn, user: CurrentUser = Depends(current_user)):
+    b = _booking(booking_id)
+    if str(user.user_id) != b["seeker_id"]:
+        raise HTTPException(403, "Only the person who booked can pay")
+    if b["status"] != "accepted":
+        raise HTTPException(409, f"This booking is {b['status']}, so it can't be paid now")
+    p = _latest(booking_id)
+    if not p or p["status"] not in ("created", "submitted"):
+        raise HTTPException(409, "There is no payment waiting for this booking")
+    prov = provider()
+    ref = prov.check_reference(body.reference)
+    _set_status(p, "submitted", {"provider_payment_id": ref}, reference=ref)
+    if prov.auto_confirm:
+        return confirm_payment(booking_id, None)
+    return {"status": "submitted", "message": "Thanks. Your payment will be checked and confirmed soon."}
+
+
+class RazorpayDoneIn(BaseModel):
+    razorpay_payment_id: str
+    razorpay_order_id: str
+    razorpay_signature: str
+
+
+def razorpay_booking_paid(rz_order_id: str, rz_payment_id: str | None):
+    """A Razorpay payment for a booking went through (from the page or the webhook). Safe to call twice."""
+    s = get_store()
+    link = s.get("payments_by_provider_order", {"provider_order_id": rz_order_id})
+    if not link:
+        return None
+    p = _latest(link["booking_id"])
+    if not p or p["provider_order_id"] != rz_order_id or p["status"] == "captured":
+        return {"status": p and p["status"]}
+    if p["status"] == "created":
+        _set_status(p, "submitted", {"provider_payment_id": rz_payment_id}, reference=rz_payment_id)
+    return confirm_payment(link["booking_id"], None)
+
+
+@app.post("/payments/booking/{booking_id}/razorpay")
+def razorpay_done(booking_id: uuid.UUID, body: RazorpayDoneIn, user: CurrentUser = Depends(current_user)):
+    """Called by the page after Razorpay Checkout succeeds for a booking."""
+    b = _booking(booking_id)
+    if str(user.user_id) != b["seeker_id"]:
+        raise HTTPException(403, "Only the person who booked can pay")
+    p = _latest(booking_id)
+    if not p or p.get("provider_order_id") != body.razorpay_order_id:
+        raise HTTPException(400, "Order does not match")
+    _, mode = razorpay_live()
+    if not razorpay.signature_ok(mode, body.razorpay_order_id, body.razorpay_payment_id, body.razorpay_signature):
+        raise HTTPException(400, "Payment could not be verified")
+    return razorpay_booking_paid(body.razorpay_order_id, body.razorpay_payment_id)
+
+
+class PayoutAccountIn(BaseModel):
+    upi_id: str
+
+
+@app.put("/payments/payout-account")
+def set_payout_account(body: PayoutAccountIn, user: CurrentUser = Depends(current_user)):
+    if user.role != "companion":
+        raise HTTPException(403, "Companions only")
+    upi = body.upi_id.strip()
+    if not UPI_RE.match(upi):
+        raise HTTPException(400, "That doesn't look like a UPI ID (name@bank)")
+    get_store().insert("payout_accounts", {"companion_id": user.user_id, "upi_id": upi, "updated_at": now()})
+    return {"upi_id": upi}
+
+
+@app.get("/payments/payout-account")
+def get_payout_account(user: CurrentUser = Depends(current_user)):
+    r = get_store().get("payout_accounts", {"companion_id": user.user_id})
+    return {"upi_id": r and r["upi_id"]}
+
+
+# ---------------- admin ----------------
+
+@app.get("/admin/payments")
+def admin_payments(status: str = "submitted", admin: CurrentUser = Depends(require_admin)):
+    rows = get_store().select("payments_by_status", {"status": status}, limit=200)
+    return [jsonable(r) for r in rows]
+
+
+def confirm_payment(booking_id: uuid.UUID, admin_id):
+    p = _latest(booking_id)
+    if not p or p["status"] != "submitted":
+        raise HTTPException(409, "No submitted payment for this booking")
+    _set_status(p, "captured", {"captured_at": now()})
+    res = internal.post(settings.booking_url, f"/internal/bookings/{booking_id}/paid")
+    if not res.get("ok"):
+        # booking expired or was cancelled meanwhile: give the money back
+        rid = _refund(booking_id, p["amount_paise"], f"booking was {res.get('status')} when the payment was confirmed")
+        return {"status": "captured", "booking_status": res.get("status"), "refund_id": rid and str(rid),
+                "message": "The booking was no longer waiting for payment, so a refund was added to the refunds list."}
+    return {"status": "captured", "booking_status": "paid"}
+
+
+@app.post("/admin/payments/{booking_id}/confirm")
+def admin_confirm(booking_id: uuid.UUID, admin: CurrentUser = Depends(require_admin)):
+    audit.record(admin, "payment.confirm", "booking", booking_id)
+    return confirm_payment(booking_id, admin.user_id)
+
+
+class RejectIn(BaseModel):
+    reason: str = "We couldn't find this payment"
+
+
+@app.post("/admin/payments/{booking_id}/reject")
+def admin_reject(booking_id: uuid.UUID, body: RejectIn, admin: CurrentUser = Depends(require_admin)):
+    audit.record(admin, "payment.reject", "booking", booking_id, body.model_dump())
+    p = _latest(booking_id)
+    if not p or p["status"] != "submitted":
+        raise HTTPException(409, "No submitted payment for this booking")
+    _set_status(p, "created", {"provider_payment_id": None}, reference="")
+    b = _booking(booking_id)
+    _notify(b["seeker_id"], "payment_not_found", {"booking_id": str(booking_id), "reason": body.reason})
+    return {"status": "created"}
+
+
+@app.get("/admin/payouts")
+def admin_payouts(status: str = "held", admin: CurrentUser = Depends(require_admin)):
+    s, out, t = get_store(), [], now()
+    for r in s.select("payouts_by_status", {"status": status}):
+        p = s.get("payouts", {"booking_id": r["booking_id"]}) or {}
+        acct = s.get("payout_accounts", {"companion_id": r["companion_id"]})
+        item = jsonable(r)
+        item["on_hold"] = bool(p.get("on_hold"))
+        item["due"] = status == "held" and not p.get("on_hold") and r["release_after"] <= t
+        item["companion_upi_id"] = acct and acct["upi_id"]
+        item["reference"] = p.get("provider_transfer_id")
+        if acct and item["due"]:
+            item["upi_link"] = upi_link(acct["upi_id"], "", r["amount_paise"], f"Payout {str(r['booking_id'])[:8]}")
+        out.append(item)
+    return out
+
+
+class PaidIn(BaseModel):
+    reference: str = Field(min_length=4, max_length=40)
+
+
+@app.post("/admin/payouts/{booking_id}/mark-paid")
+def admin_payout_paid(booking_id: uuid.UUID, body: PaidIn, admin: CurrentUser = Depends(require_admin)):
+    audit.record(admin, "payout.paid", "booking", booking_id, body.model_dump())
+    s = get_store()
+    p = s.get("payouts", {"booking_id": booking_id})
+    if not p or p["status"] != "held":
+        raise HTTPException(409, "No payout waiting for this booking")
+    if p.get("on_hold"):
+        raise HTTPException(409, "This payout is on hold because of a dispute")
+    s.update("payouts", {"booking_id": booking_id}, {"status": "released", "provider_transfer_id": body.reference.strip()})
+    s.delete("payouts_by_status", {"status": "held", "booking_id": booking_id})
+    s.insert("payouts_by_status", {"status": "released", "booking_id": booking_id, "companion_id": p["companion_id"],
+                                   "amount_paise": p["amount_paise"], "release_after": p["release_after"]})
+    _notify(p["companion_id"], "payout_sent", {"booking_id": str(booking_id), "amount_paise": p["amount_paise"]})
+    return {"status": "released"}
+
+
+@app.get("/admin/refunds")
+def admin_refunds(status: str = "pending", admin: CurrentUser = Depends(require_admin)):
+    return [jsonable(r) for r in get_store().select("refunds_by_status", {"status": status})]
+
+
+@app.post("/admin/refunds/{refund_id}/mark-sent")
+def admin_refund_sent(refund_id: uuid.UUID, body: PaidIn, admin: CurrentUser = Depends(require_admin)):
+    audit.record(admin, "refund.sent", "refund", refund_id, body.model_dump())
+    s = get_store()
+    r = s.get("refunds_by_status", {"status": "pending", "refund_id": refund_id})
+    if not r:
+        raise HTTPException(404, "No pending refund")
+    s.update("refunds_by_payment", {"payment_id": r["payment_id"], "refund_id": refund_id},
+             {"status": "sent", "provider_refund_id": body.reference.strip()})
+    s.delete("refunds_by_status", {"status": "pending", "refund_id": refund_id})
+    s.insert("refunds_by_status", {**r, "status": "sent"})
+    b = _booking(r["booking_id"])
+    _notify(b["seeker_id"], "refund_sent", {"booking_id": str(r["booking_id"]), "amount_paise": r["amount_paise"]})
+    return {"status": "sent"}
+
+
+@app.post("/admin/refunds/{refund_id}/razorpay")
+def admin_refund_razorpay(refund_id: uuid.UUID, admin: CurrentUser = Depends(require_admin)):
+    """Sends a pending refund back to the customer through Razorpay (for bookings paid with Razorpay)."""
+    audit.record(admin, "refund.razorpay", "refund", refund_id)
+    s = get_store()
+    r = s.get("refunds_by_status", {"status": "pending", "refund_id": refund_id})
+    if not r:
+        raise HTTPException(404, "No pending refund")
+    pay = next((x for x in s.select("booking_payments", {"booking_id": r["booking_id"]})
+                if x["payment_id"] == r["payment_id"]), None)
+    if not pay or not (pay.get("provider_payment_id") or "").startswith("pay_"):
+        raise HTTPException(400, "This payment was not made with Razorpay. Send it by UPI and use Mark sent.")
+    _, mode = razorpay_live()
+    rz = razorpay.refund(mode, pay["provider_payment_id"], r["amount_paise"], r.get("reason") or "")
+    return admin_refund_sent(refund_id, PaidIn(reference=rz["id"]), admin)
+
+
+# ---------------- admin: every payment ----------------
+
+class PaymentSearch(BaseModel):
+    status: str = ""
+    user_id: uuid.UUID | None = None
+    days: int = Field(0, ge=0, le=3650)
+    limit: int = Field(500, ge=1, le=2000)
+
+
+@app.post("/admin/payments-all")
+def admin_all_payments(body: PaymentSearch, admin: CurrentUser = Depends(require_admin)):
+    """Every payment ever made, newest first, with who paid, who was booked, and any refunds."""
+    status, user_id, days, limit = body.status, body.user_id, body.days, body.limit
+    s = get_store()
+    if user_id:
+        ids = {r["booking_id"] for t, col in (("bookings_by_seeker", "seeker_id"), ("bookings_by_companion", "companion_id"))
+               for r in s.select(t, {col: user_id}, limit=2000)}
+        rows = [p for bid in ids for p in s.select("booking_payments", {"booking_id": bid})]
+    else:
+        rows = s.scan("booking_payments", limit=50000)
+    if status:
+        rows = [p for p in rows if p.get("status") == status]
+    if days:
+        since = now() - dt.timedelta(days=days)
+        rows = [p for p in rows if p.get("created_at") and p["created_at"] >= since]
+    people = {}
+
+    def person(uid):
+        if uid and uid not in people:
+            pr = s.get("profiles", {"user_id": uid}) or {}
+            u = s.get("users", {"user_id": uid}) or {}
+            people[uid] = {"user_id": str(uid), "display_name": pr.get("display_name") or "", "email": u.get("email") or ""}
+        return people.get(uid)
+
+    out = []
+    for p in rows:
+        b = s.get("bookings", {"booking_id": p["booking_id"]}) or {}
+        refunds = [jsonable(r) for r in s.select("refunds_by_payment", {"payment_id": p["payment_id"]})]
+        payout = s.get("payouts", {"booking_id": p["booking_id"]})
+        out.append({**jsonable(p), "paid_by": person(b.get("seeker_id")), "companion": person(b.get("companion_id")),
+                    "booking_status": b.get("status"), "activity_slug": b.get("activity_slug"),
+                    "starts_at": b.get("starts_at") and b["starts_at"].isoformat(),
+                    "commission_paise": b.get("commission_paise"),
+                    "refunded_paise": sum(r.get("amount_paise") or 0 for r in refunds), "refunds": refunds,
+                    "payout": jsonable(payout) if payout else None})
+    out.sort(key=lambda r: r.get("created_at") or "", reverse=True)
+    captured = [r for r in out if r.get("status") == "captured"]
+    return {
+        "total": len(out),
+        "received_paise": sum(r.get("amount_paise") or 0 for r in captured),
+        "refunded_paise": sum(r["refunded_paise"] for r in out),
+        "commission_paise": sum(r.get("commission_paise") or 0 for r in captured),
+        "payments": out[:max(1, min(limit, 2000))],
+    }

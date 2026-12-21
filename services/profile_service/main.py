@@ -1,0 +1,732 @@
+"""Profile service: profiles, photos, nearby search, activities, cities, blocks, reports,
+selfie verification. Port 8002."""
+from __future__ import annotations
+
+import datetime as dt
+import os
+import random
+import uuid
+
+from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+from common import audit, catalogue, geo, internal, pincodes
+from common.config import settings
+from common.security import CurrentUser, current_user, current_user_for_files, require_admin, require_internal
+from common.store import get_store
+from common.textsafety import mask_contacts
+from common.web import client_ip, create_app, jsonable, new_id, now
+
+app = create_app("profile-service")
+
+# A starter list of Indian cities (approximate centres). Load the free GeoNames list for more.
+from common.cities import CITIES  # noqa: E402
+ALLOWED_IMAGE = {b"\xff\xd8\xff": "jpg", b"\x89PNG": "png", b"RIFF": "webp"}
+MAX_PHOTO_BYTES = 6 * 1024 * 1024
+
+
+@app.on_event("startup")
+def seed():
+    s = get_store()
+    for cid, name, state, lat, lon in CITIES:
+        s.insert("cities", {"city_id": cid, "name": name, "state": state, "lat": lat, "lon": lon,
+                            "geohash5": geo.encode(lat, lon, 5)})
+    for item in catalogue.load():
+        s.insert("activities", {"slug": item["slug"], "name": item["name"], "apps": set(item["apps"])})
+
+
+def _city(city_id: int | None):
+    for c in CITIES:
+        if c[0] == city_id:
+            return c
+    return None
+
+
+def media_url(key: str | None) -> str | None:
+    if key and key.startswith("https://"):  # sample companions use licensed stock photos hosted elsewhere
+        return key
+    return f"{settings.public_media_base}/{key}" if key else None
+
+
+def _photos(user_id) -> list[dict]:
+    rows = get_store().select("photos_by_user", {"user_id": user_id})
+    return [{"position": r["position"], "photo_id": str(r["photo_id"]), "url": media_url(r["storage_key"]),
+             "status": r["status"]} for r in rows if r["status"] != "rejected"]
+
+
+def _cover(user_id) -> str | None:
+    ph = [p for p in _photos(user_id) if p["status"] == "approved"]
+    return ph[0]["url"] if ph else None
+
+
+def summary(p: dict) -> dict:
+    return {
+        "user_id": str(p["user_id"]), "app": p["app"], "display_name": p["display_name"],
+        "gender": p["gender"], "birth_year": p["birth_year"],
+        "age": (dt.date.today().year - p["birth_year"]) if p.get("birth_year") else None,
+        "city_id": p["city_id"], "city": (_city(p["city_id"]) or (None, None))[1],
+        "activity_slugs": sorted(p["activity_slugs"] or []), "is_verified": bool(p["is_verified"]),
+        "cover_photo": _cover(p["user_id"]), "bio": p.get("bio"), "job_title": p.get("job_title"),
+        "height_cm": p.get("height_cm"), "languages": sorted(p.get("languages") or []),
+        "relationship_goal": p.get("relationship_goal"),
+    }
+
+
+def _reindex(old: dict | None, new: dict) -> None:
+    """Keep the discovery tables in step with the profile."""
+    s = get_store()
+    if old and old.get("geohash5") and old["geohash5"] != new.get("geohash5"):
+        s.delete("profiles_by_geohash", {"app": old["app"], "geohash5": old["geohash5"], "user_id": old["user_id"]})
+    if old and old.get("geohash5"):
+        for slug in old.get("activity_slugs") or []:
+            s.delete("profiles_by_activity", {"app": old["app"], "activity_slug": slug,
+                                              "geohash4": old["geohash5"][:4], "user_id": old["user_id"]})
+    if not new.get("geohash5"):
+        return
+    cover = _cover(new["user_id"])
+    s.insert("profiles_by_geohash", {
+        "app": new["app"], "geohash5": new["geohash5"], "user_id": new["user_id"],
+        "display_name": new["display_name"], "gender": new["gender"], "birth_year": new["birth_year"],
+        "activity_slugs": new.get("activity_slugs") or set(), "is_verified": bool(new.get("is_verified")),
+        "cover_photo": cover, "last_active_at": now(),
+    })
+    for slug in new.get("activity_slugs") or []:
+        s.insert("profiles_by_activity", {
+            "app": new["app"], "activity_slug": slug, "geohash4": new["geohash5"][:4],
+            "user_id": new["user_id"], "display_name": new["display_name"], "gender": new["gender"],
+            "birth_year": new["birth_year"], "cover_photo": cover,
+        })
+
+
+# ---------------- catalogue ----------------
+
+@app.get("/activities")
+def activities(app_name: str = "dating"):
+    return [{"slug": a["slug"], "name": a["name"], "group": a["group"], "rules": a.get("rules", {})}
+            for a in catalogue.for_app(app_name)]
+
+
+@app.get("/cities")
+def cities():
+    return [{"city_id": c[0], "name": c[1], "state": c[2], "lat": c[3], "lon": c[4]} for c in CITIES]
+
+
+# ---------------- my profile ----------------
+
+class ProfileIn(BaseModel):
+    display_name: str | None = Field(default=None, max_length=40)
+    bio: str | None = Field(default=None, max_length=500)
+    city_id: int | None = None
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lon: float | None = Field(default=None, ge=-180, le=180)
+    height_cm: int | None = Field(default=None, ge=120, le=230)
+    job_title: str | None = Field(default=None, max_length=60)
+    languages: list[str] | None = None
+    activity_slugs: list[str] | None = None
+    relationship_goal: str | None = None
+
+
+@app.get("/profiles/me")
+def my_profile(user: CurrentUser = Depends(current_user)):
+    p = get_store().get("profiles", {"user_id": user.user_id})
+    if not p:
+        raise HTTPException(404, "Profile not found")
+    out = summary(p)
+    out["photos"] = _photos(user.user_id)
+    out["has_location"] = p.get("geohash5") is not None
+    return out
+
+
+@app.put("/profiles/me")
+def update_profile(body: ProfileIn, user: CurrentUser = Depends(current_user)):
+    s = get_store()
+    old = s.get("profiles", {"user_id": user.user_id})
+    if not old:
+        raise HTTPException(404, "Profile not found")
+    values: dict = {"updated_at": now()}
+    note = None
+    if body.display_name is not None:
+        values["display_name"] = body.display_name.strip() or old["display_name"]
+    if body.bio is not None:
+        values["bio"], hidden = mask_contacts(body.bio.strip())
+        if hidden:
+            note = "Phone numbers, emails and handles are hidden from bios."
+    for f in ("height_cm", "job_title", "relationship_goal"):
+        if getattr(body, f) is not None:
+            values[f] = getattr(body, f)
+    if body.languages is not None:
+        values["languages"] = set(x.strip() for x in body.languages if x.strip())
+    if body.activity_slugs is not None:
+        allowed = {a["slug"] for a in catalogue.for_app(user.app)}
+        bad = [x for x in body.activity_slugs if x not in allowed]
+        if bad:
+            raise HTTPException(400, f"Unknown activities: {bad}")
+        if user.app == "dating" and len(body.activity_slugs) > 5:
+            raise HTTPException(400, "Pick up to 5 activities")
+        values["activity_slugs"] = set(body.activity_slugs)
+    lat, lon = body.lat, body.lon
+    if body.city_id is not None:
+        c = _city(body.city_id)
+        if not c:
+            raise HTTPException(400, "Unknown city")
+        values["city_id"] = c[0]
+        if lat is None or lon is None:
+            lat, lon = c[3], c[4]
+    if lat is not None and lon is not None:
+        values["lat"], values["lon"] = geo.blur(lat), geo.blur(lon)
+        values["geohash5"] = geo.encode(lat, lon, 5)
+        if body.city_id is None and old.get("city_id") is None:
+            nearest = min(CITIES, key=lambda c: geo.km_between(lat, lon, c[3], c[4]))
+            values["city_id"] = nearest[0]
+    s.update("profiles", {"user_id": user.user_id}, values)
+    new = s.get("profiles", {"user_id": user.user_id})
+    _reindex(old, new)
+    out = summary(new)
+    out["note"] = note
+    return out
+
+
+@app.post("/profiles/me/photos")
+async def upload_photo(position: int = Form(...), file: UploadFile = File(...),
+                       user: CurrentUser = Depends(current_user)):
+    if not 0 <= position <= 8:
+        raise HTTPException(400, "Position must be 0 to 8")
+    data = await file.read(MAX_PHOTO_BYTES + 1)
+    if len(data) > MAX_PHOTO_BYTES:
+        raise HTTPException(400, "Photos must be under 6 MB")
+    ext = next((e for magic, e in ALLOWED_IMAGE.items() if data.startswith(magic)), None)
+    if ext is None or (ext == "webp" and data[8:12] != b"WEBP"):
+        raise HTTPException(400, "Use a JPG, PNG or WebP photo")
+    photo_id = new_id()
+    key = f"{user.user_id}/{photo_id}.{ext}"
+    path = os.path.join(settings.media_dir, key)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+    s = get_store()
+    s.insert("photos_by_user", {"user_id": user.user_id, "position": position, "photo_id": photo_id,
+                                "storage_key": key, "status": "approved", "created_at": now()})
+    p = s.get("profiles", {"user_id": user.user_id})
+    _reindex(p, p)
+    return {"photos": _photos(user.user_id)}
+
+
+@app.delete("/profiles/me/photos/{position}")
+def delete_photo(position: int, user: CurrentUser = Depends(current_user)):
+    s = get_store()
+    row = s.get("photos_by_user", {"user_id": user.user_id, "position": position})
+    if row:
+        s.delete("photos_by_user", {"user_id": user.user_id, "position": position})
+        try:
+            os.remove(os.path.join(settings.media_dir, row["storage_key"]))
+        except OSError:
+            pass
+    p = s.get("profiles", {"user_id": user.user_id})
+    _reindex(p, p)
+    return {"photos": _photos(user.user_id)}
+
+
+@app.get("/media/{user_dir}/{name}")
+def media(user_dir: str, name: str, viewer: CurrentUser = Depends(current_user_for_files)):
+    """Profile photos: signed-in people only, only files that are a current profile photo,
+    and never to someone either person has blocked."""
+    try:
+        owner = uuid.UUID(user_dir)
+    except ValueError:
+        raise HTTPException(404, "Not found")
+    if "/" in name or ".." in name or "\\" in name:
+        raise HTTPException(404, "Not found")
+    key = f"{owner}/{name}"
+    if not any(p["storage_key"] == key for p in get_store().select("photos_by_user", {"user_id": owner})):
+        raise HTTPException(404, "Not found")
+    if owner != viewer.user_id and not viewer.admin and owner in _blocked_ids(viewer.user_id):
+        raise HTTPException(404, "Not found")
+    path = os.path.join(settings.media_dir, key)
+    if not os.path.isfile(path):
+        raise HTTPException(404, "Not found")
+    return FileResponse(path, headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"})
+
+
+def _blocked_ids(user_id) -> set:
+    s = get_store()
+    a = {r["blocked_id"] for r in s.select("blocks_by_blocker", {"blocker_id": user_id})}
+    b = {r["blocker_id"] for r in s.select("blocks_by_blocked", {"blocked_id": user_id})}
+    return a | b
+
+
+@app.get("/profiles/{user_id}")
+def public_profile(user_id: uuid.UUID, user: CurrentUser = Depends(current_user)):
+    if user_id in _blocked_ids(user.user_id):
+        raise HTTPException(404, "Profile not found")
+    p = get_store().get("profiles", {"user_id": user_id})
+    if not p or p["app"] != user.app:
+        raise HTTPException(404, "Profile not found")
+    out = summary(p)
+    out["photos"] = [x for x in _photos(user_id) if x["status"] == "approved"]
+    return out
+
+
+# ---------------- selfie verification (reviewed by your team) ----------------
+
+CHALLENGES = ["turn your head left", "turn your head right", "blink twice", "smile", "touch your ear",
+              "show a thumbs up", "look up"]
+
+
+@app.get("/verification/challenge")
+def challenge(user: CurrentUser = Depends(current_user)):
+    return {"challenge": ", then ".join(random.sample(CHALLENGES, 2))}
+
+
+@app.post("/verification/selfie")
+async def submit_selfie(challenge: str = Form(...), file: UploadFile = File(...),
+                        user: CurrentUser = Depends(current_user)):
+    data = await file.read(MAX_PHOTO_BYTES + 1)
+    ext = next((e for magic, e in ALLOWED_IMAGE.items() if data.startswith(magic)), None)
+    if ext is None or len(data) > MAX_PHOTO_BYTES:
+        raise HTTPException(400, "Use a JPG, PNG or WebP photo under 6 MB")
+    vid = new_id()
+    key = f"private/{user.user_id}/{vid}.{ext}"
+    path = os.path.join(settings.media_dir, key)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+    s, t = get_store(), now()
+    s.insert("verifications_by_user", {"user_id": user.user_id, "created_at": t, "verification_id": vid,
+                                       "kind": "selfie", "evidence_key": key, "challenge": challenge[:120],
+                                       "status": "pending"})
+    s.insert("verification_queue", {"status": "pending", "day": t.date(), "created_at": t,
+                                    "verification_id": vid, "user_id": user.user_id, "kind": "selfie"})
+    return {"status": "pending"}
+
+
+@app.get("/verification/me")
+def my_verification(user: CurrentUser = Depends(current_user)):
+    rows = get_store().select("verifications_by_user", {"user_id": user.user_id}, limit=1)
+    return jsonable(rows[0], drop=("evidence_key",)) if rows else {"status": "none"}
+
+
+@app.get("/admin/verifications")
+def admin_verifications(days: int = 7, admin: CurrentUser = Depends(require_admin)):
+    s, out = get_store(), []
+    for i in range(days):
+        day = (now() - dt.timedelta(days=i)).date()
+        for r in s.select("verification_queue", {"status": "pending", "day": day}):
+            p = s.get("profiles", {"user_id": r["user_id"]})
+            v = s.select("verifications_by_user", {"user_id": r["user_id"], "created_at": r["created_at"]})
+            out.append({**jsonable(r), "display_name": p and p["display_name"],
+                        "challenge": v and v[0]["challenge"],
+                        "selfie_url": v and f"/admin/verifications/file/{r['user_id']}/{r['verification_id']}",
+                        "photos": _photos(r["user_id"])})
+    return out
+
+
+@app.get("/admin/verifications/file/{user_id}/{verification_id}")
+def admin_selfie(user_id: uuid.UUID, verification_id: uuid.UUID, admin: CurrentUser = Depends(require_admin)):
+    for v in get_store().select("verifications_by_user", {"user_id": user_id}):
+        if v["verification_id"] == verification_id and v["evidence_key"]:
+            return FileResponse(os.path.join(settings.media_dir, v["evidence_key"]))
+    raise HTTPException(404, "Not found")
+
+
+class Decision(BaseModel):
+    approve: bool
+    reason: str | None = None
+
+
+@app.post("/admin/verifications/{user_id}/{verification_id}")
+def decide_verification(user_id: uuid.UUID, verification_id: uuid.UUID, body: Decision,
+                        admin: CurrentUser = Depends(require_admin)):
+    audit.record(admin, "verification.decide", "user", user_id, body.model_dump())
+    s = get_store()
+    match = [v for v in s.select("verifications_by_user", {"user_id": user_id}) if v["verification_id"] == verification_id]
+    if not match:
+        raise HTTPException(404, "Not found")
+    v = match[0]
+    status = "approved" if body.approve else "rejected"
+    s.update("verifications_by_user", {"user_id": user_id, "created_at": v["created_at"], "verification_id": verification_id},
+             {"status": status, "reviewed_by": admin.user_id, "reason": body.reason, "decided_at": now(),
+              "evidence_key": None})
+    s.delete("verification_queue", {"status": "pending", "day": v["created_at"].date(),
+                                    "created_at": v["created_at"], "verification_id": verification_id})
+    try:  # evidence is deleted after the decision
+        os.remove(os.path.join(settings.media_dir, v["evidence_key"]))
+    except (OSError, TypeError):
+        pass
+    if body.approve:
+        old = s.get("profiles", {"user_id": user_id})
+        s.update("profiles", {"user_id": user_id}, {"is_verified": True})
+        _reindex(old, s.get("profiles", {"user_id": user_id}))
+    return {"status": status}
+
+
+# ---------------- blocks and reports ----------------
+
+class BlockIn(BaseModel):
+    user_id: uuid.UUID
+
+
+@app.post("/safety/blocks")
+def block(body: BlockIn, user: CurrentUser = Depends(current_user)):
+    if body.user_id == user.user_id:
+        raise HTTPException(400, "You can't block yourself")
+    s = get_store()
+    s.insert("blocks_by_blocker", {"blocker_id": user.user_id, "blocked_id": body.user_id, "created_at": now()})
+    s.insert("blocks_by_blocked", {"blocked_id": body.user_id, "blocker_id": user.user_id})
+    # close any chat between the two
+    try:
+        internal.post(settings.chat_url, "/internal/conversations/close-between",
+                      {"a": str(user.user_id), "b": str(body.user_id)})
+    except HTTPException:
+        pass
+    return {"blocked": True}
+
+
+@app.delete("/safety/blocks/{blocked_id}")
+def unblock(blocked_id: uuid.UUID, user: CurrentUser = Depends(current_user)):
+    s = get_store()
+    s.delete("blocks_by_blocker", {"blocker_id": user.user_id, "blocked_id": blocked_id})
+    s.delete("blocks_by_blocked", {"blocked_id": blocked_id, "blocker_id": user.user_id})
+    return {"blocked": False}
+
+
+@app.get("/safety/blocks")
+def my_blocks(user: CurrentUser = Depends(current_user)):
+    s, out = get_store(), []
+    for r in s.select("blocks_by_blocker", {"blocker_id": user.user_id}):
+        p = s.get("profiles", {"user_id": r["blocked_id"]})
+        out.append({"user_id": str(r["blocked_id"]), "display_name": p and p["display_name"]})
+    return out
+
+
+REASONS = {"sos", "fake_profile", "harassment", "inappropriate_photos", "asked_for_money", "sexual_request",
+           "underage", "safety_threat", "spam", "no_show", "other"}
+
+
+class ReportIn(BaseModel):
+    reported_id: uuid.UUID
+    context_type: str = "profile"
+    context_id: str | None = None
+    reason: str
+    details: str | None = Field(default=None, max_length=1000)
+
+
+@app.post("/safety/reports")
+def report(body: ReportIn, user: CurrentUser = Depends(current_user)):
+    if body.reason not in REASONS:
+        raise HTTPException(400, f"Reason must be one of {sorted(REASONS)}")
+    s, t, rid = get_store(), now(), new_id()
+    row = {"report_id": rid, "reporter_id": user.user_id, "reported_id": body.reported_id,
+           "context_type": body.context_type, "context_id": body.context_id, "reason": body.reason,
+           "details": body.details, "status": "open", "created_at": t}
+    s.insert("reports", row)
+    s.insert("reports_by_status", {"status": "open", "day": t.date(), "created_at": t, "report_id": rid,
+                                   "reported_id": body.reported_id, "reason": body.reason})
+    s.insert("reports_by_reported", {"reported_id": body.reported_id, "created_at": t, "report_id": rid,
+                                     "reason": body.reason})
+    return {"report_id": str(rid), "status": "open"}
+
+
+@app.get("/admin/reports")
+def admin_reports(days: int = 14, admin: CurrentUser = Depends(require_admin)):
+    s, out = get_store(), []
+    for i in range(days):
+        day = (now() - dt.timedelta(days=i)).date()
+        for r in s.select("reports_by_status", {"status": "open", "day": day}):
+            full = s.get("reports", {"report_id": r["report_id"]})
+            p = s.get("profiles", {"user_id": r["reported_id"]})
+            prior = len(s.select("reports_by_reported", {"reported_id": r["reported_id"]}))
+            out.append({**jsonable(full), "reported_name": p and p["display_name"], "reports_against_user": prior})
+    return out
+
+
+class CloseReport(BaseModel):
+    action: str  # 'dismiss' | 'warn' | 'suspend' | 'ban'
+    note: str | None = None
+
+
+@app.post("/admin/reports/{report_id}/close")
+def close_report(report_id: uuid.UUID, body: CloseReport, admin: CurrentUser = Depends(require_admin)):
+    audit.record(admin, "report.close", "report", report_id, body.model_dump())
+    if body.action not in ("dismiss", "warn", "suspend", "ban"):
+        raise HTTPException(400, "Bad action")
+    s = get_store()
+    r = s.get("reports", {"report_id": report_id})
+    if not r:
+        raise HTTPException(404, "Not found")
+    status = "dismissed" if body.action == "dismiss" else "actioned"
+    s.update("reports", {"report_id": report_id}, {"status": status, "handled_by": admin.user_id, "closed_at": now()})
+    s.delete("reports_by_status", {"status": "open", "day": r["created_at"].date(),
+                                   "created_at": r["created_at"], "report_id": report_id})
+    if body.action != "dismiss":
+        s.insert("moderation_actions_by_user", {"user_id": r["reported_id"], "created_at": now(), "action_id": new_id(),
+                                                "action": body.action, "reason": body.note, "admin_id": admin.user_id,
+                                                "report_id": report_id})
+    if body.action in ("suspend", "ban"):
+        internal.post(settings.auth_url, f"/internal/users/{r['reported_id']}/status",
+                      {"status": "suspended" if body.action == "suspend" else "banned"})
+        p = s.get("profiles", {"user_id": r["reported_id"]})
+        if p and p.get("geohash5"):  # hide from discovery
+            _reindex(p, {**p, "geohash5": None})
+    return {"status": status}
+
+
+# ---------------- internal ----------------
+
+@app.get("/internal/profiles/{user_id}", dependencies=[Depends(require_internal)])
+def internal_profile(user_id: uuid.UUID):
+    p = get_store().get("profiles", {"user_id": user_id})
+    if not p:
+        raise HTTPException(404, "No profile")
+    out = summary(p)
+    out["lat"], out["lon"], out["geohash5"] = p.get("lat"), p.get("lon"), p.get("geohash5")
+    return out
+
+
+class Ids(BaseModel):
+    ids: list[uuid.UUID]
+
+
+@app.post("/internal/profiles/batch", dependencies=[Depends(require_internal)])
+def internal_batch(body: Ids):
+    s, out = get_store(), {}
+    for i in body.ids[:200]:
+        p = s.get("profiles", {"user_id": i})
+        if p:
+            out[str(i)] = summary(p)
+    return out
+
+
+@app.get("/internal/blocked/{user_id}", dependencies=[Depends(require_internal)])
+def internal_blocked(user_id: uuid.UUID):
+    return {"ids": [str(x) for x in _blocked_ids(user_id)]}
+
+
+@app.get("/internal/nearby", dependencies=[Depends(require_internal)])
+def internal_nearby(app_name: str, lat: float, lon: float, max_km: int = 50, limit: int = 300):
+    """Profiles in the person's geohash cell and the cells around it, nearest first.
+    For distances past ~5 km the search widens to 4-character cells (~20 km) and their neighbours."""
+    s = get_store()
+    precision = 5 if max_km <= 5 else 4
+    cells = geo.neighbours(geo.encode(lat, lon, precision))
+    if precision == 4:  # expand each 4-char cell into its 32 5-char children, keep those in range
+        kids = [c + ch for c in cells for ch in geo._BASE32]
+        cells = []
+        for k in kids:
+            (la0, la1), (lo0, lo1) = geo.decode_box(k)
+            if geo.km_between(lat, lon, (la0 + la1) / 2, (lo0 + lo1) / 2) <= max_km + 4:
+                cells.append(k)
+    out = []
+    for cell in cells:
+        for r in s.select("profiles_by_geohash", {"app": app_name, "geohash5": cell}):
+            p = s.get("profiles", {"user_id": r["user_id"]})
+            if not p or p.get("lat") is None:
+                continue
+            km = geo.km_between(lat, lon, p["lat"], p["lon"])
+            if km <= max_km:
+                item = summary(p)
+                item["km"] = round(km, 1)
+                out.append(item)
+        if len(out) >= limit:
+            break
+    out.sort(key=lambda x: x["km"])
+    return out[:limit]
+
+
+class InternalReport(BaseModel):
+    reporter_id: uuid.UUID
+    reported_id: uuid.UUID
+    context_type: str
+    context_id: str | None = None
+    reason: str
+    details: str | None = None
+
+
+@app.post("/internal/reports", dependencies=[Depends(require_internal)])
+def internal_report(body: InternalReport):
+    s, t, rid = get_store(), now(), new_id()
+    s.insert("reports", {"report_id": rid, "reporter_id": body.reporter_id, "reported_id": body.reported_id,
+                         "context_type": body.context_type, "context_id": body.context_id, "reason": body.reason,
+                         "details": body.details, "status": "open", "created_at": t})
+    s.insert("reports_by_status", {"status": "open", "day": t.date(), "created_at": t, "report_id": rid,
+                                   "reported_id": body.reported_id, "reason": body.reason})
+    s.insert("reports_by_reported", {"reported_id": body.reported_id, "created_at": t, "report_id": rid,
+                                     "reason": body.reason})
+    return {"report_id": str(rid)}
+
+
+# ---------------- website contact form ----------------
+
+CONTACT_TOPICS = {"general", "safety", "account", "payments", "companions", "press"}
+CONTACT_PER_HOUR = 5
+
+
+class ContactIn(BaseModel):
+    app: str
+    name: str = Field(min_length=1, max_length=80)
+    email: str = Field(min_length=3, max_length=200)
+    topic: str = "general"
+    message: str = Field(min_length=10, max_length=3000)
+    website: str | None = None  # hidden field: people leave it empty, bots fill it in
+
+
+def _sender_ip(request: Request) -> str:
+    return client_ip(request)
+
+
+@app.post("/site/contact")
+def contact(body: ContactIn, request: Request):
+    """Public: messages from the website's contact page. No sign-in needed."""
+    if body.app not in ("dating", "companion"):
+        raise HTTPException(400, "Unknown app")
+    if body.topic not in CONTACT_TOPICS:
+        raise HTTPException(400, f"Topic must be one of {sorted(CONTACT_TOPICS)}")
+    email = body.email.strip().lower()
+    if "@" not in email or "." not in email.split("@")[-1]:
+        raise HTTPException(400, "Enter a valid email")
+    if body.website:  # a bot filled the hidden field: pretend it worked
+        return {"sent": True}
+    s, t = get_store(), now()
+    hour_ago = t - dt.timedelta(hours=1)
+    for sender in (f"ip:{_sender_ip(request)}", f"email:{email}"):
+        if len(s.select("contact_rate", {"sender": sender}, ranges=[("created_at", ">", hour_ago)])) >= CONTACT_PER_HOUR:
+            raise HTTPException(429, "Too many messages. Please try again in an hour.")
+    for sender in (f"ip:{_sender_ip(request)}", f"email:{email}"):
+        s.insert("contact_rate", {"sender": sender, "created_at": t}, ttl=86400)
+    mid = new_id()
+    s.insert("contact_messages", {"message_id": mid, "app": body.app, "name": body.name.strip(), "email": email,
+                                  "topic": body.topic, "message": body.message.strip(), "status": "open",
+                                  "created_at": t})
+    s.insert("contact_by_status", {"status": "open", "day": t.date(), "created_at": t, "message_id": mid,
+                                   "app": body.app, "topic": body.topic})
+    return {"sent": True}
+
+
+@app.get("/admin/contact")
+def admin_contact(days: int = 30, admin: CurrentUser = Depends(require_admin)):
+    s, out = get_store(), []
+    for i in range(min(days, 90)):
+        day = (now() - dt.timedelta(days=i)).date()
+        for r in s.select("contact_by_status", {"status": "open", "day": day}):
+            full = s.get("contact_messages", {"message_id": r["message_id"]})
+            if full:
+                out.append(jsonable(full))
+    out.sort(key=lambda m: m["created_at"], reverse=True)
+    return out
+
+
+@app.post("/admin/contact/{message_id}/close")
+def close_contact(message_id: uuid.UUID, admin: CurrentUser = Depends(require_admin)):
+    s = get_store()
+    m = s.get("contact_messages", {"message_id": message_id})
+    if not m:
+        raise HTTPException(404, "Not found")
+    s.update("contact_messages", {"message_id": message_id},
+             {"status": "closed", "handled_by": admin.user_id, "closed_at": now()})
+    s.delete("contact_by_status", {"status": "open", "day": m["created_at"].date(),
+                                   "created_at": m["created_at"], "message_id": message_id})
+    return {"status": "closed"}
+
+
+# ---------------- website settings ----------------
+# The brand name, company name and contact details shown all over the website.
+# Blank fields fall back to what is written in the website's own text.
+
+SITE_FLAGS = ("signups_are_test",)
+SITE_FIELDS = ("brand_name", "company_name", "support_email", "support_phone", "registered_address",
+               "registered_pincode", "registered_state",
+               "postal_address", "jurisdiction_city", "privacy_email", "grievance_officer",
+               "grievance_designation", "grievance_email")
+APPS = ("dating", "companion")
+
+
+class SiteSettingsIn(BaseModel):
+    brand_name: str = Field("", max_length=40)
+    company_name: str = Field("", max_length=120)
+    support_email: str = Field("", max_length=120)
+    support_phone: str = Field("", max_length=30)
+    registered_address: str = Field("", max_length=300)
+    registered_pincode: str = Field("", max_length=6)
+    registered_state: str = Field("", max_length=60)
+    postal_address: str = Field("", max_length=300)
+    jurisdiction_city: str = Field("", max_length=60)
+    privacy_email: str = Field("", max_length=120)
+    grievance_officer: str = Field("", max_length=80)
+    grievance_designation: str = Field("", max_length=80)
+    grievance_email: str = Field("", max_length=120)
+
+
+def _site_settings(app_name: str, admin: bool = False) -> dict:
+    row = get_store().get("site_settings", {"app": app_name}) or {}
+    out = {f: (row.get(f) or "") for f in SITE_FIELDS}
+    if admin:
+        out["signups_are_test"] = settings.signups_are_test   # from .env (SIGNUPS_ARE_TEST)
+        out["production"] = settings.production
+    return out
+
+
+@app.get("/site/settings")
+def site_settings(app: str):
+    """Public: the website loads this on every page to show the right names and contact details."""
+    if app not in APPS:
+        raise HTTPException(400, "Unknown app")
+    return _site_settings(app)
+
+
+@app.get("/admin/site-settings")
+def admin_site_settings(admin: CurrentUser = Depends(require_admin)):
+    return _site_settings(admin.app, admin=True)
+
+
+@app.put("/admin/site-settings")
+def save_site_settings(body: SiteSettingsIn, admin: CurrentUser = Depends(require_admin)):
+    audit.record(admin, "site.settings", "app", admin.app, {"brand_name": body.brand_name, "company_name": body.company_name})
+    values = {f: getattr(body, f).strip() for f in SITE_FIELDS}
+    if values["registered_pincode"]:
+        found = pincodes.lookup(values["registered_pincode"])
+        if not found:
+            raise HTTPException(400, "Registered pincode not found")
+        values["registered_state"] = values["registered_state"] or found["state"]
+    for f in ("support_email", "privacy_email", "grievance_email"):
+        v = values[f]
+        if v and ("@" not in v or "." not in v.split("@")[-1]):
+            raise HTTPException(400, f"{f.replace('_', ' ').capitalize()} is not a valid email")
+    get_store().insert("site_settings", {"app": admin.app, **values, "updated_by": admin.user_id, "updated_at": now()})
+    return _site_settings(admin.app, admin=True)
+
+
+# ---------------- pincode lookup ----------------
+
+class PincodeIn(BaseModel):
+    pincode: str = Field(max_length=6)
+
+
+@app.post("/site/pincode")
+def pincode_lookup(body: PincodeIn):
+    """Public: state and district for an Indian pincode. POST, so the pincode stays out of URLs and logs."""
+    found = pincodes.lookup(body.pincode)
+    if not found:
+        raise HTTPException(404, "Pincode not found")
+    return found
+
+
+@app.get("/site/states")
+def state_list():
+    return pincodes.states()
+
+
+# ---------------- admin audit log ----------------
+
+@app.get("/admin/audit")
+def admin_audit(limit: int = 300, admin: CurrentUser = Depends(require_admin)):
+    s = get_store()
+    rows = s.select("admin_audit", {"app": admin.app}, limit=min(limit, 1000))
+    names = {}
+    out = []
+    for r in rows:
+        aid = r["admin_id"]
+        if aid not in names:
+            u = s.get("users", {"user_id": aid}) or {}
+            names[aid] = u.get("email") or ""
+        out.append({**jsonable(r), "admin_email": names[aid]})
+    return out

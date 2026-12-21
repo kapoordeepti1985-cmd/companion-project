@@ -1,0 +1,249 @@
+// AI Saathi: AI characters people can chat with for free. Always labelled as AI, never bookable.
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { del, get, post, put } from '@shared/api.js'
+import { useAuth } from '@shared/auth.jsx'
+import { PageHead, useMeta } from '@shared/site/Layout.jsx'
+import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
+import './ai.css'
+
+const STYLE_LABEL = { caring: 'Caring', cheerful: 'Cheerful', calm: 'Calm', funny: 'Funny', thoughtful: 'Thoughtful' }
+
+export function AiAvatar({ p, size = 56 }) {
+  const hue = [...(p.name || 'A')].reduce((a, c) => a + c.charCodeAt(0), 0) * 37 % 360
+  return (
+    <span className="ai-avatar" style={{ width: size, height: size, fontSize: size * 0.42, background: `linear-gradient(135deg, hsl(${hue} 70% 62%), hsl(${(hue + 50) % 360} 65% 52%))` }} aria-hidden="true">
+      {(p.name || '?')[0]}
+      <span className="ai-avatar-chip">AI</span>
+    </span>
+  )
+}
+
+export const AiBadge = () => <span className="ai-badge" title="This is an AI character, not a real person">AI</span>
+
+// ---------------- public list ----------------
+
+export function AiList({ site }) {
+  useMeta(`AI Saathi — ${site.brand}`, 'Chat any time with friendly AI companions. Free, private, always labelled as AI.')
+  const { user } = useAuth()
+  const nav = useNavigate()
+  const [data, err] = useLoad(() => get('/ai/personas'))
+  const open = (p) => nav(user ? `/ai-saathi/${p.persona_id}` : `/signin?role=seeker&next=${encodeURIComponent(`/ai-saathi/${p.persona_id}`)}`)
+  return (
+    <>
+      <PageHead eyebrow="AI Saathi · Free" title="Baat karne ka mann hai? AI Saathi se chat kijiye"
+        lead="Ye AI characters hain, asli log nahi. Kabhi bhi, free mein, Hinglish, Hindi ya English mein dosti bhari baatein. Asli insaan se milna ho to hamare companions dekhiye." />
+      <section className="lp-sec"><div className="lp-wrap">
+        <div className="ai-notice" role="note"><b>🤖 AI, not people.</b> Every character on this page is an AI. They can't meet you, call you or be booked. For real company, <Link to="/discover">browse companions</Link>.</div>
+        <Err>{err}</Err>
+        {!data ? <Loading /> : !data.enabled ? <p className="muted">AI Saathi is resting right now. Please check back soon.</p> : (
+          <div className="ai-grid">
+            {data.personas.map((p) => (
+              <article className="ai-card" key={p.persona_id}>
+                <div className="ai-card-top"><AiAvatar p={p} size={64} />
+                  <div><h3>{p.name} <AiBadge /></h3><p className="muted small">{p.age} · {p.city} · {STYLE_LABEL[p.style] || p.style}</p></div>
+                </div>
+                <p className="ai-bio">{p.bio}</p>
+                {p.interests && <p className="small muted">Likes: {p.interests}</p>}
+                <p className="small muted">Speaks: {p.languages}</p>
+                <button className="lp-btn" onClick={() => open(p)}>💬 Chat with {p.name} (AI)</button>
+              </article>
+            ))}
+          </div>
+        )}
+      </div></section>
+    </>
+  )
+}
+
+// ---------------- chat ----------------
+
+export function AiChat() {
+  const { id } = useParams()
+  const [data, err, reload] = useLoad(() => get(`/ai/chats/${id}/messages`), [id])
+  const [status, , reloadStatus] = useLoad(() => get('/ai/status'))
+  const [msgs, setMsgs] = useState([])
+  const [text, setText] = useState('')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState('')
+  const [slow, setSlow] = useState(false)
+  const end = useRef(null)
+  useEffect(() => {  // a slow model: after a few seconds say so, so it doesn't look stuck
+    if (!sending) { setSlow(false); return undefined }
+    const t = setTimeout(() => setSlow(true), 6000)
+    return () => clearTimeout(t)
+  }, [sending])
+  useEffect(() => { if (data) setMsgs(data.messages) }, [data])
+  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }) }, [msgs, sending])
+  if (err) return <Err>{err}</Err>
+  if (!data) return <Loading />
+  const p = data.persona
+  const send = async (e) => {
+    e.preventDefault()
+    const t = text.trim()
+    if (!t || sending) return
+    setSending(true); setError('')
+    const temp = { message_id: `tmp-${Date.now()}`, role: 'user', body: t, pending: true }
+    setMsgs((m) => [...m, temp]); setText('')
+    try {
+      const r = await post(`/ai/chats/${id}/messages`, { text: t })
+      setMsgs((m) => [...m.filter((x) => x !== temp), ...r.messages])
+      reloadStatus()
+    } catch (ex) {
+      setMsgs((m) => m.filter((x) => x !== temp)); setText(t); setError(ex.message)
+    } finally { setSending(false) }
+  }
+  const clear = async () => {
+    if (!window.confirm(`Delete your whole chat with ${p.name}?`)) return
+    await del(`/ai/chats/${id}`); setMsgs([]); reload()
+  }
+  const left = status ? Math.max(0, status.daily_messages - status.used_today) : null
+  return (
+    <div className="ai-chat">
+      <div className="ai-chat-head">
+        <Link to="/ai-saathi" className="ghost small">←</Link>
+        <AiAvatar p={p} size={44} />
+        <div className="grow"><b>{p.name} <AiBadge /></b><div className="muted small">{sending ? <span className="ai-typing-head">typing…</span> : <>AI Saathi · {p.city}</>}</div></div>
+        {msgs.length > 0 && <button className="ghost small" onClick={clear}>Clear chat</button>}
+      </div>
+      <div className="ai-disclose" role="note">🤖 Aap AI se baat kar rahe hain. {p.name} ek AI character hai, asli insaan nahi, aur mil ya call nahi kar {p.gender === 'male' ? 'sakta' : 'sakti'}. Apna phone number, address ya paise ki details share na karein.</div>
+      <div className="ai-msgs" aria-live="polite">
+        {p.greeting && <div className="ai-msg ai">{p.greeting}</div>}
+        {msgs.map((m) => <div key={m.message_id} className={`ai-msg ${m.role}${m.pending ? ' pending' : ''}`}>{m.body}</div>)}
+        {sending && (
+          <div className="ai-typing-wrap" aria-label={`${p.name} is typing`}>
+            <div className="ai-msg ai typing"><span /><span /><span /></div>
+            <div className="muted small ai-typing-note">{p.name} typing…{slow && ` ${p.gender === 'male' ? 'soch raha hai' : 'soch rahi hai'}, bas thoda sa intezaar`}</div>
+          </div>
+        )}
+        <div ref={end} />
+      </div>
+      {error && <Err>{error}</Err>}
+      {status && !status.enabled ? <p className="muted">AI Saathi is resting right now. Please try later.</p> : (
+        <form className="ai-input" onSubmit={send}>
+          <input value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} placeholder={`Message ${p.name}…`} aria-label="Message" disabled={left === 0} />
+          <button disabled={sending || !text.trim() || left === 0}>Send</button>
+        </form>
+      )}
+      {left !== null && <p className="muted small ai-left">{left === 0 ? 'Aaj ke free messages khatam. Kal phir baat karte hain!' : `${left} free messages left today`}</p>}
+    </div>
+  )
+}
+
+// signed-in list of the user's AI chats (shown on the AI Saathi page inside the app)
+export function AiHome() {
+  const [chats] = useLoad(() => get('/ai/chats'))
+  const [data, err] = useLoad(() => get('/ai/personas'))
+  if (err) return <Err>{err}</Err>
+  if (!data) return <Loading />
+  return (
+    <div>
+      <h2>AI Saathi <AiBadge /></h2>
+      <div className="ai-notice" role="note"><b>🤖 AI, not people.</b> Free chat with AI characters. They can't meet, call or be booked.</div>
+      {chats?.length > 0 && (<>
+        <h3>Your chats</h3>
+        <div className="ai-list">{chats.map((c) => (
+          <Link key={c.persona_id} to={`/ai-saathi/${c.persona_id}`} className="ai-row"><AiAvatar p={c.persona} size={40} />
+            <div className="grow"><b>{c.persona.name} <AiBadge /></b><div className="muted small ai-preview">{c.preview}</div></div></Link>
+        ))}</div>
+      </>)}
+      <h3>Start a chat</h3>
+      {!data.enabled ? <p className="muted">AI Saathi is resting right now.</p> : (
+        <div className="ai-list">{data.personas.map((p) => (
+          <Link key={p.persona_id} to={`/ai-saathi/${p.persona_id}`} className="ai-row"><AiAvatar p={p} size={40} />
+            <div className="grow"><b>{p.name} <AiBadge /></b><div className="muted small">{p.age} · {p.city} · {STYLE_LABEL[p.style] || p.style}</div></div></Link>
+        ))}</div>
+      )}
+    </div>
+  )
+}
+
+// ---------------- admin ----------------
+
+const EMPTY = { name: '', age: 25, gender: 'female', city: '', languages: 'Hinglish, English', style: 'caring', interests: '', bio: '', greeting: '', active: true, sort_order: 0 }
+
+export function AdminAi() {
+  const [st, err, reloadSt] = useLoad(() => get('/admin/ai/settings'))
+  const [list, err2, reload] = useLoad(() => get('/admin/ai/personas'))
+  const [edit, setEdit] = useState(null)
+  const [form, setForm] = useState(null)
+  const [test, setTest] = useState(null)
+  const act = useAction()
+  useEffect(() => { if (st) setForm({ enabled: st.enabled, daily_messages: st.daily_messages }) }, [st])
+  if (err || err2) return <Err>{err || err2}</Err>
+  if (!st || !list || !form) return <Loading />
+  const m = st.model
+  const saveSettings = (e) => { e.preventDefault(); act.run(async () => { await put('/admin/ai/settings', { enabled: form.enabled, daily_messages: Number(form.daily_messages) }); reloadSt() }) }
+  const runTest = () => act.run(async () => { setTest(null); setTest(await post('/admin/ai/test')) })
+  const save = (e) => {
+    e.preventDefault()
+    act.run(async () => {
+      const { persona_id, created_at, updated_at, ...body } = edit // eslint-disable-line no-unused-vars
+      body.age = Number(body.age); body.sort_order = Number(body.sort_order) || 0
+      if (persona_id) await put(`/admin/ai/personas/${persona_id}`, body); else await post('/admin/ai/personas', body)
+      setEdit(null); reload()
+    })
+  }
+  const set = (k, v) => setEdit({ ...edit, [k]: v })
+  return (
+    <div>
+      <p className="muted small">AI characters chat with signed-in users for free. They are always shown as AI, can't be booked, and the AI is told never to pretend to be human. Replies that break the rules are replaced automatically.</p>
+      <div className="card">
+        <h3>Settings</h3>
+        <form className="stack" onSubmit={saveSettings}>
+          <label style={{ fontWeight: 400 }}><input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} /> AI Saathi is on</label>
+          <label>Free messages per user per day<input type="number" min={0} max={10000} value={form.daily_messages} onChange={(e) => setForm({ ...form, daily_messages: e.target.value })} style={{ maxWidth: 140 }} /></label>
+          <button disabled={act.busy} style={{ alignSelf: 'flex-start' }}>Save settings</button>
+        </form>
+        <p className="small" style={{ marginTop: '1rem' }}>AI model (set in .env): <b>{m.provider}</b>{m.model && <> · {m.model}</>}{m.base_url && <> · <span className="muted">{m.base_url}</span></>} · key {m.key_set ? 'set' : 'not set'}{!m.available && <span className="warn"> · off</span>}</p>
+        <button className="ghost small" disabled={act.busy} onClick={runTest}>Test the AI model</button>
+        {test && (test.ok
+          ? <p className="small ok">Reply in {test.seconds}s: “{test.reply}”{test.replaced_by_safety_rule && ' (replaced by a safety rule)'}</p>
+          : <p className="small warn">{test.error}</p>)}
+      </div>
+      <h3>AI characters</h3>
+      <div style={{ overflowX: 'auto' }}>
+        <table className="admin-table">
+          <thead><tr><th>Name</th><th>Age</th><th>City</th><th>Style</th><th>Shown</th><th /></tr></thead>
+          <tbody>{list.map((p) => (
+            <tr key={p.persona_id}>
+              <td><b>{p.name}</b> <AiBadge /> <span className="muted small">{p.gender}</span></td><td>{p.age}</td><td>{p.city}</td><td>{p.style}</td>
+              <td>{p.active ? 'Yes' : <span className="muted">Hidden</span>}</td>
+              <td><div className="row" style={{ flexWrap: 'nowrap', gap: '.3rem' }}>
+                <button className="small ghost" onClick={() => setEdit({ ...EMPTY, ...p })}>Edit</button>
+                <button className="small ghost" disabled={act.busy} onClick={() => window.confirm(`Delete ${p.name}? Every user's chat with ${p.name} is deleted too.`) && act.run(async () => { await del(`/admin/ai/personas/${p.persona_id}`); reload() })}>Delete</button>
+              </div></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+      <button style={{ marginTop: '1rem' }} onClick={() => setEdit({ ...EMPTY, sort_order: list.length })}>+ New AI character</button>
+      <Err>{act.error}</Err>
+      {edit && (
+        <Modal title={edit.persona_id ? `Edit ${edit.name}` : 'New AI character'} onClose={() => setEdit(null)}>
+          <form className="stack" onSubmit={save}>
+            <div className="row">
+              <label>Name<input required minLength={2} maxLength={40} pattern="[A-Za-z][A-Za-z .'\-]*" value={edit.name} onChange={(e) => set('name', e.target.value)} /></label>
+              <label>Age<input type="number" required min={21} max={70} value={edit.age} onChange={(e) => set('age', e.target.value)} style={{ width: 90 }} /></label>
+            </div>
+            <div className="row">
+              <label>Gender<select value={edit.gender} onChange={(e) => set('gender', e.target.value)}><option value="female">Female</option><option value="male">Male</option></select></label>
+              <label>Personality<select value={edit.style} onChange={(e) => set('style', e.target.value)}>{Object.entries(STYLE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+              <label>City<input maxLength={60} value={edit.city} onChange={(e) => set('city', e.target.value)} /></label>
+            </div>
+            <label>Languages<input maxLength={80} value={edit.languages} onChange={(e) => set('languages', e.target.value)} /></label>
+            <label>Interests<input maxLength={200} value={edit.interests} onChange={(e) => set('interests', e.target.value)} placeholder="music, cricket, cooking" /></label>
+            <label>About (the AI uses this to stay in character)<textarea rows={3} maxLength={400} value={edit.bio} onChange={(e) => set('bio', e.target.value)} /></label>
+            <label>First message in a new chat<input maxLength={200} value={edit.greeting} onChange={(e) => set('greeting', e.target.value)} placeholder="Hi! Main …, ek AI Saathi. Aaj kaisa din raha?" /></label>
+            <div className="row">
+              <label style={{ fontWeight: 400 }}><input type="checkbox" checked={!!edit.active} onChange={(e) => set('active', e.target.checked)} /> Show on the website</label>
+              <label>Order<input type="number" min={0} value={edit.sort_order} onChange={(e) => set('sort_order', e.target.value)} style={{ width: 80 }} /></label>
+            </div>
+            <Err>{act.error}</Err>
+            <button disabled={act.busy}>Save</button>
+          </form>
+        </Modal>
+      )}
+    </div>
+  )
+}

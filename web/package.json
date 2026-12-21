@@ -1,0 +1,22 @@
+{
+  "name": "dating-companion-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev:dating": "vite --config vite.dating.config.js",
+    "dev:companion": "vite --config vite.companion.config.js",
+    "build:dating": "vite build --config vite.dating.config.js",
+    "build:companion": "vite build --config vite.companion.config.js",
+    "build": "npm run build:dating && npm run build:companion"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "vite": "^8.4.2"
+  }
+}

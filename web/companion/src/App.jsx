@@ -1,0 +1,82 @@
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { AfterSignIn, AuthProvider, SignIn, useAuth } from '@shared/auth.jsx'
+import Chats from '@shared/Chat.jsx'
+import ProfileEditor from '@shared/Profile.jsx'
+import AdminPage from '@shared/Admin.jsx'
+import Shell from '@shared/Shell.jsx'
+import { HomePage, siteRoutes } from '@shared/site/pages.jsx'
+import { site } from './site.js'
+import Explore from './Explore.jsx'
+import CompanionDetail from './CompanionDetail.jsx'
+import Bookings, { BookingDetail } from './Bookings.jsx'
+import Dashboard from './Dashboard.jsx'
+import Membership from './Membership.jsx'
+import { adminGroups, UserActivity } from './AdminTabs.jsx'
+import { AiChat, AiHome, AiList } from './AiSaathi.jsx'
+import SiteLayout from '@shared/site/Layout.jsx'
+
+export default function App() {
+  return <AuthProvider><BrowserRouter><Site /></BrowserRouter></AuthProvider>
+}
+
+// Public website pages work signed in or out; everything else is the app.
+function Site() {
+  return (
+    <Routes>
+      {siteRoutes(site)}
+      <Route path="/ai-saathi" element={<SiteLayout site={site}><AiList site={site} /></SiteLayout>} />
+      <Route path="*" element={<Gate />} />
+    </Routes>
+  )
+}
+
+function Gate() {
+  const { user } = useAuth()
+  if (!user) {
+    return (
+      <Routes>
+        <Route path="/" element={<HomePage site={site} />} />
+        <Route path="/ai-saathi/:id" element={<AiSignIn />} />
+        <Route path="/signin" element={<SignIn title={site.brand} tagline="Book a verified companion for coffee, a walk, an event or a city tour. Platonic company only, always in public."
+      roles={[['seeker', 'Book companions'], ['companion', 'Earn as a companion']]} />} />
+        <Route path="*" element={<Navigate to="/" />} />
+      </Routes>
+    )
+  }
+  const isCompanion = user.role === 'companion'
+  const links = isCompanion
+    ? [['/', 'Dashboard'], ['/my-bookings', 'Bookings'], ['/chats', 'Chats'], ['/profile', 'Profile']]
+    : [['/', 'Explore'], ['/my-bookings', 'My bookings'], ['/chats', 'Chats'], ['/ai-chats', 'AI Saathi'], ['/membership', 'Membership'], ['/profile', 'Profile']]
+  return (
+    <Shell title={site.brand} links={links}>
+      <Routes>
+        <Route path="/" element={isCompanion ? <Dashboard /> : <Explore />} />
+        <Route path="/c/:id" element={<CompanionDetail />} />
+        <Route path="/my-bookings" element={<Bookings />} />
+        <Route path="/my-bookings/:id" element={<BookingDetail />} />
+        <Route path="/chats" element={<BookingChats />} />
+        <Route path="/chats/:id" element={<BookingChats />} />
+        <Route path="/profile" element={<ProfileEditor />} />
+        <Route path="/ai-chats" element={<AiHome />} />
+        <Route path="/ai-saathi/:id" element={<AiChat />} />
+        <Route path="/signin" element={<AfterSignIn />} />
+        {!isCompanion && <Route path="/membership" element={<Membership />} />}
+        {user.admin && <Route path="/admin" element={<AdminPage groups={adminGroups} UserExtra={UserActivity} />} />}
+        <Route path="*" element={<Navigate to="/" />} />
+      </Routes>
+    </Shell>
+  )
+}
+
+// opening an AI chat while signed out: sign in, then come back to it
+function AiSignIn() {
+  const { pathname } = useLocation()
+  return <Navigate to={`/signin?role=seeker&next=${encodeURIComponent(pathname)}`} replace />
+}
+
+function BookingChats() {
+  return (
+    <Chats emptyText="A chat opens with each booking request."
+      headerExtra={(conv) => conv.kind === 'booking' && <Link to={`/my-bookings/${conv.ref_id}`}><button className="ghost small">Booking</button></Link>} />
+  )
+}

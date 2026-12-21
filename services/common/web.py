@@ -1,0 +1,165 @@
+"""FastAPI app factory used by every service."""
+from __future__ import annotations
+
+import datetime as dt
+import uuid
+
+import logging
+import time
+
+import asyncio
+
+from fastapi import FastAPI
+from psycopg_pool import PoolTimeout
+from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+
+from . import request_context
+from .config import settings
+
+logging.basicConfig(level=logging.INFO, format="%(message)s")
+
+
+def create_app(name: str) -> FastAPI:
+    from .security import check_secrets
+    problems = check_secrets()
+    if problems:  # always: weak secrets mean anyone could forge a sign-in
+        raise RuntimeError("Fix .env before starting: " + "; ".join(problems))
+    docs = {} if not settings.production else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    app = FastAPI(title=name, version="0.1.0", **docs)
+
+    log = logging.getLogger(f"access.{name}")
+    gate = _Gate(settings.max_inflight, settings.max_queue, settings.queue_wait_seconds)
+
+    @app.middleware("http")
+    async def request_guard(request, call_next):
+        """Every request gets an id (X-Request-ID): returned to the browser, passed to other services,
+        written in every log line and in the admin audit log, so one request can be followed end to end.
+        Browsers say where a request comes from: anything started by another website is refused,
+        even for public data. Server-to-server calls (Razorpay webhooks, our own services) send no such header."""
+        rid = request_context.new_or_given(request.headers.get("x-request-id"))
+        t_rid = request_context.request_id.set(rid)
+        t_uid = request_context.user_id.set("-")
+        start = time.perf_counter()
+        status = 500
+        try:
+            if request.headers.get("sec-fetch-site") == "cross-site":
+                response = JSONResponse({"detail": "Not allowed"}, status_code=403)
+            elif request.url.path == "/health":
+                response = await call_next(request)
+            elif not await gate.enter():
+                # too busy: the request was NOT started, so the page can safely send it again
+                response = _busy(rid, processed=False)
+            else:
+                try:
+                    response = await call_next(request)
+                except PoolTimeout:
+                    log.warning("database busy request_id=%s", rid)
+                    response = _busy(rid, processed=request.method not in ("GET", "HEAD"))
+                except Exception:
+                    log.exception("unhandled error request_id=%s", rid)
+                    response = JSONResponse({"detail": f"Something went wrong. Reference: {rid[:12]}"}, status_code=500)
+                finally:
+                    gate.leave()
+            status = response.status_code
+            response.headers["X-Request-ID"] = rid
+            response.headers.setdefault("Cache-Control", "no-store")   # API answers never cached by browsers or proxies
+            response.headers.setdefault("X-Content-Type-Options", "nosniff")
+            return response
+        finally:
+            # no query strings, bodies or emails in logs: only what is needed to trace a request
+            log.info('{"rid":"%s","svc":"%s","user":"%s","method":"%s","path":"%s","status":%d,"ms":%.1f}',
+                     rid, name, getattr(request.state, "user_id", "-"), request.method, request.url.path, status,
+                     (time.perf_counter() - start) * 1000)
+            request_context.user_id.reset(t_uid)
+            request_context.request_id.reset(t_rid)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_headers=["Content-Type", "Authorization", "X-Requested-With", "X-Request-ID"],
+        expose_headers=["X-Request-ID"],
+    )
+
+    @app.get("/health", tags=["ops"])
+    def health():
+        return {"service": name, "ok": True}
+
+    return app
+
+
+def now() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def new_id() -> uuid.UUID:
+    return uuid.uuid4()
+
+
+def time_id() -> uuid.UUID:
+    return uuid.uuid1()
+
+
+def jsonable(row: dict | None, drop: tuple = ()) -> dict | None:
+    """Turn a stored row into plain JSON values."""
+    if row is None:
+        return None
+    out = {}
+    for k, v in row.items():
+        if k in drop:
+            continue
+        if isinstance(v, uuid.UUID):
+            v = str(v)
+        elif isinstance(v, (dt.datetime, dt.date, dt.time)):
+            v = v.isoformat()
+        elif isinstance(v, set):
+            v = sorted(str(x) if isinstance(x, uuid.UUID) else x for x in v)
+        out[k] = v
+    return out
+
+
+def age_on(dob: dt.date, today: dt.date | None = None) -> int:
+    today = today or dt.date.today()
+    return today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
+
+
+def client_ip(request) -> str:
+    """The visitor's address as nginx saw it (services are only reachable through nginx)."""
+    ip = request.headers.get("x-real-ip") or (request.client.host if request.client else "")
+    return (ip or "unknown")[:64]
+
+
+class _Gate:
+    """Overload protection. At most `limit` requests run at once in this process; the rest wait in
+    line (first come, first served) for up to `wait` seconds. If the line is longer than `queue`,
+    or the wait runs out, the request is turned away with 503 instead of piling up until the
+    process runs out of memory and crashes."""
+
+    def __init__(self, limit: int, queue: int, wait: float):
+        self.limit, self.queue, self.wait = limit, queue, wait
+        self.sem: asyncio.Semaphore | None = None
+        self.waiting = 0
+
+    async def enter(self) -> bool:
+        if self.sem is None:
+            self.sem = asyncio.Semaphore(self.limit)
+        if self.waiting >= self.queue:
+            return False
+        self.waiting += 1
+        try:
+            await asyncio.wait_for(self.sem.acquire(), timeout=self.wait)
+            return True
+        except asyncio.TimeoutError:
+            return False
+        finally:
+            self.waiting -= 1
+
+    def leave(self):
+        self.sem.release()
+
+
+def _busy(rid: str, processed: bool) -> JSONResponse:
+    return JSONResponse({"detail": "We're very busy right now. Please try again in a moment."}, status_code=503,
+                        headers={"Retry-After": "2", "X-Request-ID": rid,
+                                 **({} if processed else {"X-Not-Processed": "1"})})

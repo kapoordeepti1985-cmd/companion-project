@@ -1,0 +1,452 @@
+"""Auth service: email sign-in codes, accounts, tokens. Port 8001."""
+from __future__ import annotations
+
+import datetime as dt
+import hmac
+import re
+import uuid
+
+from fastapi import Depends, HTTPException, Request, Response
+from pydantic import BaseModel, Field
+
+from common import audit, crypto, jobs, mailer, pincodes
+from common.config import settings
+from common.security import (REFRESH_COOKIE, CurrentUser, clear_auth_cookies, current_user, require_admin, set_auth_cookies, decode, hash_secret, make_access_token,
+                             make_signup_token, new_otp, new_refresh_token, require_internal)
+from common.store import get_store
+from common.web import age_on, client_ip, create_app, jsonable, new_id, now
+
+app = create_app("auth-service")
+
+
+@jobs.handler("email.code")
+def _send_code_job(p: dict):
+    mailer.send_code(p["app"], p["email"], p["code"])
+
+
+@app.on_event("startup")
+def _start_jobs():
+    jobs.start_worker()
+APPS = {"dating": {"member"}, "companion": {"seeker", "companion"}}
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+MAX_CODES_PER_10_MIN = 5
+MAX_ATTEMPTS = 5
+
+
+class OtpRequest(BaseModel):
+    app: str
+    email: str
+
+
+class OtpVerify(BaseModel):
+    app: str
+    email: str
+    code: str = Field(min_length=6, max_length=6)
+
+
+class Signup(BaseModel):
+    signup_token: str
+    date_of_birth: dt.date
+    gender: str = Field(min_length=1, max_length=30)
+    role: str
+    display_name: str = Field(min_length=1, max_length=40)
+    prefers: str | None = None  # companion app: 'women' | 'men' | 'anyone'
+    pincode: str | None = None
+
+
+PREFERS = {"women", "men", "anyone"}
+
+
+class PrefersIn(BaseModel):
+    prefers: str
+
+
+class RefreshIn(BaseModel):
+    refresh_token: str | None = None  # browsers send the httpOnly cookie instead
+
+
+def _norm(app_name: str, email: str) -> tuple[str, str]:
+    if app_name not in APPS:
+        raise HTTPException(400, "Unknown app")
+    email = email.strip().lower()
+    if not EMAIL_RE.match(email) or len(email) > 254:
+        raise HTTPException(400, "Enter a valid email address")
+    return app_name, email
+
+
+def _issue(user: dict, response: Response) -> dict:
+    s = get_store()
+    refresh = new_refresh_token()
+    s.insert("sessions", {
+        "refresh_hash": hash_secret(refresh), "user_id": user["user_id"], "device_label": "web",
+        "created_at": now(), "expires_at": now() + dt.timedelta(days=settings.refresh_days),
+    }, ttl=settings.refresh_days * 86400)
+    s.update("users", {"user_id": user["user_id"]}, {"last_active_at": now()})
+    admin = user["email"] in settings.admin_emails
+    access = make_access_token(user["user_id"], user["app"], user["role"], user["email"], admin)
+    set_auth_cookies(response, access, refresh)
+    out = {"user": _public_user(user, admin)}
+    if settings.tokens_in_body:  # tests and non-browser clients only; browsers use the cookies
+        out.update(access_token=access, refresh_token=refresh)
+    return out
+
+
+def _public_user(u: dict, admin: bool = False) -> dict:
+    out = jsonable(u, drop=("password_hash",))
+    out["address_line"] = crypto.decrypt(u.get("address_line"))
+    out["admin"] = admin
+    return out
+
+
+# ---------------- sign-in protection: lock after too many wrong codes ----------------
+
+def _locked_for(subject: str) -> int:
+    """Minutes left on a lock, or 0."""
+    lock = get_store().get("login_locks", {"subject": subject})
+    if lock and lock["locked_until"] > now():
+        return max(1, int((lock["locked_until"] - now()).total_seconds() // 60) + 1)
+    return 0
+
+
+def _check_locks(*subjects: str):
+    for sub in subjects:
+        mins = _locked_for(sub)
+        if mins:
+            raise HTTPException(429, f"Too many wrong attempts. Sign-in is locked for {mins} more minute{'s' if mins != 1 else ''}.")
+
+
+def _count(subject: str, minutes: int) -> int:
+    return len(get_store().select("login_failures", {"subject": subject},
+                                  ranges=[("created_at", ">", now() - dt.timedelta(minutes=minutes))]))
+
+
+def _note_failure(subject: str, limit: int):
+    s = get_store()
+    s.insert("login_failures", {"subject": subject, "created_at": now()})
+    if _count(subject, 15) >= limit:
+        s.insert("login_locks", {"subject": subject, "locked_until": now() + dt.timedelta(minutes=settings.login_lock_minutes)})
+
+
+@app.post("/auth/otp/request")
+def request_code(body: OtpRequest, request: Request):
+    app_name, email = _norm(body.app, body.email)
+    ip = client_ip(request)
+    _check_locks(f"ip:{ip}", f"email:{app_name}:{email}")
+    if _count(f"codes-ip:{ip}", 60) >= settings.code_requests_per_ip_hour:
+        raise HTTPException(429, "Too many codes asked for from this network. Try again in an hour.")
+    s = get_store()
+    s.insert("login_failures", {"subject": f"codes-ip:{ip}", "created_at": now()})
+    recent = s.select("otp_codes", {"app": app_name, "email": email},
+                      ranges=[("created_at", ">", now() - dt.timedelta(minutes=10))])
+    if len(recent) >= MAX_CODES_PER_10_MIN:
+        raise HTTPException(429, "Too many codes asked for. Try again in 10 minutes.")
+    code = new_otp()
+    s.insert("otp_codes", {"app": app_name, "email": email, "created_at": now(),
+                           "code_hash": hash_secret(code), "attempts": 0, "used": False})
+    jobs.enqueue("email.code", {"app": app_name, "email": email, "code": code})  # sent by the job worker
+    out = {"sent": True}
+    if settings.mail_mode != "smtp" and settings.dev_expose_otp:
+        out["dev_code"] = code  # local testing only; off when MAIL_MODE=smtp
+    return out
+
+
+@app.post("/auth/otp/verify")
+def verify_code(body: OtpVerify, request: Request, response: Response):
+    app_name, email = _norm(body.app, body.email)
+    ip = client_ip(request)
+    _check_locks(f"ip:{ip}", f"email:{app_name}:{email}")
+    s = get_store()
+    rows = s.select("otp_codes", {"app": app_name, "email": email}, limit=1)
+    if not rows:
+        raise HTTPException(400, "Ask for a new code")
+    row = rows[0]
+    if row["used"] or (row["attempts"] or 0) >= MAX_ATTEMPTS:
+        raise HTTPException(400, "Ask for a new code")
+    key = {"app": app_name, "email": email, "created_at": row["created_at"]}
+    if not hmac.compare_digest(hash_secret(body.code.strip()), row["code_hash"]):
+        s.update("otp_codes", key, {"attempts": (row["attempts"] or 0) + 1})
+        _note_failure(f"email:{app_name}:{email}", settings.login_fail_limit)
+        _note_failure(f"ip:{ip}", settings.login_ip_fail_limit)
+        raise HTTPException(400, "That code is not right")
+    if not s.update("otp_codes", key, {"used": True}, if_={"used": False}):
+        raise HTTPException(400, "Ask for a new code")
+    link = s.get("users_by_email", {"app": app_name, "email": email})
+    if link:
+        user = s.get("users", {"user_id": link["user_id"]})
+        if user["status"] in ("banned", "deleted", "suspended"):
+            raise HTTPException(403, "This account can't sign in")
+        return {"needs_signup": False, **_issue(user, response)}
+    return {"needs_signup": True, "signup_token": make_signup_token(app_name, email)}
+
+
+@app.post("/auth/signup")
+def signup(body: Signup, response: Response):
+    data = decode(body.signup_token, "signup")
+    app_name, email = data["app"], data["email"]
+    if body.role not in APPS[app_name]:
+        raise HTTPException(400, f"Role must be one of {sorted(APPS[app_name])}")
+    if age_on(body.date_of_birth) < 18:
+        raise HTTPException(400, "You must be 18 or older to join")
+    if age_on(body.date_of_birth) > 100:
+        raise HTTPException(400, "Check your date of birth")
+    if body.prefers is not None and body.prefers not in PREFERS:
+        raise HTTPException(400, f"prefers must be one of {sorted(PREFERS)}")
+    if app_name == "companion":  # every sign-up field is required on the companion app
+        if not body.pincode:
+            raise HTTPException(400, "Enter your pincode")
+        if body.role == "seeker" and not body.prefers:
+            raise HTTPException(400, "Choose who you would like to spend time with")
+    place = _place(body.pincode) if body.pincode else {}
+    s = get_store()
+    user_id = new_id()
+    if s.get("users_by_email", {"app": app_name, "email": email}):
+        raise HTTPException(409, "An account with this email already exists. Sign in instead.")
+    user = {
+        "user_id": user_id, "app": app_name, "role": body.role, "email": email,
+        "email_verified_at": now(), "date_of_birth": body.date_of_birth, "gender": body.gender.lower(),
+        "prefers": body.prefers, **place, "is_fake": _signups_are_test(app_name), "status": "active", "created_at": now(), "last_active_at": now(),
+    }
+    s.insert("users", user)
+    # the email claim comes after the user row (foreign key); if someone else won the race, undo
+    if not s.insert("users_by_email", {"app": app_name, "email": email, "user_id": user_id}, if_not_exists=True):
+        s.delete("users", {"user_id": user_id})
+        raise HTTPException(409, "An account with this email already exists. Sign in instead.")
+    s.insert("profiles", {
+        "user_id": user_id, "app": app_name, "display_name": body.display_name.strip(),
+        "gender": body.gender.lower(), "birth_year": body.date_of_birth.year,
+        "is_verified": False, "updated_at": now(),
+    })
+    return _issue(s.get("users", {"user_id": user_id}), response)
+
+
+@app.post("/auth/refresh")
+def refresh(request: Request, response: Response, body: RefreshIn | None = None):
+    s = get_store()
+    token = (body and body.refresh_token) or request.cookies.get(REFRESH_COOKIE)
+    sess = token and s.get("sessions", {"refresh_hash": hash_secret(token)})
+    if not sess or sess["expires_at"] < now():
+        clear_auth_cookies(response)
+        raise HTTPException(401, "Sign in again")
+    s.delete("sessions", {"refresh_hash": sess["refresh_hash"]})  # rotate
+    user = s.get("users", {"user_id": sess["user_id"]})
+    if not user or user["status"] in ("banned", "deleted", "suspended"):
+        raise HTTPException(403, "This account can't sign in")
+    return _issue(user, response)
+
+
+@app.post("/auth/logout")
+def logout(request: Request, response: Response, body: RefreshIn | None = None):
+    token = (body and body.refresh_token) or request.cookies.get(REFRESH_COOKIE)
+    if token:
+        get_store().delete("sessions", {"refresh_hash": hash_secret(token)})
+    clear_auth_cookies(response)
+    return {"ok": True}
+
+
+@app.get("/auth/me")
+def me(user: CurrentUser = Depends(current_user)):
+    u = get_store().get("users", {"user_id": user.user_id})
+    if not u:
+        raise HTTPException(404, "Account not found")
+    return _public_user(u, user.admin)
+
+
+def _signups_are_test(app_name: str) -> bool:
+    """SIGNUPS_ARE_TEST in .env: true before launch (new sign-ups are test accounts), false when live."""
+    return settings.signups_are_test
+
+
+def _place(pin: str) -> dict:
+    found = pincodes.lookup(pin)
+    if not found:
+        raise HTTPException(400, "That pincode was not found. Check the 6 digits.")
+    return {"pincode": found["pincode"], "state": found["state"], "district": found["district"]}
+
+
+class AddressIn(BaseModel):
+    pincode: str
+    address_line: str | None = Field(default=None, max_length=200)
+
+
+@app.put("/auth/me/address")
+def set_address(body: AddressIn, user: CurrentUser = Depends(current_user)):
+    """Private address. State and district always come from the pincode."""
+    values = _place(body.pincode)
+    if body.address_line is not None:
+        values["address_line"] = crypto.encrypt(body.address_line.strip())
+    s = get_store()
+    s.update("users", {"user_id": user.user_id}, values)
+    return _public_user(s.get("users", {"user_id": user.user_id}), user.admin)
+
+
+@app.put("/auth/me/prefers")
+def set_prefers(body: PrefersIn, user: CurrentUser = Depends(current_user)):
+    """Who the person would like to spend time with. Only used to order the companion list."""
+    if body.prefers not in PREFERS:
+        raise HTTPException(400, f"prefers must be one of {sorted(PREFERS)}")
+    s = get_store()
+    s.update("users", {"user_id": user.user_id}, {"prefers": body.prefers})
+    return _public_user(s.get("users", {"user_id": user.user_id}), user.admin)
+
+
+@app.delete("/auth/me")
+def delete_me(user: CurrentUser = Depends(current_user)):
+    s = get_store()
+    u = s.get("users", {"user_id": user.user_id})
+    s.update("users", {"user_id": user.user_id}, {"status": "deleted"})
+    s.delete("users_by_email", {"app": u["app"], "email": u["email"]})
+    return {"deleted": True}
+
+
+# ---------------- internal ----------------
+
+@app.get("/internal/users/{user_id}", dependencies=[Depends(require_internal)])
+def internal_user(user_id: uuid.UUID):
+    u = get_store().get("users", {"user_id": user_id})
+    if not u:
+        raise HTTPException(404, "No such user")
+    out = jsonable(u, drop=("password_hash",))
+    out["age"] = age_on(u["date_of_birth"]) if u.get("date_of_birth") else None
+    return out
+
+
+class StatusIn(BaseModel):
+    status: str
+
+
+@app.post("/internal/users/{user_id}/status", dependencies=[Depends(require_internal)])
+def internal_set_status(user_id: uuid.UUID, body: StatusIn):
+    if body.status not in ("active", "paused", "suspended", "banned"):
+        raise HTTPException(400, "Bad status")
+    get_store().update("users", {"user_id": user_id}, {"status": body.status})
+    return {"ok": True}
+
+
+# ---------------- admin: every user of this app ----------------
+# Admins see and manage only the users of the app they signed in to.
+
+ADMIN_STATUSES = ("active", "suspended", "banned")
+
+
+def _admin_row(u: dict, s) -> dict:
+    out = jsonable(u, drop=("password_hash",))
+    prof = s.get("profiles", {"user_id": u["user_id"]}) or {}
+    out["display_name"] = prof.get("display_name") or ""
+    out["age"] = age_on(u["date_of_birth"]) if u.get("date_of_birth") else None
+    out["is_admin"] = u.get("email") in settings.admin_emails
+    out["is_fake"] = u.get("is_fake") is not False   # rows from before this column are test data
+    return out
+
+
+def _target(user_id: uuid.UUID, admin: CurrentUser) -> dict:
+    u = get_store().get("users", {"user_id": user_id})
+    if not u or u["app"] != admin.app:
+        raise HTTPException(404, "No such user")
+    if u["user_id"] == admin.user_id:
+        raise HTTPException(400, "You cannot change your own account here")
+    return u
+
+
+class UserSearch(BaseModel):
+    q: str = Field("", max_length=120)
+    role: str = ""
+    status: str = ""
+    kind: str = ""   # '' = all, 'real', 'fake'
+    limit: int = Field(500, ge=1, le=2000)
+
+
+@app.post("/admin/users/search")
+def admin_users(body: UserSearch, admin: CurrentUser = Depends(require_admin)):
+    """POST so names and emails being searched never appear in URLs or server logs."""
+    s = get_store()
+    q, role, status, limit = body.q.strip().lower(), body.role, body.status, body.limit
+    rows = []
+    for u in s.scan("users", limit=20000):
+        if u.get("app") != admin.app:
+            continue
+        if role and u.get("role") != role:
+            continue
+        if status and u.get("status") != status:
+            continue
+        if not status and u.get("status") == "deleted":
+            continue
+        row = _admin_row(u, s)
+        if body.kind and row["is_fake"] != (body.kind == "fake"):
+            continue
+        if q and q not in (row.get("email") or "").lower() and q not in row["display_name"].lower():
+            continue
+        rows.append(row)
+    rows.sort(key=lambda r: r.get("created_at") or "", reverse=True)
+    return {"total": len(rows), "real": sum(1 for r in rows if not r["is_fake"]), "fake": sum(1 for r in rows if r["is_fake"]),
+            "users": rows[:max(1, min(limit, 2000))], "roles": sorted(APPS[admin.app])}
+
+
+@app.get("/admin/users/{user_id}")
+def admin_user(user_id: uuid.UUID, admin: CurrentUser = Depends(require_admin)):
+    s = get_store()
+    u = s.get("users", {"user_id": user_id})
+    if not u or u["app"] != admin.app:
+        raise HTTPException(404, "No such user")
+    return _admin_row(u, s)
+
+
+class AdminStatusIn(BaseModel):
+    status: str
+
+
+@app.post("/admin/users/{user_id}/status")
+def admin_set_status(user_id: uuid.UUID, body: AdminStatusIn, request: Request, admin: CurrentUser = Depends(require_admin)):
+    """Activate, suspend or ban. Suspended and banned people cannot sign in or use the app."""
+    if body.status not in ADMIN_STATUSES:
+        raise HTTPException(400, f"Status must be one of {list(ADMIN_STATUSES)}")
+    u = _target(user_id, admin)
+    if u["status"] == "deleted":
+        raise HTTPException(400, "This account is deleted")
+    s = get_store()
+    s.update("users", {"user_id": user_id}, {"status": body.status})
+    audit.record(admin, "user.status", "user", user_id, {"from": u["status"], "to": body.status, "email": u["email"]}, request)
+    return _admin_row(s.get("users", {"user_id": user_id}), s)
+
+
+class AdminRoleIn(BaseModel):
+    role: str
+
+
+@app.post("/admin/users/{user_id}/role")
+def admin_set_role(user_id: uuid.UUID, body: AdminRoleIn, request: Request, admin: CurrentUser = Depends(require_admin)):
+    """Takes effect the next time the person's app refreshes its sign-in (within the token lifetime)."""
+    if body.role not in APPS[admin.app]:
+        raise HTTPException(400, f"Role must be one of {sorted(APPS[admin.app])}")
+    u = _target(user_id, admin)
+    s = get_store()
+    s.update("users", {"user_id": user_id}, {"role": body.role})
+    audit.record(admin, "user.role", "user", user_id, {"from": u["role"], "to": body.role, "email": u["email"]}, request)
+    return _admin_row(s.get("users", {"user_id": user_id}), s)
+
+
+class FakeIn(BaseModel):
+    is_fake: bool
+
+
+@app.post("/admin/users/{user_id}/fake")
+def admin_set_fake(user_id: uuid.UUID, body: FakeIn, request: Request, admin: CurrentUser = Depends(require_admin)):
+    """Mark an account as test/sample data (true) or a real person (false)."""
+    s = get_store()
+    u = s.get("users", {"user_id": user_id})
+    if not u or u["app"] != admin.app:
+        raise HTTPException(404, "No such user")
+    s.update("users", {"user_id": user_id}, {"is_fake": body.is_fake})
+    audit.record(admin, "user.fake", "user", user_id, {"is_fake": body.is_fake, "email": u["email"]}, request)
+    return _admin_row(s.get("users", {"user_id": user_id}), s)
+
+
+@app.delete("/admin/users/{user_id}")
+def admin_delete_user(user_id: uuid.UUID, request: Request, admin: CurrentUser = Depends(require_admin)):
+    """Closes the account. The email is freed so the person could sign up again;
+    ban instead if they should not come back."""
+    u = _target(user_id, admin)
+    s = get_store()
+    s.update("users", {"user_id": user_id}, {"status": "deleted"})
+    s.delete("users_by_email", {"app": u["app"], "email": u["email"]})
+    audit.record(admin, "user.delete", "user", user_id, {"email": u["email"]}, request)
+    return {"deleted": True}

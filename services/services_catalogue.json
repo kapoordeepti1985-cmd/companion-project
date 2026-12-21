@@ -1,0 +1,289 @@
+{
+  "_how_to_use": "Set enabled to false to switch a service off. 'rules' are checked by the booking service.",
+  "services": [
+    {
+      "slug": "coffee_conversation",
+      "name": "Coffee and conversation",
+      "group": "Everyday outings",
+      "apps": [
+        "dating",
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {}
+    },
+    {
+      "slug": "movies",
+      "name": "Movies",
+      "group": "Everyday outings",
+      "apps": [
+        "dating",
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {}
+    },
+    {
+      "slug": "dinner_cafe",
+      "name": "Dinner and cafe outings",
+      "group": "Everyday outings",
+      "apps": [
+        "dating",
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {}
+    },
+    {
+      "slug": "shopping_buddy",
+      "name": "Shopping buddy",
+      "group": "Everyday outings",
+      "apps": [
+        "dating",
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {}
+    },
+    {
+      "slug": "city_exploring",
+      "name": "City exploring and tours",
+      "group": "Everyday outings",
+      "apps": [
+        "dating",
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {}
+    },
+    {
+      "slug": "walks",
+      "name": "Walks",
+      "group": "Everyday outings",
+      "apps": [
+        "dating",
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {}
+    },
+    {
+      "slug": "hanging_out",
+      "name": "Hanging out and meeting to talk",
+      "group": "Everyday outings",
+      "apps": [
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {}
+    },
+    {
+      "slug": "gym_partner",
+      "name": "Gym partner",
+      "group": "Everyday outings",
+      "apps": [
+        "dating",
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {}
+    },
+    {
+      "slug": "gaming",
+      "name": "Gaming",
+      "group": "Everyday outings",
+      "apps": [
+        "dating",
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {}
+    },
+    {
+      "slug": "temple_visit",
+      "name": "Temple visits",
+      "group": "Everyday outings",
+      "apps": [
+        "dating",
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {}
+    },
+    {
+      "slug": "study_work_buddy",
+      "name": "Study or work buddy",
+      "group": "Everyday outings",
+      "apps": [
+        "dating",
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {}
+    },
+    {
+      "slug": "listening_companion",
+      "name": "Listening companion",
+      "group": "Everyday outings",
+      "apps": [
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {}
+    },
+    {
+      "slug": "events_wedding_plus_one",
+      "name": "Events and wedding plus-one",
+      "group": "Events and fun",
+      "apps": [
+        "dating",
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {}
+    },
+    {
+      "slug": "concerts",
+      "name": "Concerts",
+      "group": "Events and fun",
+      "apps": [
+        "dating",
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {}
+    },
+    {
+      "slug": "dancing",
+      "name": "Dancing",
+      "group": "Events and fun",
+      "apps": [
+        "dating",
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {}
+    },
+    {
+      "slug": "garba_dandiya",
+      "name": "Garba and Dandiya nights",
+      "group": "Events and fun",
+      "apps": [
+        "dating",
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {}
+    },
+    {
+      "slug": "bike_rides_adventure",
+      "name": "Bike rides and adventure",
+      "group": "Events and fun",
+      "apps": [
+        "dating",
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {}
+    },
+    {
+      "slug": "professional_networking",
+      "name": "Professional networking",
+      "group": "Events and fun",
+      "apps": [
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {}
+    },
+    {
+      "slug": "reels_youtube_costar",
+      "name": "Reels and YouTube co-star",
+      "group": "Events and fun",
+      "apps": [
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {
+        "needs_filming_consent": true,
+        "note": "Both people must agree to filming on the booking before it goes ahead."
+      }
+    },
+    {
+      "slug": "clubbing_nightlife",
+      "name": "Clubbing and nightlife",
+      "group": "Night and travel",
+      "apps": [
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {
+        "latest_end": "23:00",
+        "licensed_venue_only": true,
+        "note": "Licensed venues only. The booking must end by 11 PM."
+      }
+    },
+    {
+      "slug": "travel_partner",
+      "name": "Travel partner",
+      "group": "Night and travel",
+      "apps": [
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {
+        "day_trip_only": true,
+        "note": "Day trips only. No overnight stays."
+      }
+    },
+    {
+      "slug": "elder_care",
+      "name": "Elder care",
+      "group": "Care and help",
+      "apps": [
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {
+        "needs_admin_approval": true,
+        "note": "Company and help only. No medical tasks. Companions need extra approval."
+      }
+    },
+    {
+      "slug": "medical_appointment_support",
+      "name": "Medical appointment support",
+      "group": "Care and help",
+      "apps": [
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {
+        "needs_admin_approval": true,
+        "note": "Going along to appointments only. No medical tasks. Companions need extra approval."
+      }
+    },
+    {
+      "slug": "domestic_help_errands",
+      "name": "Domestic help and errands",
+      "group": "Care and help",
+      "apps": [
+        "companion"
+      ],
+      "enabled": true,
+      "rules": {
+        "needs_admin_approval": true,
+        "note": "Errands and light help only. Companions need extra approval."
+      }
+    },
+    {
+      "slug": "street_food",
+      "name": "Street food",
+      "group": "Date ideas",
+      "apps": [
+        "dating"
+      ],
+      "enabled": true,
+      "rules": {}
+    }
+  ]
+}

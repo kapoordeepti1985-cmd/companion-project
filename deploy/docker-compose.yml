@@ -1,0 +1,121 @@
+# Run from the repository root:
+#   docker compose -f deploy/docker-compose.yml up -d --build
+# Then open http://dating.localhost and http://companion.localhost (or your domains on a server).
+#
+# Security layout
+# * Only "web" (nginx) has a port open to the outside. Everything else has no published port.
+# * "backend" is an internal network: the services and PostgreSQL talk to each other there,
+#   and nothing outside Docker can reach it.
+# * "egress" lets only the services that must call out (auth: email, payment: Razorpay, ai: the AI model) reach the internet.
+# * The database password and all secrets come from ../.env.
+#
+# Handling a rush of requests
+# * Load balancer: nginx spreads requests over 2 copies of each service (chat: 1) and skips a copy that is down.
+# * Each copy runs WORKERS processes; each process lets MAX_INFLIGHT requests run at once and queues the rest
+#   (QUEUE_WAIT_SECONDS). Past that it answers 503 + Retry-After and the page retries by itself.
+# * Slow work (emails) goes to the background job queue in PostgreSQL.
+# * A copy that stops answering its health check is restarted automatically.
+
+x-env: &env
+  AUTH_URL: http://auth:8001
+  PROFILE_URL: http://profile:8002
+  MATCH_URL: http://match:8003
+  CHAT_URL: http://chat:8004
+  BOOKING_URL: http://booking:8005
+  PAYMENT_URL: http://payment:8006
+  AI_URL: http://ai:8007
+  MEDIA_DIR: /data/media
+  POSTGRES_HOST: postgres
+  POSTGRES_USER: app
+  POSTGRES_DB: platform
+  DB_POOL_MAX: "6"         # database connections per worker process (copies x workers x 6 must stay under 200)
+  WORKERS: "2"             # processes per service; raise on a bigger server (about 1 per CPU core)
+
+x-service: &service
+  build: { context: .., dockerfile: deploy/Dockerfile.services }
+  env_file: ../.env
+  volumes:
+    - media:/data     # profile photos and selfies (owned by the non-root app user)
+  restart: unless-stopped
+  depends_on:
+    postgres: { condition: service_healthy }
+  networks: [backend]
+  deploy:
+    replicas: 2            # copies of each service; nginx spreads requests across them
+    restart_policy: { condition: any }
+  healthcheck:             # a copy that stops answering is marked unhealthy and restarted
+    test: ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/health' % os.environ['PORT'], timeout=3)"]
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 20s
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=256MB"]
+    env_file: ../.env      # needs POSTGRES_PASSWORD
+    environment: { POSTGRES_USER: app, POSTGRES_DB: platform }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [backend]    # no port open; only the services can connect
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d platform"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+
+  auth:
+    <<: *service
+    environment: { <<: *env, SERVICE: auth_service, PORT: "8001" }
+    networks: [backend, egress]   # sends sign-in emails
+  profile:
+    <<: *service
+    environment: { <<: *env, SERVICE: profile_service, PORT: "8002" }
+  match:
+    <<: *service
+    environment: { <<: *env, SERVICE: match_service, PORT: "8003" }
+  chat:   # keep this at one copy and one process: live chat connections are held in memory
+    <<: *service
+    environment: { <<: *env, SERVICE: chat_service, PORT: "8004", WORKERS: "1" }
+    deploy: { replicas: 1, restart_policy: { condition: any } }
+  booking:
+    <<: *service
+    environment: { <<: *env, SERVICE: booking_service, PORT: "8005" }
+  payment:
+    <<: *service
+    environment: { <<: *env, SERVICE: payment_service, PORT: "8006" }
+    networks: [backend, egress]   # calls Razorpay
+  ai:
+    <<: *service
+    environment: { <<: *env, SERVICE: ai_service, PORT: "8007" }
+    networks: [backend, egress]   # calls the AI model (OpenAI-style API, Claude API, or Ollama on this computer)
+    extra_hosts: ["host.docker.internal:host-gateway"]   # Ollama on this computer: AI_BASE_URL=http://host.docker.internal:11434/v1
+  web:
+    build: { context: .., dockerfile: deploy/Dockerfile.web }
+    ports: ["${WEB_PORT:-80}:80"]   # set WEB_PORT=8080 if port 80 is busy on your computer
+    depends_on:
+      auth: { condition: service_healthy }
+      profile: { condition: service_healthy }
+      match: { condition: service_healthy }
+      chat: { condition: service_healthy }
+      booking: { condition: service_healthy }
+      payment: { condition: service_healthy }
+      ai: { condition: service_healthy }
+    networks: [edge, backend]
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  edge: {}
+  egress: {}
+  backend:
+    internal: true
+
+volumes:
+  media:
+  pgdata:

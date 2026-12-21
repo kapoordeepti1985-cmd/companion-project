@@ -1,0 +1,109 @@
+"""Background job queue on PostgreSQL.
+
+enqueue(kind, payload) stores a job and returns at once. A worker thread in the service takes
+jobs in batches (SELECT ... FOR UPDATE SKIP LOCKED, so several copies of a service never take the
+same job), runs them, retries failures with back-off, and gives up after MAX_ATTEMPTS.
+Payloads are encrypted, and cleared once the job is done.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import socket
+import threading
+import time
+import uuid
+
+from . import crypto, request_context
+from .config import settings
+from .store import get_store
+from .web import now
+
+log = logging.getLogger("jobs")
+HANDLERS: dict = {}
+BATCH = int(os.environ.get("JOB_BATCH", "20"))
+MAX_ATTEMPTS = 5
+WORKER = f"{socket.gethostname()}:{os.getpid()}"
+
+
+def handler(kind: str):
+    def deco(fn):
+        HANDLERS[kind] = fn
+        return fn
+    return deco
+
+
+def enqueue(kind: str, payload: dict) -> uuid.UUID:
+    jid = uuid.uuid4()
+    get_store().insert("jobs", {
+        "job_id": jid, "kind": kind, "payload": crypto.encrypt(json.dumps(payload)), "status": "queued",
+        "attempts": 0, "run_after": now(), "request_id": request_context.request_id.get(), "created_at": now()})
+    _wake.set()
+    return jid
+
+
+def _claim(limit: int) -> list[dict]:
+    pool = get_store().pool
+    with pool.connection() as c, c.transaction():
+        rows = c.execute(
+            """UPDATE jobs SET status = 'running', locked_by = %s, locked_at = now(), attempts = attempts + 1
+               WHERE job_id IN (SELECT job_id FROM jobs
+                                WHERE status = 'queued' AND run_after <= now()
+                                ORDER BY run_after LIMIT %s FOR UPDATE SKIP LOCKED)
+               RETURNING job_id, kind, payload, attempts, request_id""", (WORKER, limit)).fetchall()
+        # jobs stuck in 'running' (a worker died) go back to the queue after 5 minutes
+        c.execute("""UPDATE jobs SET status = 'queued' WHERE status = 'running' AND locked_at < now() - interval '5 minutes'""")
+    return rows
+
+
+def process_batch(limit: int = BATCH) -> int:
+    """Run up to `limit` due jobs. Returns how many were taken."""
+    rows = _claim(limit)
+    s = get_store()
+    for j in rows:
+        token = request_context.request_id.set(j["request_id"] or "-")
+        try:
+            fn = HANDLERS.get(j["kind"])
+            if fn is None:
+                raise RuntimeError(f"no handler for {j['kind']}")
+            fn(json.loads(crypto.decrypt(j["payload"])))
+            s.update("jobs", {"job_id": j["job_id"]}, {"status": "done", "payload": None, "done_at": now(), "last_error": None})
+        except Exception as e:  # retry with back-off: 10s, 40s, 90s, 160s, then give up
+            failed = j["attempts"] >= MAX_ATTEMPTS
+            log.warning("job %s %s failed (try %s): %s", j["job_id"], j["kind"], j["attempts"], type(e).__name__)
+            s.update("jobs", {"job_id": j["job_id"]}, {
+                "status": "failed" if failed else "queued", "last_error": f"{type(e).__name__}: {e}"[:300],
+                "run_after": now() + _seconds(10 * j["attempts"] ** 2), "payload": None if failed else j["payload"]})
+        finally:
+            request_context.request_id.reset(token)
+    return len(rows)
+
+
+def _seconds(n):
+    import datetime as dt
+    return dt.timedelta(seconds=n)
+
+
+_wake = threading.Event()
+_started = False
+
+
+def start_worker():
+    """Start the worker thread once per process (each copy of the service runs one)."""
+    global _started
+    if _started or os.environ.get("JOBS_WORKER", "1") == "0":
+        return
+    _started = True
+
+    def loop():
+        while True:
+            try:
+                if process_batch() == 0:
+                    _wake.wait(2)   # nothing due: sleep until a new job or 2 seconds
+                    _wake.clear()
+            except Exception:
+                log.exception("job worker error")
+                time.sleep(5)
+
+    threading.Thread(target=loop, name="job-worker", daemon=True).start()

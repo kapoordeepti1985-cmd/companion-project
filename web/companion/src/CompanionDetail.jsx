@@ -1,0 +1,175 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { get, post } from '@shared/api.js'
+import { dayLabel, hhmmPlus, indiaDay, rupees, when } from '@shared/format.js'
+import { SafetyButton } from '@shared/Safety.jsx'
+import { Calendar } from '@shared/Calendar.jsx'
+import { Avatar, Err, Loading, useAction, useLoad } from '@shared/ui.jsx'
+import { PlanHint } from './Membership.jsx'
+
+export default function CompanionDetail() {
+  const { id } = useParams()
+  const nav = useNavigate()
+  const [c, err] = useLoad(() => get(`/companions/${id}`), [id])
+  const [plan] = useLoad(() => get('/memberships/me'))
+  if (err) return <Err>{err}</Err>
+  if (!c) return <Loading />
+  const needPlan = plan && !plan.active
+  // came from "Send a booking request" on the public profile: scroll to the form
+  if (typeof window !== 'undefined' && window.location.hash === '#book') setTimeout(() => document.getElementById('book')?.scrollIntoView({ behavior: 'smooth' }), 300)
+  const plansLink = `/membership?back=${encodeURIComponent(`/c/${id}`)}`
+  const p = c.profile || {}
+  return (
+    <div className="stack">
+      <div className="card">
+        <div className="row" style={{ alignItems: 'flex-start' }}>
+          <Avatar src={p.cover_photo} name={p.display_name} size={96} />
+          <div style={{ flex: 1 }}>
+            <div className="spread">
+              <h1 style={{ margin: 0 }}>{p.display_name}{p.age ? `, ${p.age}` : ''} {p.is_verified && <span title="Verified" className="ok">✓</span>}</h1>
+              <SafetyButton userId={id} name={p.display_name} onBlocked={() => nav('/')} />
+            </div>
+            <p className="muted">{p.city}{p.languages?.length ? ` · Speaks ${p.languages.join(', ')}` : ''}</p>
+            <p><b>{rupees(c.hourly_rate_paise)}</b> an hour · {c.min_hours} to {c.max_hours} hours ·{' '}
+              {c.rating_avg ? `★ ${c.rating_avg.toFixed(1)} (${c.rating_count})` : 'No reviews yet'}</p>
+          </div>
+        </div>
+        {p.bio && <p>{p.bio}</p>}
+        <div>{c.services.map((s) => <span key={s.slug} className="tag">{s.name}</span>)}</div>
+        {needPlan ? (
+          <p className="need-plan" style={{ marginTop: '.8rem' }}>Choose a plan to message or book {p.display_name}. <Link to={plansLink}><b>See plans →</b></Link></p>
+        ) : <MessageButton id={id} name={p.display_name} plansLink={plansLink} />}
+      </div>
+      {needPlan ? null : plan?.active && plan.requests_today >= plan.requests_per_day ? (
+        <div className="card need-plan" id="book">You've sent all {plan.requests_per_day} booking requests your plan allows today. Try again tomorrow, or <Link to={`/membership?need=requests&back=${encodeURIComponent(`/c/${id}`)}`}><b>upgrade your plan →</b></Link></div>
+      ) : c.accepting ? <div id="book"><BookingForm companion={c} id={id} /></div> : <div className="card muted">{p.display_name} isn't taking bookings right now.</div>}
+      <div className="card">
+        <h2>Reviews</h2>
+        {c.reviews.length === 0 && <p className="muted">No reviews yet.</p>}
+        {c.reviews.map((r, i) => (
+          <div key={i} style={{ borderBottom: '1px solid var(--line)', padding: '.5rem 0' }}>
+            <b>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</b> <span className="muted small">{when(r.created_at, { timeStyle: undefined })}</span>
+            {r.body && <p style={{ margin: '.25rem 0 0' }}>{r.body}</p>}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// Opening a chat with a new companion spends chat credits (needs a plan). Going back to it is free.
+function MessageButton({ id, name, plansLink }) {
+  const nav = useNavigate()
+  const act = useAction()
+  const [params] = useSearchParams()
+  // the server checks plan and credits (a chat already open is free); out of credits → plans page
+  const open = () => act.run(async () => {
+    try {
+      const r = await post('/conversations/direct', { user_id: id })
+      nav(`/chats/${r.conversation_id}`)
+    } catch (e) {
+      if (e.status === 402) return nav(`${plansLink}&need=credits`)
+      throw e
+    }
+  })
+  // came from "Message" on the public profile: open the chat straight away (once)
+  const opened = useRef(false)
+  useEffect(() => { if (params.get('go') === 'message' && !opened.current) { opened.current = true; open() } }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const [plan] = useLoad(() => get('/membership-plans'))
+  const cost = plan?.credits_per_chat ?? 1
+  return (
+    <div style={{ marginTop: '.8rem' }}>
+      <button type="button" disabled={act.busy} onClick={open}>💬 Message {name}{cost ? ` · ${cost} credit${cost === 1 ? '' : 's'}` : ''}</button>
+      <span className="small muted" style={{ marginLeft: '.6rem' }}>Free if you have already chatted.</span>
+      {act.error && (/plan|credit/i.test(act.error) ? <PlanHint error={act.error} /> : <Err>{act.error}</Err>)}
+    </div>
+  )
+}
+
+function BookingForm({ companion, id }) {
+  const nav = useNavigate()
+  const today = indiaDay(0)
+  const lastDay = indiaDay(60)   // bookings open up to 60 days ahead
+  const [day, setDay] = useState(today)
+  const [service, setService] = useState(companion.services[0]?.slug || '')
+  const [start, setStart] = useState(null)
+  const [hours, setHours] = useState(companion.min_hours)
+  const [place, setPlace] = useState('')
+  const [note, setNote] = useState('')
+  const [publicOk, setPublicOk] = useState(false)
+  const [filmingOk, setFilmingOk] = useState(false)
+  const [slots, slotErr] = useLoad(() => get(`/companions/${id}/slots?day=${day}`), [id, day])
+  const act = useAction()
+
+  const svc = companion.services.find((s) => s.slug === service)
+  const rules = svc?.rules || {}
+  const free = new Set(slots?.free_starts || [])
+  // a start works only if every 30-minute block up to the end is free
+  const fits = (s, h) => Array.from({ length: h * 2 }, (_, i) => hhmmPlus(s, i / 2)).every((t) => free.has(t))
+  const hourOptions = Array.from({ length: companion.max_hours - companion.min_hours + 1 }, (_, i) => companion.min_hours + i)
+
+  const submit = (e) => {
+    e.preventDefault()
+    act.run(async () => {
+      const b = await post('/bookings', {
+        companion_id: id, activity_slug: service, day, start, hours, place_name: place, note: note || null,
+        public_place_confirmed: publicOk, filming_ok: filmingOk,
+      })
+      nav(`/my-bookings/${b.booking_id}`)
+    })
+  }
+
+  return (
+    <form className="card stack" onSubmit={submit}>
+      <h2>Book {companion.profile?.display_name}</h2>
+      <label>Service
+        <select value={service} onChange={(e) => { setService(e.target.value); setStart(null) }}>
+          {companion.services.map((s) => <option key={s.slug} value={s.slug}>{s.name}</option>)}
+        </select>
+      </label>
+      {svc?.note && <p className="small warn">{svc.note}</p>}
+      <div className="book-when">
+        <div>
+          <b className="book-label">Day</b>
+          <Calendar value={day} min={today} max={lastDay} today={today} onChange={(d) => { setDay(d); setStart(null) }} />
+        </div>
+        <div className="book-times">
+          <label>How long
+            <select value={hours} onChange={(e) => { setHours(Number(e.target.value)); setStart(null) }}>
+              {hourOptions.map((h) => <option key={h} value={h}>{h} hour{h > 1 ? 's' : ''}</option>)}
+            </select>
+          </label>
+          <b className="book-label">Start time on {dayLabel(day)}</b> <span className="muted small">(India time)</span>
+          {slotErr ? <Err>{slotErr}</Err> : !slots ? <Loading /> : (() => {
+            const ok = slots.free_starts.filter((s) => fits(s, hours))
+            if (!ok.length) return <p className="muted">No free times on this day for {hours} hour{hours > 1 ? 's' : ''}. Pick another day.</p>
+            const parts = [['Morning', (s) => s < '12:00'], ['Afternoon', (s) => s >= '12:00' && s < '17:00'], ['Evening', (s) => s >= '17:00']]
+            return parts.map(([name, test]) => {
+              const list = ok.filter(test)
+              return list.length ? (
+                <div key={name} className="time-group">
+                  <span className="time-group-name">{name}</span>
+                  <div className="slots">
+                    {list.map((s) => <button type="button" key={s} className={s === start ? 'slot on' : 'slot'} onClick={() => setStart(s)}>{s}</button>)}
+                  </div>
+                </div>
+              ) : null
+            })
+          })()}
+        </div>
+      </div>
+      <label>Where you'll meet<input required minLength={3} maxLength={120} value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Café, mall, park or venue name and area" /></label>
+      <label style={{ fontWeight: 400 }}><input type="checkbox" checked={publicOk} onChange={(e) => setPublicOk(e.target.checked)} required />
+        This is a public place, and I want platonic company only.</label>
+      {rules.needs_filming_consent && (
+        <label style={{ fontWeight: 400 }}><input type="checkbox" checked={filmingOk} onChange={(e) => setFilmingOk(e.target.checked)} required />
+          I agree to filming for Reels or YouTube, and the companion must agree too.</label>
+      )}
+      <label>Message to the companion (optional)<textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      {start && <p><b>{start} to {hhmmPlus(start, hours)}</b> on {dayLabel(day)} · Total <b>{rupees(companion.hourly_rate_paise * hours)}</b>. You pay after the companion accepts.</p>}
+      <button disabled={act.busy || !start || !service}>Send booking request</button>
+      {act.error && /plan|limit|request/i.test(act.error) && <PlanHint error={act.error} />}
+      <Err>{act.error}</Err>
+    </form>
+  )
+}

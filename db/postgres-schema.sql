@@ -1,0 +1,1741 @@
+-- Generated from db/schema.cql by services/common/pg_schema.py. Do not edit by hand.
+SET client_min_messages = warning;
+
+CREATE TABLE IF NOT EXISTS users (
+  user_id uuid NOT NULL,
+  app text,
+  role text,
+  email text,
+  email_verified_at timestamptz,
+  password_hash text,
+  date_of_birth date,
+  gender text,
+  prefers text,
+  pincode text,
+  state text,
+  district text,
+  address_line text,
+  is_fake boolean,
+  status text,
+  created_at timestamptz,
+  last_active_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT users_pkey PRIMARY KEY (user_id)
+);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS app text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS role text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at timestamptz;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS date_of_birth date;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS gender text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS prefers text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS pincode text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS state text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS district text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS address_line text;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'is_fake') THEN
+    ALTER TABLE users ADD COLUMN is_fake boolean;
+    UPDATE users SET is_fake = true;
+  END IF;
+END $$;
+ALTER TABLE users ALTER COLUMN is_fake SET DEFAULT false;
+UPDATE users SET is_fake = false WHERE is_fake IS NULL;
+ALTER TABLE users ALTER COLUMN is_fake SET NOT NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_active_at timestamptz;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS users_by_email (
+  app text NOT NULL,
+  email text NOT NULL,
+  user_id uuid,
+  _expires_at timestamptz,
+  CONSTRAINT users_by_email_pkey PRIMARY KEY (app, email)
+);
+ALTER TABLE users_by_email ADD COLUMN IF NOT EXISTS user_id uuid;
+ALTER TABLE users_by_email ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS otp_codes (
+  app text NOT NULL,
+  email text NOT NULL,
+  created_at timestamptz NOT NULL,
+  code_hash text,
+  attempts integer,
+  used boolean,
+  _expires_at timestamptz,
+  CONSTRAINT otp_codes_pkey PRIMARY KEY (app, email, created_at)
+);
+ALTER TABLE otp_codes ADD COLUMN IF NOT EXISTS code_hash text;
+ALTER TABLE otp_codes ADD COLUMN IF NOT EXISTS attempts integer;
+ALTER TABLE otp_codes ADD COLUMN IF NOT EXISTS used boolean;
+ALTER TABLE otp_codes ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+CREATE INDEX IF NOT EXISTS otp_codes_expires_idx ON otp_codes (_expires_at) WHERE _expires_at IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS sessions (
+  refresh_hash text NOT NULL,
+  user_id uuid,
+  device_label text,
+  created_at timestamptz,
+  expires_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT sessions_pkey PRIMARY KEY (refresh_hash)
+);
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS user_id uuid;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS device_label text;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS expires_at timestamptz;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+CREATE INDEX IF NOT EXISTS sessions_expires_idx ON sessions (_expires_at) WHERE _expires_at IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS devices_by_user (
+  user_id uuid NOT NULL,
+  push_token text NOT NULL,
+  platform text,
+  updated_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT devices_by_user_pkey PRIMARY KEY (user_id, push_token)
+);
+ALTER TABLE devices_by_user ADD COLUMN IF NOT EXISTS platform text;
+ALTER TABLE devices_by_user ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+ALTER TABLE devices_by_user ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS profiles (
+  user_id uuid NOT NULL,
+  app text,
+  display_name text,
+  bio text,
+  gender text,
+  birth_year integer,
+  city_id integer,
+  lat double precision,
+  lon double precision,
+  geohash5 text,
+  height_cm integer,
+  job_title text,
+  languages text[],
+  activity_slugs text[],
+  relationship_goal text,
+  is_verified boolean,
+  updated_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT profiles_pkey PRIMARY KEY (user_id)
+);
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS app text;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS display_name text;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS bio text;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS gender text;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS birth_year integer;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS city_id integer;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS lat double precision;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS lon double precision;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS geohash5 text;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS height_cm integer;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS job_title text;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS languages text[];
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS activity_slugs text[];
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS relationship_goal text;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS is_verified boolean;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS profiles_by_geohash (
+  app text NOT NULL,
+  geohash5 text NOT NULL,
+  user_id uuid NOT NULL,
+  display_name text,
+  gender text,
+  birth_year integer,
+  activity_slugs text[],
+  is_verified boolean,
+  cover_photo text,
+  last_active_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT profiles_by_geohash_pkey PRIMARY KEY (app, geohash5, user_id)
+);
+ALTER TABLE profiles_by_geohash ADD COLUMN IF NOT EXISTS display_name text;
+ALTER TABLE profiles_by_geohash ADD COLUMN IF NOT EXISTS gender text;
+ALTER TABLE profiles_by_geohash ADD COLUMN IF NOT EXISTS birth_year integer;
+ALTER TABLE profiles_by_geohash ADD COLUMN IF NOT EXISTS activity_slugs text[];
+ALTER TABLE profiles_by_geohash ADD COLUMN IF NOT EXISTS is_verified boolean;
+ALTER TABLE profiles_by_geohash ADD COLUMN IF NOT EXISTS cover_photo text;
+ALTER TABLE profiles_by_geohash ADD COLUMN IF NOT EXISTS last_active_at timestamptz;
+ALTER TABLE profiles_by_geohash ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS profiles_by_activity (
+  app text NOT NULL,
+  activity_slug text NOT NULL,
+  geohash4 text NOT NULL,
+  user_id uuid NOT NULL,
+  display_name text,
+  gender text,
+  birth_year integer,
+  cover_photo text,
+  _expires_at timestamptz,
+  CONSTRAINT profiles_by_activity_pkey PRIMARY KEY (app, activity_slug, geohash4, user_id)
+);
+ALTER TABLE profiles_by_activity ADD COLUMN IF NOT EXISTS display_name text;
+ALTER TABLE profiles_by_activity ADD COLUMN IF NOT EXISTS gender text;
+ALTER TABLE profiles_by_activity ADD COLUMN IF NOT EXISTS birth_year integer;
+ALTER TABLE profiles_by_activity ADD COLUMN IF NOT EXISTS cover_photo text;
+ALTER TABLE profiles_by_activity ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS photos_by_user (
+  user_id uuid NOT NULL,
+  position integer NOT NULL,
+  photo_id uuid,
+  storage_key text,
+  status text,
+  nsfw_score double precision,
+  has_text boolean,
+  phash bigint,
+  created_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT photos_by_user_pkey PRIMARY KEY (user_id, position)
+);
+ALTER TABLE photos_by_user ADD COLUMN IF NOT EXISTS photo_id uuid;
+ALTER TABLE photos_by_user ADD COLUMN IF NOT EXISTS storage_key text;
+ALTER TABLE photos_by_user ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE photos_by_user ADD COLUMN IF NOT EXISTS nsfw_score double precision;
+ALTER TABLE photos_by_user ADD COLUMN IF NOT EXISTS has_text boolean;
+ALTER TABLE photos_by_user ADD COLUMN IF NOT EXISTS phash bigint;
+ALTER TABLE photos_by_user ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE photos_by_user ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS photos_by_phash (
+  phash bigint NOT NULL,
+  photo_id uuid NOT NULL,
+  user_id uuid,
+  _expires_at timestamptz,
+  CONSTRAINT photos_by_phash_pkey PRIMARY KEY (phash, photo_id)
+);
+ALTER TABLE photos_by_phash ADD COLUMN IF NOT EXISTS user_id uuid;
+ALTER TABLE photos_by_phash ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS cities (
+  city_id integer NOT NULL,
+  name text,
+  state text,
+  lat double precision,
+  lon double precision,
+  geohash5 text,
+  _expires_at timestamptz,
+  CONSTRAINT cities_pkey PRIMARY KEY (city_id)
+);
+ALTER TABLE cities ADD COLUMN IF NOT EXISTS name text;
+ALTER TABLE cities ADD COLUMN IF NOT EXISTS state text;
+ALTER TABLE cities ADD COLUMN IF NOT EXISTS lat double precision;
+ALTER TABLE cities ADD COLUMN IF NOT EXISTS lon double precision;
+ALTER TABLE cities ADD COLUMN IF NOT EXISTS geohash5 text;
+ALTER TABLE cities ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS activities (
+  slug text NOT NULL,
+  name text,
+  apps text[],
+  _expires_at timestamptz,
+  CONSTRAINT activities_pkey PRIMARY KEY (slug)
+);
+ALTER TABLE activities ADD COLUMN IF NOT EXISTS name text;
+ALTER TABLE activities ADD COLUMN IF NOT EXISTS apps text[];
+ALTER TABLE activities ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS verifications_by_user (
+  user_id uuid NOT NULL,
+  created_at timestamptz NOT NULL,
+  verification_id uuid NOT NULL,
+  kind text,
+  evidence_key text,
+  challenge text,
+  face_score double precision,
+  status text,
+  reviewed_by uuid,
+  reason text,
+  decided_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT verifications_by_user_pkey PRIMARY KEY (user_id, created_at, verification_id)
+);
+ALTER TABLE verifications_by_user ADD COLUMN IF NOT EXISTS kind text;
+ALTER TABLE verifications_by_user ADD COLUMN IF NOT EXISTS evidence_key text;
+ALTER TABLE verifications_by_user ADD COLUMN IF NOT EXISTS challenge text;
+ALTER TABLE verifications_by_user ADD COLUMN IF NOT EXISTS face_score double precision;
+ALTER TABLE verifications_by_user ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE verifications_by_user ADD COLUMN IF NOT EXISTS reviewed_by uuid;
+ALTER TABLE verifications_by_user ADD COLUMN IF NOT EXISTS reason text;
+ALTER TABLE verifications_by_user ADD COLUMN IF NOT EXISTS decided_at timestamptz;
+ALTER TABLE verifications_by_user ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS verification_queue (
+  status text NOT NULL,
+  day date NOT NULL,
+  created_at timestamptz NOT NULL,
+  verification_id uuid NOT NULL,
+  user_id uuid,
+  kind text,
+  _expires_at timestamptz,
+  CONSTRAINT verification_queue_pkey PRIMARY KEY (status, day, created_at, verification_id)
+);
+ALTER TABLE verification_queue ADD COLUMN IF NOT EXISTS user_id uuid;
+ALTER TABLE verification_queue ADD COLUMN IF NOT EXISTS kind text;
+ALTER TABLE verification_queue ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS blocks_by_blocker (
+  blocker_id uuid NOT NULL,
+  blocked_id uuid NOT NULL,
+  created_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT blocks_by_blocker_pkey PRIMARY KEY (blocker_id, blocked_id)
+);
+ALTER TABLE blocks_by_blocker ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE blocks_by_blocker ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS blocks_by_blocked (
+  blocked_id uuid NOT NULL,
+  blocker_id uuid NOT NULL,
+  _expires_at timestamptz,
+  CONSTRAINT blocks_by_blocked_pkey PRIMARY KEY (blocked_id, blocker_id)
+);
+ALTER TABLE blocks_by_blocked ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS reports (
+  report_id uuid NOT NULL,
+  reporter_id uuid,
+  reported_id uuid,
+  context_type text,
+  context_id text,
+  reason text,
+  details text,
+  status text,
+  handled_by uuid,
+  created_at timestamptz,
+  closed_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT reports_pkey PRIMARY KEY (report_id)
+);
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS reporter_id uuid;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS reported_id uuid;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS context_type text;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS context_id text;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS reason text;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS details text;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS handled_by uuid;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS closed_at timestamptz;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS reports_by_status (
+  status text NOT NULL,
+  day date NOT NULL,
+  created_at timestamptz NOT NULL,
+  report_id uuid NOT NULL,
+  reported_id uuid,
+  reason text,
+  _expires_at timestamptz,
+  CONSTRAINT reports_by_status_pkey PRIMARY KEY (status, day, created_at, report_id)
+);
+ALTER TABLE reports_by_status ADD COLUMN IF NOT EXISTS reported_id uuid;
+ALTER TABLE reports_by_status ADD COLUMN IF NOT EXISTS reason text;
+ALTER TABLE reports_by_status ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS reports_by_reported (
+  reported_id uuid NOT NULL,
+  created_at timestamptz NOT NULL,
+  report_id uuid NOT NULL,
+  reason text,
+  _expires_at timestamptz,
+  CONSTRAINT reports_by_reported_pkey PRIMARY KEY (reported_id, created_at, report_id)
+);
+ALTER TABLE reports_by_reported ADD COLUMN IF NOT EXISTS reason text;
+ALTER TABLE reports_by_reported ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS moderation_actions_by_user (
+  user_id uuid NOT NULL,
+  created_at timestamptz NOT NULL,
+  action_id uuid NOT NULL,
+  action text,
+  reason text,
+  admin_id uuid,
+  report_id uuid,
+  expires_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT moderation_actions_by_user_pkey PRIMARY KEY (user_id, created_at, action_id)
+);
+ALTER TABLE moderation_actions_by_user ADD COLUMN IF NOT EXISTS action text;
+ALTER TABLE moderation_actions_by_user ADD COLUMN IF NOT EXISTS reason text;
+ALTER TABLE moderation_actions_by_user ADD COLUMN IF NOT EXISTS admin_id uuid;
+ALTER TABLE moderation_actions_by_user ADD COLUMN IF NOT EXISTS report_id uuid;
+ALTER TABLE moderation_actions_by_user ADD COLUMN IF NOT EXISTS expires_at timestamptz;
+ALTER TABLE moderation_actions_by_user ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS conversations (
+  conversation_id uuid NOT NULL,
+  app text,
+  kind text,
+  ref_id uuid,
+  member_ids uuid[],
+  created_at timestamptz,
+  closed_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT conversations_pkey PRIMARY KEY (conversation_id)
+);
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS app text;
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS kind text;
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS ref_id uuid;
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS member_ids uuid[];
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS closed_at timestamptz;
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS conversations_by_user (
+  user_id uuid NOT NULL,
+  conversation_id uuid NOT NULL,
+  other_user_id uuid,
+  other_name text,
+  last_message_at timestamptz,
+  preview text,
+  unread_count integer,
+  closed boolean,
+  _expires_at timestamptz,
+  CONSTRAINT conversations_by_user_pkey PRIMARY KEY (user_id, conversation_id)
+);
+ALTER TABLE conversations_by_user ADD COLUMN IF NOT EXISTS other_user_id uuid;
+ALTER TABLE conversations_by_user ADD COLUMN IF NOT EXISTS other_name text;
+ALTER TABLE conversations_by_user ADD COLUMN IF NOT EXISTS last_message_at timestamptz;
+ALTER TABLE conversations_by_user ADD COLUMN IF NOT EXISTS preview text;
+ALTER TABLE conversations_by_user ADD COLUMN IF NOT EXISTS unread_count integer;
+ALTER TABLE conversations_by_user ADD COLUMN IF NOT EXISTS closed boolean;
+ALTER TABLE conversations_by_user ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS conversation_members (
+  conversation_id uuid NOT NULL,
+  user_id uuid NOT NULL,
+  last_read_id uuid,
+  last_read_id__t bigint,
+  contact_shared boolean,
+  _expires_at timestamptz,
+  CONSTRAINT conversation_members_pkey PRIMARY KEY (conversation_id, user_id)
+);
+ALTER TABLE conversation_members ADD COLUMN IF NOT EXISTS last_read_id uuid;
+ALTER TABLE conversation_members ADD COLUMN IF NOT EXISTS last_read_id__t bigint;
+ALTER TABLE conversation_members ADD COLUMN IF NOT EXISTS contact_shared boolean;
+ALTER TABLE conversation_members ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS messages (
+  conversation_id uuid NOT NULL,
+  bucket text NOT NULL,
+  message_id uuid NOT NULL,
+  message_id__t bigint,
+  sender_id uuid,
+  body text,
+  media_key text,
+  flagged boolean,
+  deleted boolean,
+  _expires_at timestamptz,
+  CONSTRAINT messages_pkey PRIMARY KEY (conversation_id, bucket, message_id)
+);
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS sender_id uuid;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS body text;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_key text;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS flagged boolean;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS deleted boolean;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS notifications_by_user (
+  user_id uuid NOT NULL,
+  notification_id uuid NOT NULL,
+  notification_id__t bigint,
+  kind text,
+  payload text,
+  read boolean,
+  _expires_at timestamptz,
+  CONSTRAINT notifications_by_user_pkey PRIMARY KEY (user_id, notification_id)
+);
+ALTER TABLE notifications_by_user ADD COLUMN IF NOT EXISTS kind text;
+ALTER TABLE notifications_by_user ADD COLUMN IF NOT EXISTS payload text;
+ALTER TABLE notifications_by_user ADD COLUMN IF NOT EXISTS read boolean;
+ALTER TABLE notifications_by_user ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+CREATE INDEX IF NOT EXISTS notifications_by_user_expires_idx ON notifications_by_user (_expires_at) WHERE _expires_at IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS products (
+  sku text NOT NULL,
+  app text,
+  credits integer,
+  price_paise bigint,
+  valid_days integer,
+  active boolean,
+  _expires_at timestamptz,
+  CONSTRAINT products_pkey PRIMARY KEY (sku)
+);
+ALTER TABLE products ADD COLUMN IF NOT EXISTS app text;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS credits integer;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS price_paise bigint;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS valid_days integer;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS active boolean;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS purchases_by_user (
+  user_id uuid NOT NULL,
+  created_at timestamptz NOT NULL,
+  purchase_id uuid NOT NULL,
+  sku text,
+  channel text,
+  provider_order_id text,
+  provider_txn_id text,
+  amount_paise bigint,
+  status text,
+  _expires_at timestamptz,
+  CONSTRAINT purchases_by_user_pkey PRIMARY KEY (user_id, created_at, purchase_id)
+);
+ALTER TABLE purchases_by_user ADD COLUMN IF NOT EXISTS sku text;
+ALTER TABLE purchases_by_user ADD COLUMN IF NOT EXISTS channel text;
+ALTER TABLE purchases_by_user ADD COLUMN IF NOT EXISTS provider_order_id text;
+ALTER TABLE purchases_by_user ADD COLUMN IF NOT EXISTS provider_txn_id text;
+ALTER TABLE purchases_by_user ADD COLUMN IF NOT EXISTS amount_paise bigint;
+ALTER TABLE purchases_by_user ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE purchases_by_user ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS purchases_by_provider (
+  channel text NOT NULL,
+  provider_order_id text NOT NULL,
+  purchase_id uuid,
+  user_id uuid,
+  status text,
+  _expires_at timestamptz,
+  CONSTRAINT purchases_by_provider_pkey PRIMARY KEY (channel, provider_order_id)
+);
+ALTER TABLE purchases_by_provider ADD COLUMN IF NOT EXISTS purchase_id uuid;
+ALTER TABLE purchases_by_provider ADD COLUMN IF NOT EXISTS user_id uuid;
+ALTER TABLE purchases_by_provider ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE purchases_by_provider ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS credit_ledger (
+  user_id uuid NOT NULL,
+  entry_id uuid NOT NULL,
+  entry_id__t bigint,
+  delta integer,
+  reason text,
+  ref_type text,
+  ref_id text,
+  expires_at timestamptz,
+  balance_after integer,
+  actor_id uuid,
+  _expires_at timestamptz,
+  CONSTRAINT credit_ledger_pkey PRIMARY KEY (user_id, entry_id)
+);
+ALTER TABLE credit_ledger ADD COLUMN IF NOT EXISTS delta integer;
+ALTER TABLE credit_ledger ADD COLUMN IF NOT EXISTS reason text;
+ALTER TABLE credit_ledger ADD COLUMN IF NOT EXISTS ref_type text;
+ALTER TABLE credit_ledger ADD COLUMN IF NOT EXISTS ref_id text;
+ALTER TABLE credit_ledger ADD COLUMN IF NOT EXISTS expires_at timestamptz;
+ALTER TABLE credit_ledger ADD COLUMN IF NOT EXISTS balance_after integer;
+ALTER TABLE credit_ledger ADD COLUMN IF NOT EXISTS actor_id uuid;
+ALTER TABLE credit_ledger ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS credit_balances (
+  user_id uuid NOT NULL,
+  balance integer,
+  version integer,
+  _expires_at timestamptz,
+  CONSTRAINT credit_balances_pkey PRIMARY KEY (user_id)
+);
+ALTER TABLE credit_balances ADD COLUMN IF NOT EXISTS balance integer;
+ALTER TABLE credit_balances ADD COLUMN IF NOT EXISTS version integer;
+ALTER TABLE credit_balances ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS webhook_events (
+  provider text NOT NULL,
+  event_id text NOT NULL,
+  payload text,
+  received_at timestamptz,
+  processed_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT webhook_events_pkey PRIMARY KEY (provider, event_id)
+);
+ALTER TABLE webhook_events ADD COLUMN IF NOT EXISTS payload text;
+ALTER TABLE webhook_events ADD COLUMN IF NOT EXISTS received_at timestamptz;
+ALTER TABLE webhook_events ADD COLUMN IF NOT EXISTS processed_at timestamptz;
+ALTER TABLE webhook_events ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS discovery_prefs (
+  user_id uuid NOT NULL,
+  min_age integer,
+  max_age integer,
+  max_km integer,
+  genders text[],
+  activity_slugs text[],
+  incognito boolean,
+  _expires_at timestamptz,
+  CONSTRAINT discovery_prefs_pkey PRIMARY KEY (user_id)
+);
+ALTER TABLE discovery_prefs ADD COLUMN IF NOT EXISTS min_age integer;
+ALTER TABLE discovery_prefs ADD COLUMN IF NOT EXISTS max_age integer;
+ALTER TABLE discovery_prefs ADD COLUMN IF NOT EXISTS max_km integer;
+ALTER TABLE discovery_prefs ADD COLUMN IF NOT EXISTS genders text[];
+ALTER TABLE discovery_prefs ADD COLUMN IF NOT EXISTS activity_slugs text[];
+ALTER TABLE discovery_prefs ADD COLUMN IF NOT EXISTS incognito boolean;
+ALTER TABLE discovery_prefs ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS swipes_by_swiper (
+  swiper_id uuid NOT NULL,
+  swiped_id uuid NOT NULL,
+  direction text,
+  created_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT swipes_by_swiper_pkey PRIMARY KEY (swiper_id, swiped_id)
+);
+ALTER TABLE swipes_by_swiper ADD COLUMN IF NOT EXISTS direction text;
+ALTER TABLE swipes_by_swiper ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE swipes_by_swiper ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS likes_received (
+  swiped_id uuid NOT NULL,
+  created_at timestamptz NOT NULL,
+  swiper_id uuid NOT NULL,
+  direction text,
+  note text,
+  _expires_at timestamptz,
+  CONSTRAINT likes_received_pkey PRIMARY KEY (swiped_id, created_at, swiper_id)
+);
+ALTER TABLE likes_received ADD COLUMN IF NOT EXISTS direction text;
+ALTER TABLE likes_received ADD COLUMN IF NOT EXISTS note text;
+ALTER TABLE likes_received ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS matches (
+  match_id uuid NOT NULL,
+  user_a uuid,
+  user_b uuid,
+  created_at timestamptz,
+  unmatched_by uuid,
+  unmatched_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT matches_pkey PRIMARY KEY (match_id)
+);
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS user_a uuid;
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS user_b uuid;
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS unmatched_by uuid;
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS unmatched_at timestamptz;
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS matches_by_pair (
+  user_a uuid NOT NULL,
+  user_b uuid NOT NULL,
+  match_id uuid,
+  _expires_at timestamptz,
+  CONSTRAINT matches_by_pair_pkey PRIMARY KEY (user_a, user_b)
+);
+ALTER TABLE matches_by_pair ADD COLUMN IF NOT EXISTS match_id uuid;
+ALTER TABLE matches_by_pair ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS matches_by_user (
+  user_id uuid NOT NULL,
+  match_id uuid NOT NULL,
+  other_user_id uuid,
+  created_at timestamptz,
+  active boolean,
+  _expires_at timestamptz,
+  CONSTRAINT matches_by_user_pkey PRIMARY KEY (user_id, match_id)
+);
+ALTER TABLE matches_by_user ADD COLUMN IF NOT EXISTS other_user_id uuid;
+ALTER TABLE matches_by_user ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE matches_by_user ADD COLUMN IF NOT EXISTS active boolean;
+ALTER TABLE matches_by_user ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS active_boosts (
+  app text NOT NULL,
+  geohash5 text NOT NULL,
+  user_id uuid NOT NULL,
+  ends_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT active_boosts_pkey PRIMARY KEY (app, geohash5, user_id)
+);
+ALTER TABLE active_boosts ADD COLUMN IF NOT EXISTS ends_at timestamptz;
+ALTER TABLE active_boosts ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+CREATE INDEX IF NOT EXISTS active_boosts_expires_idx ON active_boosts (_expires_at) WHERE _expires_at IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS video_consents (
+  match_id uuid NOT NULL,
+  user_id uuid NOT NULL,
+  allowed boolean,
+  updated_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT video_consents_pkey PRIMARY KEY (match_id, user_id)
+);
+ALTER TABLE video_consents ADD COLUMN IF NOT EXISTS allowed boolean;
+ALTER TABLE video_consents ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+ALTER TABLE video_consents ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS calls_by_match (
+  match_id uuid NOT NULL,
+  started_at timestamptz NOT NULL,
+  call_id uuid NOT NULL,
+  started_by uuid,
+  room_name text,
+  ended_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT calls_by_match_pkey PRIMARY KEY (match_id, started_at, call_id)
+);
+ALTER TABLE calls_by_match ADD COLUMN IF NOT EXISTS started_by uuid;
+ALTER TABLE calls_by_match ADD COLUMN IF NOT EXISTS room_name text;
+ALTER TABLE calls_by_match ADD COLUMN IF NOT EXISTS ended_at timestamptz;
+ALTER TABLE calls_by_match ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS companion_profiles (
+  user_id uuid NOT NULL,
+  hourly_rate_paise bigint,
+  min_hours integer,
+  max_hours integer,
+  accepting boolean,
+  kyc_status text,
+  payout_account_ref text,
+  city_id integer,
+  activity_slugs text[],
+  rating_sum bigint,
+  rating_count integer,
+  _expires_at timestamptz,
+  CONSTRAINT companion_profiles_pkey PRIMARY KEY (user_id)
+);
+ALTER TABLE companion_profiles ADD COLUMN IF NOT EXISTS hourly_rate_paise bigint;
+ALTER TABLE companion_profiles ADD COLUMN IF NOT EXISTS min_hours integer;
+ALTER TABLE companion_profiles ADD COLUMN IF NOT EXISTS max_hours integer;
+ALTER TABLE companion_profiles ADD COLUMN IF NOT EXISTS accepting boolean;
+ALTER TABLE companion_profiles ADD COLUMN IF NOT EXISTS kyc_status text;
+ALTER TABLE companion_profiles ADD COLUMN IF NOT EXISTS payout_account_ref text;
+ALTER TABLE companion_profiles ADD COLUMN IF NOT EXISTS city_id integer;
+ALTER TABLE companion_profiles ADD COLUMN IF NOT EXISTS activity_slugs text[];
+ALTER TABLE companion_profiles ADD COLUMN IF NOT EXISTS rating_sum bigint;
+ALTER TABLE companion_profiles ADD COLUMN IF NOT EXISTS rating_count integer;
+ALTER TABLE companion_profiles ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS companions_by_city_activity (
+  city_id integer NOT NULL,
+  activity_slug text NOT NULL,
+  user_id uuid NOT NULL,
+  display_name text,
+  gender text,
+  hourly_rate_paise bigint,
+  rating_avg double precision,
+  is_verified boolean,
+  cover_photo text,
+  _expires_at timestamptz,
+  CONSTRAINT companions_by_city_activity_pkey PRIMARY KEY (city_id, activity_slug, user_id)
+);
+ALTER TABLE companions_by_city_activity ADD COLUMN IF NOT EXISTS display_name text;
+ALTER TABLE companions_by_city_activity ADD COLUMN IF NOT EXISTS gender text;
+ALTER TABLE companions_by_city_activity ADD COLUMN IF NOT EXISTS hourly_rate_paise bigint;
+ALTER TABLE companions_by_city_activity ADD COLUMN IF NOT EXISTS rating_avg double precision;
+ALTER TABLE companions_by_city_activity ADD COLUMN IF NOT EXISTS is_verified boolean;
+ALTER TABLE companions_by_city_activity ADD COLUMN IF NOT EXISTS cover_photo text;
+ALTER TABLE companions_by_city_activity ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS availability_rules (
+  companion_id uuid NOT NULL,
+  weekday integer NOT NULL,
+  start_time time NOT NULL,
+  end_time time,
+  _expires_at timestamptz,
+  CONSTRAINT availability_rules_pkey PRIMARY KEY (companion_id, weekday, start_time)
+);
+ALTER TABLE availability_rules ADD COLUMN IF NOT EXISTS end_time time;
+ALTER TABLE availability_rules ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS availability_exceptions (
+  companion_id uuid NOT NULL,
+  day date NOT NULL,
+  start_time time NOT NULL,
+  end_time time,
+  available boolean,
+  _expires_at timestamptz,
+  CONSTRAINT availability_exceptions_pkey PRIMARY KEY (companion_id, day, start_time)
+);
+ALTER TABLE availability_exceptions ADD COLUMN IF NOT EXISTS end_time time;
+ALTER TABLE availability_exceptions ADD COLUMN IF NOT EXISTS available boolean;
+ALTER TABLE availability_exceptions ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS slot_locks (
+  companion_id uuid NOT NULL,
+  day date NOT NULL,
+  slot_start time NOT NULL,
+  booking_id uuid,
+  _expires_at timestamptz,
+  CONSTRAINT slot_locks_pkey PRIMARY KEY (companion_id, day, slot_start)
+);
+ALTER TABLE slot_locks ADD COLUMN IF NOT EXISTS booking_id uuid;
+ALTER TABLE slot_locks ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS bookings (
+  booking_id uuid NOT NULL,
+  seeker_id uuid,
+  companion_id uuid,
+  activity_slug text,
+  day date,
+  start_time time,
+  end_time time,
+  starts_at timestamptz,
+  ends_at timestamptz,
+  place_name text,
+  place_lat double precision,
+  place_lon double precision,
+  status text,
+  rate_paise bigint,
+  amount_paise bigint,
+  commission_paise bigint,
+  cancelled_by uuid,
+  cancel_reason text,
+  created_at timestamptz,
+  pay_by timestamptz,
+  note text,
+  filming_ok_seeker boolean,
+  filming_ok_companion boolean,
+  _expires_at timestamptz,
+  CONSTRAINT bookings_pkey PRIMARY KEY (booking_id)
+);
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS seeker_id uuid;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS companion_id uuid;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS activity_slug text;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS day date;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS start_time time;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS end_time time;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS starts_at timestamptz;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS ends_at timestamptz;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS place_name text;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS place_lat double precision;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS place_lon double precision;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS rate_paise bigint;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS amount_paise bigint;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS commission_paise bigint;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS cancelled_by uuid;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS cancel_reason text;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS pay_by timestamptz;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS note text;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS filming_ok_seeker boolean;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS filming_ok_companion boolean;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS bookings_by_seeker (
+  seeker_id uuid NOT NULL,
+  starts_at timestamptz NOT NULL,
+  booking_id uuid NOT NULL,
+  companion_id uuid,
+  status text,
+  amount_paise bigint,
+  _expires_at timestamptz,
+  CONSTRAINT bookings_by_seeker_pkey PRIMARY KEY (seeker_id, starts_at, booking_id)
+);
+ALTER TABLE bookings_by_seeker ADD COLUMN IF NOT EXISTS companion_id uuid;
+ALTER TABLE bookings_by_seeker ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE bookings_by_seeker ADD COLUMN IF NOT EXISTS amount_paise bigint;
+ALTER TABLE bookings_by_seeker ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS bookings_by_companion (
+  companion_id uuid NOT NULL,
+  starts_at timestamptz NOT NULL,
+  booking_id uuid NOT NULL,
+  seeker_id uuid,
+  status text,
+  amount_paise bigint,
+  _expires_at timestamptz,
+  CONSTRAINT bookings_by_companion_pkey PRIMARY KEY (companion_id, starts_at, booking_id)
+);
+ALTER TABLE bookings_by_companion ADD COLUMN IF NOT EXISTS seeker_id uuid;
+ALTER TABLE bookings_by_companion ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE bookings_by_companion ADD COLUMN IF NOT EXISTS amount_paise bigint;
+ALTER TABLE bookings_by_companion ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS booking_events (
+  booking_id uuid NOT NULL,
+  event_id uuid NOT NULL,
+  event_id__t bigint,
+  from_status text,
+  to_status text,
+  actor_id uuid,
+  note text,
+  _expires_at timestamptz,
+  CONSTRAINT booking_events_pkey PRIMARY KEY (booking_id, event_id)
+);
+ALTER TABLE booking_events ADD COLUMN IF NOT EXISTS from_status text;
+ALTER TABLE booking_events ADD COLUMN IF NOT EXISTS to_status text;
+ALTER TABLE booking_events ADD COLUMN IF NOT EXISTS actor_id uuid;
+ALTER TABLE booking_events ADD COLUMN IF NOT EXISTS note text;
+ALTER TABLE booking_events ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS booking_checkins (
+  booking_id uuid NOT NULL,
+  created_at timestamptz NOT NULL,
+  checkin_id uuid NOT NULL,
+  user_id uuid,
+  kind text,
+  lat double precision,
+  lon double precision,
+  _expires_at timestamptz,
+  CONSTRAINT booking_checkins_pkey PRIMARY KEY (booking_id, created_at, checkin_id)
+);
+ALTER TABLE booking_checkins ADD COLUMN IF NOT EXISTS user_id uuid;
+ALTER TABLE booking_checkins ADD COLUMN IF NOT EXISTS kind text;
+ALTER TABLE booking_checkins ADD COLUMN IF NOT EXISTS lat double precision;
+ALTER TABLE booking_checkins ADD COLUMN IF NOT EXISTS lon double precision;
+ALTER TABLE booking_checkins ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS booking_payments (
+  booking_id uuid NOT NULL,
+  payment_id uuid NOT NULL,
+  provider_order_id text,
+  provider_payment_id text,
+  amount_paise bigint,
+  fee_paise bigint,
+  status text,
+  captured_at timestamptz,
+  created_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT booking_payments_pkey PRIMARY KEY (booking_id, payment_id)
+);
+ALTER TABLE booking_payments ADD COLUMN IF NOT EXISTS provider_order_id text;
+ALTER TABLE booking_payments ADD COLUMN IF NOT EXISTS provider_payment_id text;
+ALTER TABLE booking_payments ADD COLUMN IF NOT EXISTS amount_paise bigint;
+ALTER TABLE booking_payments ADD COLUMN IF NOT EXISTS fee_paise bigint;
+ALTER TABLE booking_payments ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE booking_payments ADD COLUMN IF NOT EXISTS captured_at timestamptz;
+ALTER TABLE booking_payments ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE booking_payments ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS payments_by_provider_order (
+  provider_order_id text NOT NULL,
+  booking_id uuid,
+  payment_id uuid,
+  _expires_at timestamptz,
+  CONSTRAINT payments_by_provider_order_pkey PRIMARY KEY (provider_order_id)
+);
+ALTER TABLE payments_by_provider_order ADD COLUMN IF NOT EXISTS booking_id uuid;
+ALTER TABLE payments_by_provider_order ADD COLUMN IF NOT EXISTS payment_id uuid;
+ALTER TABLE payments_by_provider_order ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS payouts (
+  booking_id uuid NOT NULL,
+  companion_id uuid,
+  provider_transfer_id text,
+  amount_paise bigint,
+  on_hold boolean,
+  release_after timestamptz,
+  status text,
+  _expires_at timestamptz,
+  CONSTRAINT payouts_pkey PRIMARY KEY (booking_id)
+);
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS companion_id uuid;
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS provider_transfer_id text;
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS amount_paise bigint;
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS on_hold boolean;
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS release_after timestamptz;
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS payouts_due (
+  due_day date NOT NULL,
+  release_after timestamptz NOT NULL,
+  booking_id uuid NOT NULL,
+  companion_id uuid,
+  amount_paise bigint,
+  _expires_at timestamptz,
+  CONSTRAINT payouts_due_pkey PRIMARY KEY (due_day, release_after, booking_id)
+);
+ALTER TABLE payouts_due ADD COLUMN IF NOT EXISTS companion_id uuid;
+ALTER TABLE payouts_due ADD COLUMN IF NOT EXISTS amount_paise bigint;
+ALTER TABLE payouts_due ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS refunds_by_payment (
+  payment_id uuid NOT NULL,
+  refund_id uuid NOT NULL,
+  provider_refund_id text,
+  amount_paise bigint,
+  reason text,
+  status text,
+  created_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT refunds_by_payment_pkey PRIMARY KEY (payment_id, refund_id)
+);
+ALTER TABLE refunds_by_payment ADD COLUMN IF NOT EXISTS provider_refund_id text;
+ALTER TABLE refunds_by_payment ADD COLUMN IF NOT EXISTS amount_paise bigint;
+ALTER TABLE refunds_by_payment ADD COLUMN IF NOT EXISTS reason text;
+ALTER TABLE refunds_by_payment ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE refunds_by_payment ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE refunds_by_payment ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS reviews_by_booking (
+  booking_id uuid NOT NULL,
+  reviewer_id uuid NOT NULL,
+  review_id uuid,
+  reviewee_id uuid,
+  rating integer,
+  _expires_at timestamptz,
+  CONSTRAINT reviews_by_booking_pkey PRIMARY KEY (booking_id, reviewer_id)
+);
+ALTER TABLE reviews_by_booking ADD COLUMN IF NOT EXISTS review_id uuid;
+ALTER TABLE reviews_by_booking ADD COLUMN IF NOT EXISTS reviewee_id uuid;
+ALTER TABLE reviews_by_booking ADD COLUMN IF NOT EXISTS rating integer;
+ALTER TABLE reviews_by_booking ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS reviews_by_reviewee (
+  reviewee_id uuid NOT NULL,
+  created_at timestamptz NOT NULL,
+  review_id uuid NOT NULL,
+  booking_id uuid,
+  reviewer_id uuid,
+  rating integer,
+  body text,
+  status text,
+  _expires_at timestamptz,
+  CONSTRAINT reviews_by_reviewee_pkey PRIMARY KEY (reviewee_id, created_at, review_id)
+);
+ALTER TABLE reviews_by_reviewee ADD COLUMN IF NOT EXISTS booking_id uuid;
+ALTER TABLE reviews_by_reviewee ADD COLUMN IF NOT EXISTS reviewer_id uuid;
+ALTER TABLE reviews_by_reviewee ADD COLUMN IF NOT EXISTS rating integer;
+ALTER TABLE reviews_by_reviewee ADD COLUMN IF NOT EXISTS body text;
+ALTER TABLE reviews_by_reviewee ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE reviews_by_reviewee ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS conversations_by_ref (
+  ref_id uuid NOT NULL,
+  conversation_id uuid,
+  _expires_at timestamptz,
+  CONSTRAINT conversations_by_ref_pkey PRIMARY KEY (ref_id)
+);
+ALTER TABLE conversations_by_ref ADD COLUMN IF NOT EXISTS conversation_id uuid;
+ALTER TABLE conversations_by_ref ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS companions_by_kyc_status (
+  kyc_status text NOT NULL,
+  user_id uuid NOT NULL,
+  created_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT companions_by_kyc_status_pkey PRIMARY KEY (kyc_status, user_id)
+);
+ALTER TABLE companions_by_kyc_status ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE companions_by_kyc_status ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS payments_by_status (
+  status text NOT NULL,
+  created_at timestamptz NOT NULL,
+  booking_id uuid NOT NULL,
+  payment_id uuid,
+  amount_paise bigint,
+  reference text,
+  _expires_at timestamptz,
+  CONSTRAINT payments_by_status_pkey PRIMARY KEY (status, created_at, booking_id)
+);
+ALTER TABLE payments_by_status ADD COLUMN IF NOT EXISTS payment_id uuid;
+ALTER TABLE payments_by_status ADD COLUMN IF NOT EXISTS amount_paise bigint;
+ALTER TABLE payments_by_status ADD COLUMN IF NOT EXISTS reference text;
+ALTER TABLE payments_by_status ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS payouts_by_status (
+  status text NOT NULL,
+  booking_id uuid NOT NULL,
+  companion_id uuid,
+  amount_paise bigint,
+  release_after timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT payouts_by_status_pkey PRIMARY KEY (status, booking_id)
+);
+ALTER TABLE payouts_by_status ADD COLUMN IF NOT EXISTS companion_id uuid;
+ALTER TABLE payouts_by_status ADD COLUMN IF NOT EXISTS amount_paise bigint;
+ALTER TABLE payouts_by_status ADD COLUMN IF NOT EXISTS release_after timestamptz;
+ALTER TABLE payouts_by_status ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS refunds_by_status (
+  status text NOT NULL,
+  refund_id uuid NOT NULL,
+  payment_id uuid,
+  booking_id uuid,
+  amount_paise bigint,
+  reason text,
+  _expires_at timestamptz,
+  CONSTRAINT refunds_by_status_pkey PRIMARY KEY (status, refund_id)
+);
+ALTER TABLE refunds_by_status ADD COLUMN IF NOT EXISTS payment_id uuid;
+ALTER TABLE refunds_by_status ADD COLUMN IF NOT EXISTS booking_id uuid;
+ALTER TABLE refunds_by_status ADD COLUMN IF NOT EXISTS amount_paise bigint;
+ALTER TABLE refunds_by_status ADD COLUMN IF NOT EXISTS reason text;
+ALTER TABLE refunds_by_status ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS payout_accounts (
+  companion_id uuid NOT NULL,
+  upi_id text,
+  updated_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT payout_accounts_pkey PRIMARY KEY (companion_id)
+);
+ALTER TABLE payout_accounts ADD COLUMN IF NOT EXISTS upi_id text;
+ALTER TABLE payout_accounts ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+ALTER TABLE payout_accounts ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS companion_service_approvals (
+  companion_id uuid NOT NULL,
+  activity_slug text NOT NULL,
+  status text,
+  updated_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT companion_service_approvals_pkey PRIMARY KEY (companion_id, activity_slug)
+);
+ALTER TABLE companion_service_approvals ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE companion_service_approvals ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+ALTER TABLE companion_service_approvals ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS open_disputes (
+  status text NOT NULL,
+  booking_id uuid NOT NULL,
+  reason text,
+  opened_by uuid,
+  created_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT open_disputes_pkey PRIMARY KEY (status, booking_id)
+);
+ALTER TABLE open_disputes ADD COLUMN IF NOT EXISTS reason text;
+ALTER TABLE open_disputes ADD COLUMN IF NOT EXISTS opened_by uuid;
+ALTER TABLE open_disputes ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE open_disputes ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS site_settings (
+  app text NOT NULL,
+  brand_name text,
+  company_name text,
+  support_email text,
+  support_phone text,
+  registered_address text,
+  registered_pincode text,
+  registered_state text,
+  signups_are_test boolean,
+  postal_address text,
+  jurisdiction_city text,
+  privacy_email text,
+  grievance_officer text,
+  grievance_designation text,
+  grievance_email text,
+  updated_by uuid,
+  updated_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT site_settings_pkey PRIMARY KEY (app)
+);
+ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS brand_name text;
+ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS company_name text;
+ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS support_email text;
+ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS support_phone text;
+ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS registered_address text;
+ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS registered_pincode text;
+ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS registered_state text;
+ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS signups_are_test boolean;
+ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS postal_address text;
+ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS jurisdiction_city text;
+ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS privacy_email text;
+ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS grievance_officer text;
+ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS grievance_designation text;
+ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS grievance_email text;
+ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS updated_by uuid;
+ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS contact_messages (
+  message_id uuid NOT NULL,
+  app text,
+  name text,
+  email text,
+  topic text,
+  message text,
+  status text,
+  handled_by uuid,
+  created_at timestamptz,
+  closed_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT contact_messages_pkey PRIMARY KEY (message_id)
+);
+ALTER TABLE contact_messages ADD COLUMN IF NOT EXISTS app text;
+ALTER TABLE contact_messages ADD COLUMN IF NOT EXISTS name text;
+ALTER TABLE contact_messages ADD COLUMN IF NOT EXISTS email text;
+ALTER TABLE contact_messages ADD COLUMN IF NOT EXISTS topic text;
+ALTER TABLE contact_messages ADD COLUMN IF NOT EXISTS message text;
+ALTER TABLE contact_messages ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE contact_messages ADD COLUMN IF NOT EXISTS handled_by uuid;
+ALTER TABLE contact_messages ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE contact_messages ADD COLUMN IF NOT EXISTS closed_at timestamptz;
+ALTER TABLE contact_messages ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS contact_by_status (
+  status text NOT NULL,
+  day date NOT NULL,
+  created_at timestamptz NOT NULL,
+  message_id uuid NOT NULL,
+  app text,
+  topic text,
+  _expires_at timestamptz,
+  CONSTRAINT contact_by_status_pkey PRIMARY KEY (status, day, created_at, message_id)
+);
+ALTER TABLE contact_by_status ADD COLUMN IF NOT EXISTS app text;
+ALTER TABLE contact_by_status ADD COLUMN IF NOT EXISTS topic text;
+ALTER TABLE contact_by_status ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS contact_rate (
+  sender text NOT NULL,
+  created_at timestamptz NOT NULL,
+  _expires_at timestamptz,
+  CONSTRAINT contact_rate_pkey PRIMARY KEY (sender, created_at)
+);
+ALTER TABLE contact_rate ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS membership_plans (
+  app text NOT NULL,
+  plan_id uuid NOT NULL,
+  name text,
+  price_paise bigint,
+  days integer,
+  credits integer,
+  requests_per_day integer,
+  features text[],
+  highlight boolean,
+  active boolean,
+  sort integer,
+  updated_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT membership_plans_pkey PRIMARY KEY (app, plan_id)
+);
+ALTER TABLE membership_plans ADD COLUMN IF NOT EXISTS name text;
+ALTER TABLE membership_plans ADD COLUMN IF NOT EXISTS price_paise bigint;
+ALTER TABLE membership_plans ADD COLUMN IF NOT EXISTS days integer;
+ALTER TABLE membership_plans ADD COLUMN IF NOT EXISTS credits integer;
+ALTER TABLE membership_plans ADD COLUMN IF NOT EXISTS requests_per_day integer;
+ALTER TABLE membership_plans ADD COLUMN IF NOT EXISTS features text[];
+ALTER TABLE membership_plans ADD COLUMN IF NOT EXISTS highlight boolean;
+ALTER TABLE membership_plans ADD COLUMN IF NOT EXISTS active boolean;
+ALTER TABLE membership_plans ADD COLUMN IF NOT EXISTS sort integer;
+ALTER TABLE membership_plans ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+ALTER TABLE membership_plans ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS memberships (
+  user_id uuid NOT NULL,
+  plan_id uuid,
+  plan_name text,
+  starts_at timestamptz,
+  ends_at timestamptz,
+  requests_per_day integer,
+  order_id uuid,
+  granted_by uuid,
+  _expires_at timestamptz,
+  CONSTRAINT memberships_pkey PRIMARY KEY (user_id)
+);
+ALTER TABLE memberships ADD COLUMN IF NOT EXISTS plan_id uuid;
+ALTER TABLE memberships ADD COLUMN IF NOT EXISTS plan_name text;
+ALTER TABLE memberships ADD COLUMN IF NOT EXISTS starts_at timestamptz;
+ALTER TABLE memberships ADD COLUMN IF NOT EXISTS ends_at timestamptz;
+ALTER TABLE memberships ADD COLUMN IF NOT EXISTS requests_per_day integer;
+ALTER TABLE memberships ADD COLUMN IF NOT EXISTS order_id uuid;
+ALTER TABLE memberships ADD COLUMN IF NOT EXISTS granted_by uuid;
+ALTER TABLE memberships ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS request_counts (
+  user_id uuid NOT NULL,
+  day date NOT NULL,
+  count integer,
+  _expires_at timestamptz,
+  CONSTRAINT request_counts_pkey PRIMARY KEY (user_id, day)
+);
+ALTER TABLE request_counts ADD COLUMN IF NOT EXISTS count integer;
+ALTER TABLE request_counts ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+CREATE INDEX IF NOT EXISTS request_counts_expires_idx ON request_counts (_expires_at) WHERE _expires_at IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS membership_orders (
+  order_id uuid NOT NULL,
+  app text,
+  user_id uuid,
+  plan_id uuid,
+  plan_name text,
+  amount_paise bigint,
+  provider text,
+  mode text,
+  provider_order_id text,
+  provider_payment_id text,
+  status text,
+  billing_name text,
+  billing_address text,
+  pincode text,
+  state text,
+  district text,
+  gstin text,
+  refund_id text,
+  card_last4 text,
+  created_at timestamptz,
+  paid_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT membership_orders_pkey PRIMARY KEY (order_id)
+);
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS app text;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS user_id uuid;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS plan_id uuid;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS plan_name text;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS amount_paise bigint;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS provider text;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS mode text;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS provider_order_id text;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS provider_payment_id text;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS billing_name text;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS billing_address text;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS pincode text;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS state text;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS district text;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS gstin text;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS refund_id text;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS card_last4 text;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS paid_at timestamptz;
+ALTER TABLE membership_orders ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS membership_orders_by_user (
+  user_id uuid NOT NULL,
+  created_at timestamptz NOT NULL,
+  order_id uuid NOT NULL,
+  _expires_at timestamptz,
+  CONSTRAINT membership_orders_by_user_pkey PRIMARY KEY (user_id, created_at, order_id)
+);
+ALTER TABLE membership_orders_by_user ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS membership_orders_by_provider_order (
+  provider_order_id text NOT NULL,
+  order_id uuid,
+  _expires_at timestamptz,
+  CONSTRAINT membership_orders_by_provider_order_pkey PRIMARY KEY (provider_order_id)
+);
+ALTER TABLE membership_orders_by_provider_order ADD COLUMN IF NOT EXISTS order_id uuid;
+ALTER TABLE membership_orders_by_provider_order ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS payment_settings (
+  app text NOT NULL,
+  razorpay_enabled boolean,
+  razorpay_mode text,
+  booking_method text,
+  credits_per_chat integer,
+  test_payments boolean,
+  updated_by uuid,
+  updated_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT payment_settings_pkey PRIMARY KEY (app)
+);
+ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS razorpay_enabled boolean;
+ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS razorpay_mode text;
+ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS booking_method text;
+ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS credits_per_chat integer;
+ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS test_payments boolean;
+ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS updated_by uuid;
+ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS admin_audit (
+  app text NOT NULL,
+  audit_id uuid NOT NULL,
+  audit_id__t bigint,
+  admin_id uuid,
+  action text,
+  target_type text,
+  target_id text,
+  detail text,
+  ip text,
+  request_id text,
+  created_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT admin_audit_pkey PRIMARY KEY (app, audit_id)
+);
+ALTER TABLE admin_audit ADD COLUMN IF NOT EXISTS admin_id uuid;
+ALTER TABLE admin_audit ADD COLUMN IF NOT EXISTS action text;
+ALTER TABLE admin_audit ADD COLUMN IF NOT EXISTS target_type text;
+ALTER TABLE admin_audit ADD COLUMN IF NOT EXISTS target_id text;
+ALTER TABLE admin_audit ADD COLUMN IF NOT EXISTS detail text;
+ALTER TABLE admin_audit ADD COLUMN IF NOT EXISTS ip text;
+ALTER TABLE admin_audit ADD COLUMN IF NOT EXISTS request_id text;
+ALTER TABLE admin_audit ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE admin_audit ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS login_failures (
+  subject text NOT NULL,
+  created_at timestamptz NOT NULL,
+  _expires_at timestamptz,
+  CONSTRAINT login_failures_pkey PRIMARY KEY (subject, created_at)
+);
+ALTER TABLE login_failures ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+CREATE INDEX IF NOT EXISTS login_failures_expires_idx ON login_failures (_expires_at) WHERE _expires_at IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS login_locks (
+  subject text NOT NULL,
+  locked_until timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT login_locks_pkey PRIMARY KEY (subject)
+);
+ALTER TABLE login_locks ADD COLUMN IF NOT EXISTS locked_until timestamptz;
+ALTER TABLE login_locks ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+CREATE INDEX IF NOT EXISTS login_locks_expires_idx ON login_locks (_expires_at) WHERE _expires_at IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS jobs (
+  job_id uuid NOT NULL,
+  kind text,
+  payload text,
+  status text,
+  attempts integer,
+  run_after timestamptz,
+  locked_by text,
+  locked_at timestamptz,
+  last_error text,
+  request_id text,
+  created_at timestamptz,
+  done_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT jobs_pkey PRIMARY KEY (job_id)
+);
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS kind text;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS payload text;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS attempts integer;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS run_after timestamptz;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS locked_by text;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS locked_at timestamptz;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS last_error text;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS request_id text;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS done_at timestamptz;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS ai_personas (
+  app text NOT NULL,
+  persona_id uuid NOT NULL,
+  name text,
+  age integer,
+  gender text,
+  city text,
+  languages text,
+  style text,
+  interests text,
+  bio text,
+  greeting text,
+  active boolean,
+  sort_order integer,
+  created_at timestamptz,
+  updated_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT ai_personas_pkey PRIMARY KEY (app, persona_id)
+);
+ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS name text;
+ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS age integer;
+ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS gender text;
+ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS city text;
+ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS languages text;
+ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS style text;
+ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS interests text;
+ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS bio text;
+ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS greeting text;
+ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS active boolean;
+ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS sort_order integer;
+ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS ai_settings (
+  app text NOT NULL,
+  enabled boolean,
+  daily_messages integer,
+  updated_at timestamptz,
+  updated_by uuid,
+  _expires_at timestamptz,
+  CONSTRAINT ai_settings_pkey PRIMARY KEY (app)
+);
+ALTER TABLE ai_settings ADD COLUMN IF NOT EXISTS enabled boolean;
+ALTER TABLE ai_settings ADD COLUMN IF NOT EXISTS daily_messages integer;
+ALTER TABLE ai_settings ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+ALTER TABLE ai_settings ADD COLUMN IF NOT EXISTS updated_by uuid;
+ALTER TABLE ai_settings ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS ai_chats_by_user (
+  user_id uuid NOT NULL,
+  persona_id uuid NOT NULL,
+  app text,
+  last_message_at timestamptz,
+  preview text,
+  _expires_at timestamptz,
+  CONSTRAINT ai_chats_by_user_pkey PRIMARY KEY (user_id, persona_id)
+);
+ALTER TABLE ai_chats_by_user ADD COLUMN IF NOT EXISTS app text;
+ALTER TABLE ai_chats_by_user ADD COLUMN IF NOT EXISTS last_message_at timestamptz;
+ALTER TABLE ai_chats_by_user ADD COLUMN IF NOT EXISTS preview text;
+ALTER TABLE ai_chats_by_user ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS ai_messages (
+  user_id uuid NOT NULL,
+  persona_id uuid NOT NULL,
+  message_id uuid NOT NULL,
+  message_id__t bigint,
+  role text,
+  body text,
+  flagged boolean,
+  model text,
+  _expires_at timestamptz,
+  CONSTRAINT ai_messages_pkey PRIMARY KEY (user_id, persona_id, message_id)
+);
+ALTER TABLE ai_messages ADD COLUMN IF NOT EXISTS role text;
+ALTER TABLE ai_messages ADD COLUMN IF NOT EXISTS body text;
+ALTER TABLE ai_messages ADD COLUMN IF NOT EXISTS flagged boolean;
+ALTER TABLE ai_messages ADD COLUMN IF NOT EXISTS model text;
+ALTER TABLE ai_messages ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS ai_usage (
+  user_id uuid NOT NULL,
+  day date NOT NULL,
+  count integer,
+  _expires_at timestamptz,
+  CONSTRAINT ai_usage_pkey PRIMARY KEY (user_id, day)
+);
+ALTER TABLE ai_usage ADD COLUMN IF NOT EXISTS count integer;
+ALTER TABLE ai_usage ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+CREATE INDEX IF NOT EXISTS ai_usage_expires_idx ON ai_usage (_expires_at) WHERE _expires_at IS NOT NULL;
+
+-- unique keys that foreign keys point at
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'booking_payments_payment_id_uq') THEN ALTER TABLE booking_payments ADD CONSTRAINT booking_payments_payment_id_uq UNIQUE (payment_id); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_personas_persona_id_uq') THEN ALTER TABLE ai_personas ADD CONSTRAINT ai_personas_persona_id_uq UNIQUE (persona_id); END IF; END $$;
+
+-- foreign keys
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_users_by_email_user_id') THEN ALTER TABLE users_by_email ADD CONSTRAINT fk_users_by_email_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_users_by_email_user_id_idx ON users_by_email (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_sessions_user_id') THEN ALTER TABLE sessions ADD CONSTRAINT fk_sessions_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_sessions_user_id_idx ON sessions (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_devices_by_user_user_id') THEN ALTER TABLE devices_by_user ADD CONSTRAINT fk_devices_by_user_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_devices_by_user_user_id_idx ON devices_by_user (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_profiles_user_id') THEN ALTER TABLE profiles ADD CONSTRAINT fk_profiles_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_profiles_user_id_idx ON profiles (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_profiles_city_id') THEN ALTER TABLE profiles ADD CONSTRAINT fk_profiles_city_id FOREIGN KEY (city_id) REFERENCES cities (city_id) ON DELETE SET NULL; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_profiles_city_id_idx ON profiles (city_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_profiles_by_geohash_user_id') THEN ALTER TABLE profiles_by_geohash ADD CONSTRAINT fk_profiles_by_geohash_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_profiles_by_geohash_user_id_idx ON profiles_by_geohash (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_profiles_by_activity_user_id') THEN ALTER TABLE profiles_by_activity ADD CONSTRAINT fk_profiles_by_activity_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_profiles_by_activity_user_id_idx ON profiles_by_activity (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_photos_by_user_user_id') THEN ALTER TABLE photos_by_user ADD CONSTRAINT fk_photos_by_user_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_photos_by_user_user_id_idx ON photos_by_user (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_photos_by_phash_user_id') THEN ALTER TABLE photos_by_phash ADD CONSTRAINT fk_photos_by_phash_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_photos_by_phash_user_id_idx ON photos_by_phash (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_verifications_by_user_user_id') THEN ALTER TABLE verifications_by_user ADD CONSTRAINT fk_verifications_by_user_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_verifications_by_user_user_id_idx ON verifications_by_user (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_verification_queue_user_id') THEN ALTER TABLE verification_queue ADD CONSTRAINT fk_verification_queue_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_verification_queue_user_id_idx ON verification_queue (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_discovery_prefs_user_id') THEN ALTER TABLE discovery_prefs ADD CONSTRAINT fk_discovery_prefs_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_discovery_prefs_user_id_idx ON discovery_prefs (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_notifications_by_user_user_id') THEN ALTER TABLE notifications_by_user ADD CONSTRAINT fk_notifications_by_user_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_notifications_by_user_user_id_idx ON notifications_by_user (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_blocks_by_blocker_blocker_id') THEN ALTER TABLE blocks_by_blocker ADD CONSTRAINT fk_blocks_by_blocker_blocker_id FOREIGN KEY (blocker_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_blocks_by_blocker_blocker_id_idx ON blocks_by_blocker (blocker_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_blocks_by_blocker_blocked_id') THEN ALTER TABLE blocks_by_blocker ADD CONSTRAINT fk_blocks_by_blocker_blocked_id FOREIGN KEY (blocked_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_blocks_by_blocker_blocked_id_idx ON blocks_by_blocker (blocked_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_blocks_by_blocked_blocked_id') THEN ALTER TABLE blocks_by_blocked ADD CONSTRAINT fk_blocks_by_blocked_blocked_id FOREIGN KEY (blocked_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_blocks_by_blocked_blocked_id_idx ON blocks_by_blocked (blocked_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_blocks_by_blocked_blocker_id') THEN ALTER TABLE blocks_by_blocked ADD CONSTRAINT fk_blocks_by_blocked_blocker_id FOREIGN KEY (blocker_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_blocks_by_blocked_blocker_id_idx ON blocks_by_blocked (blocker_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_reports_reporter_id') THEN ALTER TABLE reports ADD CONSTRAINT fk_reports_reporter_id FOREIGN KEY (reporter_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_reports_reporter_id_idx ON reports (reporter_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_reports_reported_id') THEN ALTER TABLE reports ADD CONSTRAINT fk_reports_reported_id FOREIGN KEY (reported_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_reports_reported_id_idx ON reports (reported_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_reports_handled_by') THEN ALTER TABLE reports ADD CONSTRAINT fk_reports_handled_by FOREIGN KEY (handled_by) REFERENCES users (user_id) ON DELETE SET NULL; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_reports_handled_by_idx ON reports (handled_by);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_reports_by_reported_reported_id') THEN ALTER TABLE reports_by_reported ADD CONSTRAINT fk_reports_by_reported_reported_id FOREIGN KEY (reported_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_reports_by_reported_reported_id_idx ON reports_by_reported (reported_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_reports_by_reported_report_id') THEN ALTER TABLE reports_by_reported ADD CONSTRAINT fk_reports_by_reported_report_id FOREIGN KEY (report_id) REFERENCES reports (report_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_reports_by_reported_report_id_idx ON reports_by_reported (report_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_reports_by_status_report_id') THEN ALTER TABLE reports_by_status ADD CONSTRAINT fk_reports_by_status_report_id FOREIGN KEY (report_id) REFERENCES reports (report_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_reports_by_status_report_id_idx ON reports_by_status (report_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_moderation_actions_by_user_user_id') THEN ALTER TABLE moderation_actions_by_user ADD CONSTRAINT fk_moderation_actions_by_user_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_moderation_actions_by_user_user_id_idx ON moderation_actions_by_user (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_conversations_by_user_user_id') THEN ALTER TABLE conversations_by_user ADD CONSTRAINT fk_conversations_by_user_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_conversations_by_user_user_id_idx ON conversations_by_user (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_conversations_by_user_conversation_id') THEN ALTER TABLE conversations_by_user ADD CONSTRAINT fk_conversations_by_user_conversation_id FOREIGN KEY (conversation_id) REFERENCES conversations (conversation_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_conversations_by_user_conversation_id_idx ON conversations_by_user (conversation_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_conversation_members_conversation_id') THEN ALTER TABLE conversation_members ADD CONSTRAINT fk_conversation_members_conversation_id FOREIGN KEY (conversation_id) REFERENCES conversations (conversation_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_conversation_members_conversation_id_idx ON conversation_members (conversation_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_conversation_members_user_id') THEN ALTER TABLE conversation_members ADD CONSTRAINT fk_conversation_members_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_conversation_members_user_id_idx ON conversation_members (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_messages_conversation_id') THEN ALTER TABLE messages ADD CONSTRAINT fk_messages_conversation_id FOREIGN KEY (conversation_id) REFERENCES conversations (conversation_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_messages_conversation_id_idx ON messages (conversation_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_messages_sender_id') THEN ALTER TABLE messages ADD CONSTRAINT fk_messages_sender_id FOREIGN KEY (sender_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_messages_sender_id_idx ON messages (sender_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_credit_ledger_user_id') THEN ALTER TABLE credit_ledger ADD CONSTRAINT fk_credit_ledger_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_credit_ledger_user_id_idx ON credit_ledger (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_credit_ledger_actor_id') THEN ALTER TABLE credit_ledger ADD CONSTRAINT fk_credit_ledger_actor_id FOREIGN KEY (actor_id) REFERENCES users (user_id) ON DELETE SET NULL; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_credit_ledger_actor_id_idx ON credit_ledger (actor_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_credit_balances_user_id') THEN ALTER TABLE credit_balances ADD CONSTRAINT fk_credit_balances_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_credit_balances_user_id_idx ON credit_balances (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_purchases_by_user_user_id') THEN ALTER TABLE purchases_by_user ADD CONSTRAINT fk_purchases_by_user_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_purchases_by_user_user_id_idx ON purchases_by_user (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_swipes_by_swiper_swiper_id') THEN ALTER TABLE swipes_by_swiper ADD CONSTRAINT fk_swipes_by_swiper_swiper_id FOREIGN KEY (swiper_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_swipes_by_swiper_swiper_id_idx ON swipes_by_swiper (swiper_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_swipes_by_swiper_swiped_id') THEN ALTER TABLE swipes_by_swiper ADD CONSTRAINT fk_swipes_by_swiper_swiped_id FOREIGN KEY (swiped_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_swipes_by_swiper_swiped_id_idx ON swipes_by_swiper (swiped_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_likes_received_swiped_id') THEN ALTER TABLE likes_received ADD CONSTRAINT fk_likes_received_swiped_id FOREIGN KEY (swiped_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_likes_received_swiped_id_idx ON likes_received (swiped_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_likes_received_swiper_id') THEN ALTER TABLE likes_received ADD CONSTRAINT fk_likes_received_swiper_id FOREIGN KEY (swiper_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_likes_received_swiper_id_idx ON likes_received (swiper_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_matches_user_a') THEN ALTER TABLE matches ADD CONSTRAINT fk_matches_user_a FOREIGN KEY (user_a) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_matches_user_a_idx ON matches (user_a);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_matches_user_b') THEN ALTER TABLE matches ADD CONSTRAINT fk_matches_user_b FOREIGN KEY (user_b) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_matches_user_b_idx ON matches (user_b);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_matches_by_user_user_id') THEN ALTER TABLE matches_by_user ADD CONSTRAINT fk_matches_by_user_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_matches_by_user_user_id_idx ON matches_by_user (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_matches_by_user_match_id') THEN ALTER TABLE matches_by_user ADD CONSTRAINT fk_matches_by_user_match_id FOREIGN KEY (match_id) REFERENCES matches (match_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_matches_by_user_match_id_idx ON matches_by_user (match_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_video_consents_match_id') THEN ALTER TABLE video_consents ADD CONSTRAINT fk_video_consents_match_id FOREIGN KEY (match_id) REFERENCES matches (match_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_video_consents_match_id_idx ON video_consents (match_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_calls_by_match_match_id') THEN ALTER TABLE calls_by_match ADD CONSTRAINT fk_calls_by_match_match_id FOREIGN KEY (match_id) REFERENCES matches (match_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_calls_by_match_match_id_idx ON calls_by_match (match_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_companion_profiles_user_id') THEN ALTER TABLE companion_profiles ADD CONSTRAINT fk_companion_profiles_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_companion_profiles_user_id_idx ON companion_profiles (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_companion_profiles_city_id') THEN ALTER TABLE companion_profiles ADD CONSTRAINT fk_companion_profiles_city_id FOREIGN KEY (city_id) REFERENCES cities (city_id) ON DELETE SET NULL; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_companion_profiles_city_id_idx ON companion_profiles (city_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_companions_by_city_activity_user_id') THEN ALTER TABLE companions_by_city_activity ADD CONSTRAINT fk_companions_by_city_activity_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_companions_by_city_activity_user_id_idx ON companions_by_city_activity (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_companions_by_kyc_status_user_id') THEN ALTER TABLE companions_by_kyc_status ADD CONSTRAINT fk_companions_by_kyc_status_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_companions_by_kyc_status_user_id_idx ON companions_by_kyc_status (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_availability_rules_companion_id') THEN ALTER TABLE availability_rules ADD CONSTRAINT fk_availability_rules_companion_id FOREIGN KEY (companion_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_availability_rules_companion_id_idx ON availability_rules (companion_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_availability_exceptions_companion_id') THEN ALTER TABLE availability_exceptions ADD CONSTRAINT fk_availability_exceptions_companion_id FOREIGN KEY (companion_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_availability_exceptions_companion_id_idx ON availability_exceptions (companion_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_companion_service_approvals_companion_id') THEN ALTER TABLE companion_service_approvals ADD CONSTRAINT fk_companion_service_approvals_companion_id FOREIGN KEY (companion_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_companion_service_approvals_companion_id_idx ON companion_service_approvals (companion_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_payout_accounts_companion_id') THEN ALTER TABLE payout_accounts ADD CONSTRAINT fk_payout_accounts_companion_id FOREIGN KEY (companion_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_payout_accounts_companion_id_idx ON payout_accounts (companion_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_bookings_seeker_id') THEN ALTER TABLE bookings ADD CONSTRAINT fk_bookings_seeker_id FOREIGN KEY (seeker_id) REFERENCES users (user_id) ON DELETE RESTRICT; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_bookings_seeker_id_idx ON bookings (seeker_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_bookings_companion_id') THEN ALTER TABLE bookings ADD CONSTRAINT fk_bookings_companion_id FOREIGN KEY (companion_id) REFERENCES users (user_id) ON DELETE RESTRICT; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_bookings_companion_id_idx ON bookings (companion_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_bookings_by_seeker_booking_id') THEN ALTER TABLE bookings_by_seeker ADD CONSTRAINT fk_bookings_by_seeker_booking_id FOREIGN KEY (booking_id) REFERENCES bookings (booking_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_bookings_by_seeker_booking_id_idx ON bookings_by_seeker (booking_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_bookings_by_seeker_seeker_id') THEN ALTER TABLE bookings_by_seeker ADD CONSTRAINT fk_bookings_by_seeker_seeker_id FOREIGN KEY (seeker_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_bookings_by_seeker_seeker_id_idx ON bookings_by_seeker (seeker_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_bookings_by_companion_booking_id') THEN ALTER TABLE bookings_by_companion ADD CONSTRAINT fk_bookings_by_companion_booking_id FOREIGN KEY (booking_id) REFERENCES bookings (booking_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_bookings_by_companion_booking_id_idx ON bookings_by_companion (booking_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_bookings_by_companion_companion_id') THEN ALTER TABLE bookings_by_companion ADD CONSTRAINT fk_bookings_by_companion_companion_id FOREIGN KEY (companion_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_bookings_by_companion_companion_id_idx ON bookings_by_companion (companion_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_booking_events_booking_id') THEN ALTER TABLE booking_events ADD CONSTRAINT fk_booking_events_booking_id FOREIGN KEY (booking_id) REFERENCES bookings (booking_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_booking_events_booking_id_idx ON booking_events (booking_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_booking_events_actor_id') THEN ALTER TABLE booking_events ADD CONSTRAINT fk_booking_events_actor_id FOREIGN KEY (actor_id) REFERENCES users (user_id) ON DELETE SET NULL; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_booking_events_actor_id_idx ON booking_events (actor_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_booking_checkins_booking_id') THEN ALTER TABLE booking_checkins ADD CONSTRAINT fk_booking_checkins_booking_id FOREIGN KEY (booking_id) REFERENCES bookings (booking_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_booking_checkins_booking_id_idx ON booking_checkins (booking_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_booking_checkins_user_id') THEN ALTER TABLE booking_checkins ADD CONSTRAINT fk_booking_checkins_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_booking_checkins_user_id_idx ON booking_checkins (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_booking_payments_booking_id') THEN ALTER TABLE booking_payments ADD CONSTRAINT fk_booking_payments_booking_id FOREIGN KEY (booking_id) REFERENCES bookings (booking_id) ON DELETE RESTRICT; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_booking_payments_booking_id_idx ON booking_payments (booking_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_payments_by_provider_order_booking_id') THEN ALTER TABLE payments_by_provider_order ADD CONSTRAINT fk_payments_by_provider_order_booking_id FOREIGN KEY (booking_id) REFERENCES bookings (booking_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_payments_by_provider_order_booking_id_idx ON payments_by_provider_order (booking_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_payments_by_status_booking_id') THEN ALTER TABLE payments_by_status ADD CONSTRAINT fk_payments_by_status_booking_id FOREIGN KEY (booking_id) REFERENCES bookings (booking_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_payments_by_status_booking_id_idx ON payments_by_status (booking_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_payouts_booking_id') THEN ALTER TABLE payouts ADD CONSTRAINT fk_payouts_booking_id FOREIGN KEY (booking_id) REFERENCES bookings (booking_id) ON DELETE RESTRICT; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_payouts_booking_id_idx ON payouts (booking_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_payouts_companion_id') THEN ALTER TABLE payouts ADD CONSTRAINT fk_payouts_companion_id FOREIGN KEY (companion_id) REFERENCES users (user_id) ON DELETE RESTRICT; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_payouts_companion_id_idx ON payouts (companion_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_payouts_due_booking_id') THEN ALTER TABLE payouts_due ADD CONSTRAINT fk_payouts_due_booking_id FOREIGN KEY (booking_id) REFERENCES bookings (booking_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_payouts_due_booking_id_idx ON payouts_due (booking_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_payouts_by_status_booking_id') THEN ALTER TABLE payouts_by_status ADD CONSTRAINT fk_payouts_by_status_booking_id FOREIGN KEY (booking_id) REFERENCES bookings (booking_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_payouts_by_status_booking_id_idx ON payouts_by_status (booking_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_refunds_by_payment_payment_id') THEN ALTER TABLE refunds_by_payment ADD CONSTRAINT fk_refunds_by_payment_payment_id FOREIGN KEY (payment_id) REFERENCES booking_payments (payment_id) ON DELETE RESTRICT; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_refunds_by_payment_payment_id_idx ON refunds_by_payment (payment_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_refunds_by_status_booking_id') THEN ALTER TABLE refunds_by_status ADD CONSTRAINT fk_refunds_by_status_booking_id FOREIGN KEY (booking_id) REFERENCES bookings (booking_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_refunds_by_status_booking_id_idx ON refunds_by_status (booking_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_refunds_by_status_payment_id') THEN ALTER TABLE refunds_by_status ADD CONSTRAINT fk_refunds_by_status_payment_id FOREIGN KEY (payment_id) REFERENCES booking_payments (payment_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_refunds_by_status_payment_id_idx ON refunds_by_status (payment_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_reviews_by_booking_booking_id') THEN ALTER TABLE reviews_by_booking ADD CONSTRAINT fk_reviews_by_booking_booking_id FOREIGN KEY (booking_id) REFERENCES bookings (booking_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_reviews_by_booking_booking_id_idx ON reviews_by_booking (booking_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_reviews_by_booking_reviewer_id') THEN ALTER TABLE reviews_by_booking ADD CONSTRAINT fk_reviews_by_booking_reviewer_id FOREIGN KEY (reviewer_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_reviews_by_booking_reviewer_id_idx ON reviews_by_booking (reviewer_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_reviews_by_reviewee_reviewee_id') THEN ALTER TABLE reviews_by_reviewee ADD CONSTRAINT fk_reviews_by_reviewee_reviewee_id FOREIGN KEY (reviewee_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_reviews_by_reviewee_reviewee_id_idx ON reviews_by_reviewee (reviewee_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_reviews_by_reviewee_booking_id') THEN ALTER TABLE reviews_by_reviewee ADD CONSTRAINT fk_reviews_by_reviewee_booking_id FOREIGN KEY (booking_id) REFERENCES bookings (booking_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_reviews_by_reviewee_booking_id_idx ON reviews_by_reviewee (booking_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_open_disputes_booking_id') THEN ALTER TABLE open_disputes ADD CONSTRAINT fk_open_disputes_booking_id FOREIGN KEY (booking_id) REFERENCES bookings (booking_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_open_disputes_booking_id_idx ON open_disputes (booking_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_open_disputes_opened_by') THEN ALTER TABLE open_disputes ADD CONSTRAINT fk_open_disputes_opened_by FOREIGN KEY (opened_by) REFERENCES users (user_id) ON DELETE SET NULL; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_open_disputes_opened_by_idx ON open_disputes (opened_by);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_memberships_user_id') THEN ALTER TABLE memberships ADD CONSTRAINT fk_memberships_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_memberships_user_id_idx ON memberships (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_memberships_order_id') THEN ALTER TABLE memberships ADD CONSTRAINT fk_memberships_order_id FOREIGN KEY (order_id) REFERENCES membership_orders (order_id) ON DELETE SET NULL; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_memberships_order_id_idx ON memberships (order_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_memberships_granted_by') THEN ALTER TABLE memberships ADD CONSTRAINT fk_memberships_granted_by FOREIGN KEY (granted_by) REFERENCES users (user_id) ON DELETE SET NULL; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_memberships_granted_by_idx ON memberships (granted_by);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_membership_orders_user_id') THEN ALTER TABLE membership_orders ADD CONSTRAINT fk_membership_orders_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE RESTRICT; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_membership_orders_user_id_idx ON membership_orders (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_membership_orders_by_user_order_id') THEN ALTER TABLE membership_orders_by_user ADD CONSTRAINT fk_membership_orders_by_user_order_id FOREIGN KEY (order_id) REFERENCES membership_orders (order_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_membership_orders_by_user_order_id_idx ON membership_orders_by_user (order_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_membership_orders_by_user_user_id') THEN ALTER TABLE membership_orders_by_user ADD CONSTRAINT fk_membership_orders_by_user_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_membership_orders_by_user_user_id_idx ON membership_orders_by_user (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_membership_orders_by_provider_order_order_id') THEN ALTER TABLE membership_orders_by_provider_order ADD CONSTRAINT fk_membership_orders_by_provider_order_order_id FOREIGN KEY (order_id) REFERENCES membership_orders (order_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_membership_orders_by_provider_order_order_id_idx ON membership_orders_by_provider_order (order_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_request_counts_user_id') THEN ALTER TABLE request_counts ADD CONSTRAINT fk_request_counts_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_request_counts_user_id_idx ON request_counts (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_payment_settings_updated_by') THEN ALTER TABLE payment_settings ADD CONSTRAINT fk_payment_settings_updated_by FOREIGN KEY (updated_by) REFERENCES users (user_id) ON DELETE SET NULL; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_payment_settings_updated_by_idx ON payment_settings (updated_by);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_site_settings_updated_by') THEN ALTER TABLE site_settings ADD CONSTRAINT fk_site_settings_updated_by FOREIGN KEY (updated_by) REFERENCES users (user_id) ON DELETE SET NULL; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_site_settings_updated_by_idx ON site_settings (updated_by);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_contact_messages_handled_by') THEN ALTER TABLE contact_messages ADD CONSTRAINT fk_contact_messages_handled_by FOREIGN KEY (handled_by) REFERENCES users (user_id) ON DELETE SET NULL; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_contact_messages_handled_by_idx ON contact_messages (handled_by);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_contact_by_status_message_id') THEN ALTER TABLE contact_by_status ADD CONSTRAINT fk_contact_by_status_message_id FOREIGN KEY (message_id) REFERENCES contact_messages (message_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_contact_by_status_message_id_idx ON contact_by_status (message_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_admin_audit_admin_id') THEN ALTER TABLE admin_audit ADD CONSTRAINT fk_admin_audit_admin_id FOREIGN KEY (admin_id) REFERENCES users (user_id) ON DELETE RESTRICT; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_admin_audit_admin_id_idx ON admin_audit (admin_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_ai_settings_updated_by') THEN ALTER TABLE ai_settings ADD CONSTRAINT fk_ai_settings_updated_by FOREIGN KEY (updated_by) REFERENCES users (user_id) ON DELETE SET NULL; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_ai_settings_updated_by_idx ON ai_settings (updated_by);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_ai_chats_by_user_user_id') THEN ALTER TABLE ai_chats_by_user ADD CONSTRAINT fk_ai_chats_by_user_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_ai_chats_by_user_user_id_idx ON ai_chats_by_user (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_ai_chats_by_user_persona_id') THEN ALTER TABLE ai_chats_by_user ADD CONSTRAINT fk_ai_chats_by_user_persona_id FOREIGN KEY (persona_id) REFERENCES ai_personas (persona_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_ai_chats_by_user_persona_id_idx ON ai_chats_by_user (persona_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_ai_messages_user_id') THEN ALTER TABLE ai_messages ADD CONSTRAINT fk_ai_messages_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_ai_messages_user_id_idx ON ai_messages (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_ai_messages_persona_id') THEN ALTER TABLE ai_messages ADD CONSTRAINT fk_ai_messages_persona_id FOREIGN KEY (persona_id) REFERENCES ai_personas (persona_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_ai_messages_persona_id_idx ON ai_messages (persona_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_ai_usage_user_id') THEN ALTER TABLE ai_usage ADD CONSTRAINT fk_ai_usage_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_ai_usage_user_id_idx ON ai_usage (user_id);
+
+-- check constraints
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_role_ck') THEN ALTER TABLE users ADD CONSTRAINT users_role_ck CHECK (role IN ('member','seeker','companion','admin')); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_status_ck') THEN ALTER TABLE users ADD CONSTRAINT users_status_ck CHECK (status IN ('active','paused','suspended','banned','deleted')); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_prefers_ck') THEN ALTER TABLE users ADD CONSTRAINT users_prefers_ck CHECK (prefers IS NULL OR prefers IN ('women','men','anyone')); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_pincode_ck') THEN ALTER TABLE users ADD CONSTRAINT users_pincode_ck CHECK (pincode IS NULL OR pincode ~ '^[1-9][0-9]{5}$'); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'bookings_status_ck') THEN ALTER TABLE bookings ADD CONSTRAINT bookings_status_ck CHECK (status IN ('requested','accepted','paid','in_progress','completed','declined','expired','cancelled','no_show','disputed')); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'bookings_amount_ck') THEN ALTER TABLE bookings ADD CONSTRAINT bookings_amount_ck CHECK (amount_paise >= 0 AND rate_paise >= 0 AND (commission_paise IS NULL OR commission_paise >= 0)); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'bookings_time_ck') THEN ALTER TABLE bookings ADD CONSTRAINT bookings_time_ck CHECK (ends_at > starts_at); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'bookings_people_ck') THEN ALTER TABLE bookings ADD CONSTRAINT bookings_people_ck CHECK (seeker_id <> companion_id); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'booking_payments_amount_ck') THEN ALTER TABLE booking_payments ADD CONSTRAINT booking_payments_amount_ck CHECK (amount_paise > 0); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'refunds_amount_ck') THEN ALTER TABLE refunds_by_payment ADD CONSTRAINT refunds_amount_ck CHECK (amount_paise > 0); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'payouts_amount_ck') THEN ALTER TABLE payouts ADD CONSTRAINT payouts_amount_ck CHECK (amount_paise >= 0); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'reviews_rating_ck') THEN ALTER TABLE reviews_by_booking ADD CONSTRAINT reviews_rating_ck CHECK (rating BETWEEN 1 AND 5); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'reviews2_rating_ck') THEN ALTER TABLE reviews_by_reviewee ADD CONSTRAINT reviews2_rating_ck CHECK (rating BETWEEN 1 AND 5); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'credit_balances_ck') THEN ALTER TABLE credit_balances ADD CONSTRAINT credit_balances_ck CHECK (balance >= 0); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'companion_rate_ck') THEN ALTER TABLE companion_profiles ADD CONSTRAINT companion_rate_ck CHECK (hourly_rate_paise IS NULL OR hourly_rate_paise > 0); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'plans_ck') THEN ALTER TABLE membership_plans ADD CONSTRAINT plans_ck CHECK (price_paise > 0 AND days > 0 AND credits >= 0 AND requests_per_day >= 0); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'orders_status_ck') THEN ALTER TABLE membership_orders ADD CONSTRAINT orders_status_ck CHECK (status IN ('created','paid','failed','refunded')); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'orders_amount_ck') THEN ALTER TABLE membership_orders ADD CONSTRAINT orders_amount_ck CHECK (amount_paise > 0); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'orders_card_ck') THEN ALTER TABLE membership_orders ADD CONSTRAINT orders_card_ck CHECK (card_last4 IS NULL OR card_last4 ~ '^[0-9]{4}$'); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pay_settings_ck') THEN ALTER TABLE payment_settings ADD CONSTRAINT pay_settings_ck CHECK (razorpay_mode IN ('test','live') AND booking_method IN ('manual_upi','razorpay')); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'request_counts_ck') THEN ALTER TABLE request_counts ADD CONSTRAINT request_counts_ck CHECK (count >= 0); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'jobs_status_ck') THEN ALTER TABLE jobs ADD CONSTRAINT jobs_status_ck CHECK (status IN ('queued','running','done','failed')); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_personas_age_ck') THEN ALTER TABLE ai_personas ADD CONSTRAINT ai_personas_age_ck CHECK (age BETWEEN 21 AND 70); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_personas_gender_ck') THEN ALTER TABLE ai_personas ADD CONSTRAINT ai_personas_gender_ck CHECK (gender IN ('female','male')); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_messages_role_ck') THEN ALTER TABLE ai_messages ADD CONSTRAINT ai_messages_role_ck CHECK (role IN ('user','ai')); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_settings_ck') THEN ALTER TABLE ai_settings ADD CONSTRAINT ai_settings_ck CHECK (daily_messages >= 0); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_usage_ck') THEN ALTER TABLE ai_usage ADD CONSTRAINT ai_usage_ck CHECK (count >= 0); END IF; END $$;
+
+-- indexes for admin screens and lookups
+CREATE INDEX IF NOT EXISTS users_app_created_at_idx ON users (app, created_at);
+CREATE INDEX IF NOT EXISTS users_email_idx ON users (email);
+CREATE INDEX IF NOT EXISTS bookings_created_at_idx ON bookings (created_at);
+CREATE INDEX IF NOT EXISTS bookings_status_idx ON bookings (status);
+CREATE INDEX IF NOT EXISTS bookings_seeker_id_idx ON bookings (seeker_id);
+CREATE INDEX IF NOT EXISTS bookings_companion_id_idx ON bookings (companion_id);
+CREATE INDEX IF NOT EXISTS membership_orders_user_id_idx ON membership_orders (user_id);
+CREATE INDEX IF NOT EXISTS membership_orders_app_created_at_idx ON membership_orders (app, created_at);
+CREATE INDEX IF NOT EXISTS reports_reported_id_idx ON reports (reported_id);
+CREATE INDEX IF NOT EXISTS messages_sender_id_idx ON messages (sender_id);
+CREATE INDEX IF NOT EXISTS booking_payments_created_at_idx ON booking_payments (created_at);
+CREATE INDEX IF NOT EXISTS admin_audit_target_id_idx ON admin_audit (target_id);
+CREATE INDEX IF NOT EXISTS jobs_status_run_after_idx ON jobs (status, run_after);
+

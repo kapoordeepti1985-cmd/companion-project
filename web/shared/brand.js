@@ -1,0 +1,77 @@
+// The brand name, company name and contact details come from the server
+// (Admin → Website settings), so they can change without editing code.
+// The website text is written with the default brand name and [placeholders];
+// applyBrand() swaps them for the saved values before the app first draws.
+
+const KEY = 'site-settings-v1'
+
+// placeholder in the text → setting that fills it
+const PLACEHOLDERS = {
+  '[company name]': 'company_name',
+  '[support email]': 'support_email',
+  '[support]': 'support_phone',
+  '[optional phone number]': 'support_phone',
+  '[registered address]': 'registered_address',
+  '[postal address]': 'postal_address',
+  '[city]': 'jurisdiction_city',
+  '[privacy email]': 'privacy_email',
+  '[Full name]': 'grievance_officer',
+  '[designation]': 'grievance_designation',
+  '[grievance email]': 'grievance_email',
+}
+
+let current = {}
+export const brandSettings = () => current
+
+async function fetchSettings(app) {
+  const r = await fetch(`/site/settings?app=${encodeURIComponent(app)}`)
+  if (!r.ok) throw new Error(String(r.status))
+  return r.json()
+}
+
+function withTimeout(p, ms) {
+  return Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))])
+}
+
+function makeReplacer(defaultBrand, s) {
+  const pairs = []
+  if (s.brand_name && s.brand_name !== defaultBrand) {
+    const esc = defaultBrand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    pairs.push([new RegExp(`\\b${esc}\\b`, 'g'), s.brand_name])
+  }
+  const fill = { ...s, postal_address: s.postal_address || s.registered_address }
+  for (const [ph, field] of Object.entries(PLACEHOLDERS)) {
+    if (fill[field]) pairs.push([ph, fill[field]])
+  }
+  if (!pairs.length) return null
+  return (text) => pairs.reduce((t, [from, to]) => (typeof from === 'string' ? t.split(from).join(to) : t.replace(from, to)), text)
+}
+
+// Rewrites every string inside the site's text objects, in place.
+// Functions that build text (e.g. city page titles) get their results rewritten too.
+function rewrite(obj, fix, seen = new Set()) {
+  if (!obj || typeof obj !== 'object' || seen.has(obj)) return
+  seen.add(obj)
+  for (const k of Object.keys(obj)) {
+    const v = obj[k]
+    if (typeof v === 'string') obj[k] = fix(v)
+    else if (typeof v === 'function') obj[k] = (...a) => { const out = v(...a); return typeof out === 'string' ? fix(out) : out }
+    else if (v && typeof v === 'object' && !v.$$typeof) rewrite(v, fix, seen)
+  }
+}
+
+// Call once before the app first draws. Uses the last saved copy if the server is slow or down.
+export async function applyBrand(app, ...texts) {
+  const defaultBrand = texts[0]?.brand || ''
+  let s = null
+  try {
+    s = await withTimeout(fetchSettings(app), 2500)
+    try { localStorage.setItem(`${KEY}-${app}`, JSON.stringify(s)) } catch { /* private mode */ }
+  } catch {
+    try { s = JSON.parse(localStorage.getItem(`${KEY}-${app}`) || 'null') } catch { s = null }
+  }
+  current = s || {}
+  const fix = s && makeReplacer(defaultBrand, s)
+  if (fix) texts.forEach((t) => rewrite(t, fix))
+  if (current.brand_name) document.title = document.title.replace(defaultBrand, current.brand_name)
+}

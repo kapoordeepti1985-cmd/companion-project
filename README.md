@@ -1,0 +1,296 @@
+# Spark and Saathi: a dating app and a companion booking app on one backend
+
+Two web apps that share seven Python microservices and one PostgreSQL database:
+
+- **Spark (dating app):** profiles with photos, swipe to like or pass, matches, live chat, and video calls once both people turn them on.
+- **Saathi (companion app):** browse verified companions by city and service, book a time slot, pay by UPI, chat with the companion, check in and out on the day, reviews, and payouts to the companion.
+
+Everything uses free software. There are no paid APIs: sign-in codes go by any SMTP server, video calls use WebRTC with a free STUN server, and payments go to your own UPI ID and are confirmed by hand.
+
+The names Spark and Saathi are placeholders. Change them in `web/dating/index.html`, `web/companion/index.html` and the two `App.jsx` files.
+
+## Layout
+
+```
+db/schema.cql              the table list (79 tables); db/postgres-schema.sql is the PostgreSQL it becomes
+services/                  Python microservices (FastAPI), one folder each
+  common/                  settings, database layer, tokens, helpers shared by all services
+  auth_service/     :8001  email code sign-in, sign-up (18+ check), tokens, delete account
+  profile_service/  :8002  profiles, photos, selfie verification, cities, activities, blocks, reports
+  match_service/    :8003  discovery feed, swipes, matches, video-call consent (dating)
+  chat_service/     :8004  conversations, messages, notifications, WebSocket for live chat and call signalling
+  booking_service/  :8005  companion settings, availability, slots, bookings, check-ins, reviews, disputes
+  payment_service/  :8006  UPI payment instructions, payment checks, payouts, refunds
+  ai_service/       :8007  AI Saathi: AI companion characters (always labelled AI) that chat with users
+  services_catalogue.json  the 24 companion services (and the dating activities) with their rules
+  run_all.py               starts all seven services
+  tests/                   13 automated tests for both apps' main flows
+web/                       React apps (Vite)
+  shared/                  sign-in, profile editor, chat, video call, report/block, admin pages
+  shared/site/             the public website (home, about, contact, safety, blog, city pages)
+  dating/                  Spark screens
+  companion/               Saathi screens
+  proxy.js                 which service answers which path (used by the dev servers)
+deploy/                    Dockerfiles, docker-compose and nginx for a server
+scripts/smoke_e2e.py       end-to-end check against the running services
+.env.example               every setting, with notes
+```
+
+## The public website
+
+Signed-out visitors see a full website before the app. Both apps share the page code in `web/shared/site/`; the words for each live in one file per app: `web/dating/src/site.js` (Spark) and `web/companion/src/site.js` (Saathi), with the homepage text in `home.js` next to it.
+
+| Page | Spark | Saathi |
+|---|---|---|
+| Home | `/` | `/` |
+| About, Contact, Safety guide | `/about`, `/contact`, `/staying-safe` | same |
+| Blog (3 starter articles each) | `/blog`, `/blog/<slug>` | same |
+| City pages for search engines | `/dates`, `/dates/noida`, `/dates/noida/street-food` | `/companions-in`, `/companions-in/noida/city-tours` |
+| Become a companion | | `/become-a-companion` |
+| Privacy, Terms, Grievance officer, Delete account | `/legal/...` | same |
+| Sign in | `/signin` | `/signin?role=seeker` or `?role=companion` |
+
+Before launch: fill in every `[bracketed]` detail (company name, emails, grievance officer, commission), and have a lawyer review the `/legal/` pages.
+
+Page paths must not start with an API path from the table above (for example `/safety` or `/companions/`), or the dev server and nginx send them to a service instead of the website.
+
+The Contact page posts to `/site/contact` (no sign-in, 5 messages an hour per sender, with a hidden field that traps bots). Messages appear in **Admin > Messages**. **Admin > Overview** shows how many items wait in every admin list.
+
+These pages are built in the browser. Google can read them, but for strong search ranking later, pre-render the city and blog pages to plain HTML.
+
+## How the services fit together
+
+Each service is its own process with its own port and REST API. The browser talks to one address; the Vite dev server (or nginx on a server) sends each path to the right service:
+
+| Path starts with | Service |
+|---|---|
+| `/auth/` | auth (8001) |
+| `/profiles`, `/media`, `/verification`, `/safety`, `/cities`, `/activities`, `/site/`, `/admin/verifications`, `/admin/reports`, `/admin/contact` | profile (8002) |
+| `/discovery`, `/swipes`, `/likes`, `/matches` | match (8003) |
+| `/conversations`, `/notifications`, `/config`, `/ws` | chat (8004) |
+| `/companions`, `/services`, `/bookings`, `/admin/companions`, `/admin/service-approvals`, `/admin/disputes` | booking (8005) |
+| `/payments/`, `/admin/payments`, `/admin/payouts`, `/admin/refunds` | payment (8006) |
+| `/ai/`, `/admin/ai/` | ai (8007) |
+
+Services call each other over HTTP on `/internal/...` paths, protected by a shared `INTERNAL_TOKEN`. Each service's full API, with a page to try every call, is at `http://127.0.0.1:<port>/docs` while it runs.
+
+Sign-in tokens: a 30-minute access token (JWT) and a 30-day refresh token that changes every time it is used. The apps refresh automatically.
+
+## Run it on your computer
+
+You need Python 3.11 or newer and Node.js 20 or newer.
+
+**1. Backend**
+
+```bash
+cd services
+python -m venv ../.venv
+source ../.venv/bin/activate          # Windows: ..\.venv\Scripts\activate
+pip install -r requirements.txt
+python run_all.py                     # add --reload while changing code
+```
+
+The services need PostgreSQL: the easy way is Docker (below), which runs it for you. To run the services without Docker, install PostgreSQL 16 and set `DATABASE_URL=postgresql://user:pass@localhost:5432/platform` in `.env`. In development they print sign-in codes instead of emailing them and show the code on the sign-in screen.
+
+To try payments locally, set at least `UPI_ID=yourname@okbank` (any value works for a test), and add your email to `ADMIN_EMAILS` so you can see the Admin page. Put these in a `.env` file in the top folder (copy `.env.example`).
+
+**2. Front ends** (in a second terminal)
+
+```bash
+cd web
+npm install
+npm run dev:dating        # http://localhost:5173
+npm run dev:companion     # http://localhost:5174 (in a third terminal)
+```
+
+Open each address, enter any email, and use the code shown on screen. In the companion app, sign up once as a companion and once (with another email) as someone booking.
+
+**3. Tests**
+
+```bash
+cd services && TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/postgres python -m pytest -q   # 33 tests
+# or, with Docker running:  docker compose -f deploy/docker-compose.yml run --rm auth python -m pytest -q -p no:cacheprovider
+python ../scripts/smoke_e2e.py              # see below
+```
+
+`smoke_e2e.py` signs up test people and runs both apps' main flows through the dev servers. Run it on a fresh local database with `PAYMENT_PROVIDER=manual_upi`, `UPI_ID=owner@okbank` and `ADMIN_EMAILS=admin@example.com`, with all services and both dev servers running.
+
+## Database: PostgreSQL
+
+Docker runs PostgreSQL 16 for you (`postgres` service, data in the `pgdata` volume). Every table in
+`db/schema.cql` becomes a real PostgreSQL table with typed columns and a primary key, plus:
+
+* **91 foreign keys** (for example `bookings.seeker_id → users.user_id`, `booking_payments.booking_id → bookings`,
+  `memberships.order_id → membership_orders`), listed and explained in `services/common/pg_schema.py`.
+* **Check constraints** the database enforces whatever the code does: allowed statuses and roles,
+  amounts never negative, credits never below zero, ratings 1–5, a valid 6-digit pincode, booking end after start.
+* Indexes for the admin screens.
+
+See every table at once in `db/postgres-schema.sql` (generated: `cd services && python -m common.pg_schema > ../db/postgres-schema.sql`).
+The services create and update the tables on start-up, once per schema version.
+
+* Run the tests on PostgreSQL: `TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/postgres pytest`
+  (a throwaway database is created and dropped). In Docker the `.env` database settings are used.
+* `users.is_fake`: `true` for test/sample accounts, `false` for real people. Before launch every sign-up is a
+  test account; set `SIGNUPS_ARE_TEST=false` in `.env` when you go live (with `APP_ENV=production` it is always false).
+  Admin → Users shows Test/Real, filters by it, and lets you change it.
+
+## Security
+
+* **Only nginx is reachable.** The seven services and PostgreSQL have no open ports and sit on an internal Docker
+  network (`backend`). Only `auth` (emails) and `payment` (Razorpay) can reach the internet. nginx never forwards
+  `/internal/*` paths, and services refuse internal calls without `INTERNAL_TOKEN`.
+* **Sign-in**: email code → JWT in **httpOnly, SameSite=Strict cookies** (page scripts can't read them; set
+  `COOKIE_SECURE=1` with HTTPS). Changes sent with the cookie need the `X-Requested-With: fetch` header our pages add
+  (blocks cross-site requests). Refresh tokens rotate on every use; sign-out deletes the session.
+* **Lockout**: 10 wrong codes for an email (or 30 from one IP) in 15 minutes locks sign-in for 30 minutes; at most
+  30 code requests per IP an hour; nginx also rate-limits `/auth/` and the API. All adjustable in `.env`.
+* **Nothing personal in URLs**: searches, pincodes, user filters and the chat socket send data in the request body
+  or cookie, never the address bar, so it doesn't land in logs or browser history.
+* **Encrypted at rest**: addresses and GSTINs are encrypted with `DATA_ENCRYPTION_KEY` before they are stored.
+  Back this key up and never change it, or that data can't be read.
+* **Audit log**: every admin change (status, role, test/real, credits, plans, refunds, payouts, settings) is recorded
+  with who, when and from which IP: Admin → Audit log.
+* **Headers**: Content-Security-Policy, X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy (add HSTS with HTTPS).
+* **Every API address is locked**: an automated test (`tests/test_api_lockdown.py`) calls all 132 routes without
+  signing in, as a normal user against the 33 admin routes, and without the internal token against the 21 internal
+  routes, and fails if any of them answers. Only 18 routes are public on purpose (sign-in steps, cities, services,
+  plans, contact form, pincode lookup, the signed Razorpay webhook). Opening an API address directly in a browser,
+  or calling it from another website, gets `403 Not allowed`. Profile photos need sign-in too.
+* **Start-up checks**: the services refuse to start with weak secrets, and with
+  `APP_ENV=production` also without HTTPS cookies, real email (SMTP) and an encryption key. API docs are off in production.
+* Containers run as a normal user, read-only, with `no-new-privileges`.
+
+**Before going live:** `APP_ENV=production`, HTTPS (certbot), `COOKIE_SECURE=1`, `MAIL_MODE=smtp`,
+`SIGNUPS_ARE_TEST=false`, Admin → Payments: test payments **off**, Razorpay Live keys, and a backup plan for the
+`pgdata` volume (e.g. a daily `pg_dump`).
+
+## AI Saathi (Saathi app)
+
+AI characters that chat with signed-in users for free, in Hinglish, Hindi or English (page `/ai-saathi`, and
+"AI Saathi" in the app menu). They are honest by design:
+
+* Every card, chat header and message screen says **AI**, and each chat shows "Aap AI se baat kar rahe hain".
+* The model is told it is an AI and must say so when asked. A reply that claims to be human, flirts, asks for money,
+  shares links or contact details, or suggests meeting is replaced automatically.
+* Crisis messages (suicide, self-harm) get the Tele-MANAS 14416 / 112 numbers at once; someone who says they are
+  under 18 is told the site is 18+. Phone numbers and emails users type are hidden before storing.
+* AI characters can't be booked and are kept apart from real companions (`ai_personas` table, not `users`).
+
+Admin → **AI Saathi**: switch it on or off, set free messages per user per day (default 50), test the model, and
+add, edit, hide or delete characters (12 fictional ones are added on first start).
+
+Pick the AI model in `.env` (the key stays in `.env`, never in the admin page):
+
+| Option | `.env` | Cost |
+|---|---|---|
+| Ollama on your own computer | `AI_PROVIDER=openai`, `AI_BASE_URL=http://127.0.0.1:11434/v1` (Docker: `http://host.docker.internal:11434/v1`), `AI_MODEL=qwen2.5:7b-instruct` | Free; slow without a GPU |
+| Groq | `AI_PROVIDER=openai`, `AI_BASE_URL=https://api.groq.com/openai/v1`, `AI_MODEL=llama-3.3-70b-versatile`, `AI_API_KEY=...` | Free tier, then pay per use |
+| OpenAI | `AI_PROVIDER=openai`, `AI_BASE_URL=https://api.openai.com/v1`, `AI_MODEL=gpt-4o-mini`, `AI_API_KEY=...` | Pay per use |
+| Claude | `AI_PROVIDER=anthropic`, `AI_MODEL=claude-haiku-5-5`, `AI_API_KEY=...` | Pay per use |
+| Test replies | `AI_PROVIDER=mock` | Free; fixed replies, not in production |
+
+`AI_MAX_CONCURRENT` (default 8) caps replies being written at once per process; extra messages wait, then get a
+polite "try again". After changing `.env`, restart the services (`docker compose ... up -d` again).
+
+## Sign-in emails
+
+Sign-in uses a 6-digit code sent by email (5 codes per 10 minutes, 5 tries per code). Set `MAIL_MODE=smtp` and the `SMTP_*` settings. Free choices:
+
+- **Gmail:** turn on 2-step verification, make an App Password, then `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, your Gmail address as user and `SMTP_FROM`, the App Password as `SMTP_PASSWORD`. Gmail limits sending to about 500 a day.
+- **Brevo free plan:** 300 emails a day; use the SMTP details from its dashboard.
+- Your own mail server works too, but new servers often land in spam.
+
+In smtp mode the code is never shown on screen.
+
+## Video calls (dating app)
+
+Calls are WebRTC, signalled over the chat WebSocket. A call is possible only between matched people who have both turned on video calls for that match (Matches page). The free Google STUN server connects most people; some mobile and office networks need a TURN relay. You can run your own free coturn server and set `TURN_URL`, `TURN_USERNAME` and `TURN_PASSWORD`.
+
+Browsers allow the camera only on `https://` addresses (or `localhost`), so a public server needs HTTPS.
+
+## Payments (companion app)
+
+Payments go to your UPI ID with no payment company in between:
+
+1. The companion accepts a request. The person booking sees a UPI QR code, a "Pay with a UPI app" button and the amount, with a deadline (`PAYMENT_WINDOW_MINUTES`, 2 hours by default).
+2. They pay and type the 12-digit UPI reference (UTR) from their UPI app.
+3. You open **Admin > Payments**, check that the amount and UTR arrived in your UPI app or bank statement, and press **It arrived**. The booking becomes paid and confirmed. **Not found** asks them to try again.
+4. After the booking ends, the companion's share waits `PAYOUT_HOLD_HOURS` (24 by default) in case of a problem report. **Admin > Payouts** lists each payout with the companion's UPI ID and a button that opens your UPI app with the amount filled in. After you send it, press **Mark paid** and enter the reference.
+5. **Admin > Refunds** lists refunds from cancellations and disputes. Send each one back to the UPI account that paid (your UPI app shows the payer), then press **Mark sent**.
+
+`COMMISSION_PERCENT` is the platform's share of each booking (0 by default, so companions get everything until you choose a rate).
+
+A business UPI ID (from your bank or a free merchant app) is better than a personal one once real money flows: personal UPI accounts have daily limits and banks may question many incoming payments.
+
+Set `PAYMENT_PROVIDER=mock` only for testing; it confirms payments without any money.
+
+## Cancellations and disputes
+
+Placeholder rules, all in `.env`:
+
+- The person booking cancels a paid booking 24 hours or more ahead: full refund. Later: 50% refund, and the companion gets the rest after the platform's share.
+- The companion cancels: full refund.
+- Requests not accepted before the start, and accepted bookings not paid by the deadline, expire and free the slot.
+- Either side can report a problem from the start time on. The payout is held, and **Admin > Disputes** settles it with a full refund, half refund or full payment to the companion.
+
+The Saathi screens describe the 24-hour and 50% rules in words, so change those texts in `web/companion/src/Bookings.jsx` if you change the numbers.
+
+## The 24 services and their rules
+
+All 24 services from Rent My Partner, KoPartner and Hire a Partner are in `services/services_catalogue.json`, grouped as everyday outings, events and fun, night and travel, and care and help. Each can be switched off with `"enabled": false`. Some have rules the booking service enforces:
+
+| Service | Rule |
+|---|---|
+| Clubbing and nightlife | Must end by 11 pm, licensed venues only |
+| Travel partner | Day trips only, no overnight stays |
+| Elder care, medical appointment support, errands | You approve each companion for these first (Admin > Care services) |
+| Reels and YouTube co-star | Both people must agree to filming |
+
+Every booking requires the person booking to confirm a public place and platonic company.
+
+## Safety and admin
+
+- Contact details (phone numbers, emails, social handles) are hidden in bios and chats until both people choose to share contacts.
+- Selfie verification: the person takes a selfie doing a random pose; an admin compares it with their photos (Admin > Selfie checks).
+- Companions are listed only after you approve them (Admin > Companions), and only after their selfie is verified. Check each companion's government ID yourself by video call or in person; the app deliberately does not store ID documents.
+- Report and block are on every profile and chat. Blocking closes any chat between the two people.
+- During a booking there is an SOS button: it shows 112 and the women's helpline 181, and alerts the admin with the location if shared.
+- Admin > Reports lets you dismiss, warn, suspend or ban.
+- People must be 18 or older at sign-up.
+
+The Admin page appears only for emails in `ADMIN_EMAILS`.
+
+## Put it on a server
+
+`deploy/` has a `docker-compose.yml` that builds one image for the seven services and an nginx image that serves both built apps and routes API paths (`deploy/api_locations.conf`, the same map as above). Replace the two `server_name` values in `deploy/nginx.conf` with your domains, set up `.env`, then from the top folder:
+
+```bash
+docker compose -f deploy/docker-compose.yml up --build -d
+```
+
+Add HTTPS (for example with certbot) before going live. Photos and selfies are stored on the server's disk in the `appdata` volume; back it up.
+
+## What was tested, and what wasn't
+
+Tested here:
+
+- 12 automated tests: the database layer (conditional writes, the no-double-booking batch, sort order, expiry), the dating flow (sign-up, 18+ check, swipe to match, chat with hidden contacts, contact sharing, live messages, video-call signalling blocked until both allow it, unmatch, block, report, admin access) and the companion flow (companion approval, care-service approval, slots, double-booking refused, service rules, accept, UPI payment by mock and by admin check, check-in and check-out, payout, review, cancellation refund, dispute, SOS).
+- An end-to-end run with all six services as separate processes and both apps' dev servers, going through the dev proxies, including live chat and call signalling over the WebSocket.
+- Both React apps build without errors.
+
+Not tested:
+
+- **The screens in a real browser.** No browser was available here, so the React screens were built but not clicked through. Expect some layout fixes.
+- **Real video calls** between two cameras, and calls across strict networks.
+- **Docker and nginx files.**
+- **Real SMTP sending.**
+
+## Known limits of this first version
+
+- The chat service keeps live connections in memory, so run exactly one copy of it. More copies need a shared message bus.
+- Nearby search reads several geohash cells per request; fine for thousands of people, slower for very large cities.
+- Payment checks, payouts and refunds are by hand.
+- Photos are stored on the server's disk, not in a cloud bucket.
+- There is no push notification to phones; notifications show while the app is open.
+- Booking expiry happens when a booking is next read, not on a timer. A slot held by an expired booking frees itself on the next booking attempt.
