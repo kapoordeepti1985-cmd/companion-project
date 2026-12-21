@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS profiles (
   languages          set<text>,
   activity_slugs     set<text>,
   relationship_goal  text,          -- dating app only
+  ai_simulation_enabled boolean,
   is_verified        boolean,
   updated_at         timestamp
 );
@@ -104,6 +105,7 @@ CREATE TABLE IF NOT EXISTS profiles_by_geohash (
   activity_slugs  set<text>,
   is_verified     boolean,
   cover_photo     text,
+  ai_simulation_enabled boolean,
   last_active_at  timestamp,
   PRIMARY KEY ((app, geohash5), user_id)
 );
@@ -118,6 +120,7 @@ CREATE TABLE IF NOT EXISTS profiles_by_activity (
   gender         text,
   birth_year     int,
   cover_photo    text,
+  ai_simulation_enabled boolean,
   PRIMARY KEY ((app, activity_slug, geohash4), user_id)
 );
 
@@ -249,11 +252,12 @@ CREATE TABLE IF NOT EXISTS moderation_actions_by_user (
 CREATE TABLE IF NOT EXISTS conversations (
   conversation_id  uuid PRIMARY KEY,
   app              text,
-  kind             text,      -- 'match' | 'booking'
-  ref_id           uuid,      -- match_id or booking_id
+  kind             text,      -- 'match' (dating) | 'direct' or 'booking' (companion: one chat per seeker-companion pair)
+  ref_id           uuid,      -- match_id, or the pair id for companion chats
   member_ids       set<uuid>,
   created_at       timestamp,
-  closed_at        timestamp
+  closed_at        timestamp,
+  booking_id       uuid       -- companion chats: the latest booking between the two people
 );
 
 CREATE TABLE IF NOT EXISTS conversations_by_user (  -- chat list; the app sorts by last_message_at
@@ -516,7 +520,15 @@ CREATE TABLE IF NOT EXISTS bookings (
   end_time          time,
   starts_at         timestamp,
   ends_at           timestamp,
-  place_name        text,       -- must be a public place
+  place_name        text,       -- must be a public place (venue name)
+  place_address     text,       -- full street address
+  place_area        text,       -- area / locality
+  place_landmark    text,
+  place_city        text,
+  place_pincode     text,
+  place_state       text,       -- from the pincode
+  place_district    text,       -- from the pincode
+  place_google_id   text,       -- Google Maps place id, when picked on the map
   place_lat         double,
   place_lon         double,
   status            text,       -- 'requested' | 'accepted' | 'paid' | 'in_progress' | 'completed' | 'declined' | 'expired' | 'cancelled' | 'no_show' | 'disputed'
@@ -925,6 +937,7 @@ CREATE TABLE IF NOT EXISTS ai_personas (
   sort_order   int,
   created_at   timestamp,
   updated_at   timestamp,
+  source_profile_id uuid,
   PRIMARY KEY (app, persona_id)
 );
 

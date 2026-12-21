@@ -1,3 +1,4 @@
+import PlacePicker, { EMPTY_PLACE } from './PlacePicker.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { get, post } from '@shared/api.js'
@@ -36,6 +37,7 @@ export default function CompanionDetail() {
         </div>
         {p.bio && <p>{p.bio}</p>}
         <div>{c.services.map((s) => <span key={s.slug} className="tag">{s.name}</span>)}</div>
+        <ProfileAiChat id={id} name={p.display_name} />
         {needPlan ? (
           <p className="need-plan" style={{ marginTop: '.8rem' }}>Choose a plan to message or book {p.display_name}. <Link to={plansLink}><b>See plans →</b></Link></p>
         ) : <MessageButton id={id} name={p.display_name} plansLink={plansLink} />}
@@ -53,6 +55,22 @@ export default function CompanionDetail() {
           </div>
         ))}
       </div>
+    </div>
+  )
+}
+
+function ProfileAiChat({ id, name }) {
+  const nav = useNavigate()
+  const act = useAction()
+  return (
+    <div className="card" style={{ marginTop: '1rem' }}>
+      <b>AI chat with {name}</b>
+      <p className="muted small">This is an AI simulation inspired by public profile details, not the real person.</p>
+      <button className="ghost small" disabled={act.busy} onClick={() => act.run(async () => {
+        await post(`/ai/profile-simulations/${id}`)
+        nav(`/ai-saathi/${id}`)
+      })}>{act.busy ? 'Opening AI chat…' : `Chat with AI ${name}`}</button>
+      <Err>{act.error}</Err>
     </div>
   )
 }
@@ -94,7 +112,7 @@ function BookingForm({ companion, id }) {
   const [service, setService] = useState(companion.services[0]?.slug || '')
   const [start, setStart] = useState(null)
   const [hours, setHours] = useState(companion.min_hours)
-  const [place, setPlace] = useState('')
+  const [place, setPlace] = useState(EMPTY_PLACE)
   const [note, setNote] = useState('')
   const [publicOk, setPublicOk] = useState(false)
   const [filmingOk, setFilmingOk] = useState(false)
@@ -112,7 +130,7 @@ function BookingForm({ companion, id }) {
     e.preventDefault()
     act.run(async () => {
       const b = await post('/bookings', {
-        companion_id: id, activity_slug: service, day, start, hours, place_name: place, note: note || null,
+        companion_id: id, activity_slug: service, day, start, hours, ...placeBody(place), note: note || null,
         public_place_confirmed: publicOk, filming_ok: filmingOk,
       })
       nav(`/my-bookings/${b.booking_id}`)
@@ -158,7 +176,7 @@ function BookingForm({ companion, id }) {
           })()}
         </div>
       </div>
-      <label>Where you'll meet<input required minLength={3} maxLength={120} value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Café, mall, park or venue name and area" /></label>
+      <PlacePicker value={place} onChange={setPlace} />
       <label style={{ fontWeight: 400 }}><input type="checkbox" checked={publicOk} onChange={(e) => setPublicOk(e.target.checked)} required />
         This is a public place, and I want platonic company only.</label>
       {rules.needs_filming_consent && (
@@ -172,4 +190,10 @@ function BookingForm({ companion, id }) {
       <Err>{act.error}</Err>
     </form>
   )
+}
+
+// what the server takes (state and district come from the pincode on the server)
+function placeBody(p) {
+  const keys = ['place_name', 'place_address', 'place_area', 'place_landmark', 'place_city', 'place_pincode', 'place_google_id', 'place_lat', 'place_lon']
+  return Object.fromEntries(keys.map((k) => [k, typeof p[k] === 'string' ? p[k].trim() : p[k]]))
 }

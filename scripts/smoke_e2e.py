@@ -1,7 +1,7 @@
 """End-to-end check through the two Vite dev servers, with every service in its own process.
 
 Start the services (python services/run_all.py) and both dev servers first; see the README."""
-import asyncio, datetime as dt, json, struct, zlib
+import asyncio, datetime as dt, json, os, struct, zlib
 import httpx, websockets
 
 D, C = "http://127.0.0.1:5173", "http://127.0.0.1:5174"
@@ -26,8 +26,9 @@ def signup(base, app, email, name, gender, role):
     c.tok, c.uid = v["access_token"], v["user"]["user_id"]
     return c
 
-def setup_profile(c, city=2):
-    ok(c.put("/profiles/me", json={"city_id": city, "lat": 28.53, "lon": 77.39, "bio": "Call me on 98765 43210", "activity_slugs": ["coffee_conversation", "walks"]}))
+def setup_profile(c, city=2, ai_simulation_enabled=False):
+    ok(c.put("/profiles/me", json={"city_id": city, "lat": 28.53, "lon": 77.39, "bio": "Call me on 98765 43210", "activity_slugs": ["coffee_conversation", "walks"],
+                                   "ai_simulation_enabled": ai_simulation_enabled}))
     ok(c.post("/profiles/me/photos", data={"position": "0"}, files={"file": ("a.png", png(), "image/png")}))
     me = ok(c.get("/profiles/me"))
     assert "98765" not in (me["bio"] or ""), me["bio"]
@@ -81,7 +82,16 @@ async def companion():
     admin = signup(C, "companion", "admin@example.com", "Admin", "woman", "seeker")
     comp = signup(C, "companion", "meera@example.com", "Meera", "woman", "companion")
     seek = signup(C, "companion", "arjun@example.com", "Arjun", "man", "seeker")
-    setup_profile(comp); setup_profile(seek)
+    setup_profile(comp, ai_simulation_enabled=False); setup_profile(seek)
+    assert ok(seek.get(f"/profiles/{comp.uid}"))["ai_simulation_enabled"] is True
+    sim = ok(seek.post(f"/ai/profile-simulations/{comp.uid}"))
+    assert sim["persona"]["name"] == "Meera" and sim["persona"]["is_ai"]
+    thread = ok(seek.get(f"/ai/chats/{comp.uid}/messages"))
+    assert thread["persona"]["source_profile_id"] == comp.uid and not thread["messages"]
+    ai_status = ok(seek.get("/ai/status"))
+    if ai_status["enabled"]:
+        ai_reply = ok(seek.post(f"/ai/chats/{comp.uid}/messages", json={"text": "Hi, how are you?"}))
+        assert any(m["role"] == "ai" and m["body"] for m in ai_reply["messages"]), ai_reply
     ch = ok(comp.get("/verification/challenge"))["challenge"]
     ok(comp.post("/verification/selfie", data={"challenge": ch}, files={"file": ("s.png", png(), "image/png")}))
     q = ok(admin.get("/admin/verifications"))
@@ -101,7 +111,7 @@ async def companion():
     day = (dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30))) + dt.timedelta(days=1)).date().isoformat()
     slots = ok(seek.get(f"/companions/{comp.uid}/slots?day={day}"))
     b = ok(seek.post("/bookings", json={"companion_id": comp.uid, "activity_slug": "coffee_conversation", "day": day, "start": "17:00",
-                                        "hours": 2, "place_name": "Starbucks, Sector 18", "public_place_confirmed": True}))
+                                        "hours": 2, "place_name": "Starbucks, Sector 18", "place_address": "Shop 12, Ground Floor, Great India Place", "place_area": "Sector 18", "place_city": "Noida", "place_pincode": "201301", "public_place_confirmed": True}))
     assert b["amount_paise"] == 120000
     ok(comp.post(f"/bookings/{b['booking_id']}/accept", json={}))
     pay = ok(seek.get(f"/payments/booking/{b['booking_id']}"))
@@ -122,5 +132,8 @@ async def companion():
     assert page.status_code == 200 and "<div id=\"root\">" in page.text
     print("companion flow OK")
 
-asyncio.run(dating())
-asyncio.run(companion())
+which = os.environ.get("SMOKE_APP", "all")
+if which in ("all", "dating"):
+    asyncio.run(dating())
+if which in ("all", "companion"):
+    asyncio.run(companion())

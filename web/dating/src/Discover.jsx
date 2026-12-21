@@ -8,6 +8,7 @@ export default function Discover() {
   const [match, setMatch] = useState(null)
   const [error, setError] = useState(null)
   const [noteFor, setNoteFor] = useState(null)
+  const [aiError, setAiError] = useState('')
   const nav = useNavigate()
 
   if (err) return <Err>{err.includes('location') || err.includes('Profile') ? <>{err} <Link to="/profile">Finish your profile</Link></> : err}</Err>
@@ -42,7 +43,7 @@ export default function Discover() {
         <>
           <div className="deck">
             {cards.slice(0, 2).reverse().map((c) => (
-              <SwipeCard key={c.user_id} card={c} active={c.user_id === top.user_id} onSwipe={swipe} />
+              <SwipeCard key={c.user_id} card={c} active={c.user_id === top.user_id} onSwipe={swipe} onAiChat={async (p) => { setAiError(''); try { await post(`/ai/profile-simulations/${p.user_id}`); nav(`/ai-saathi/${p.user_id}`) } catch (e) { setAiError(e.message) } }} />
             ))}
           </div>
           <div className="deck-actions">
@@ -57,6 +58,7 @@ export default function Discover() {
         </>
       )}
       <Err>{error}</Err>
+      <Err>{aiError}</Err>
       {noteFor && <NoteModal card={noteFor} onClose={() => setNoteFor(null)} onSend={(n) => { setNoteFor(null); swipe('superlike', n) }} />}
       {match && (
         <Modal title="It's a match!" onClose={() => setMatch(null)}>
@@ -83,7 +85,7 @@ function NoteModal({ card, onClose, onSend }) {
   )
 }
 
-function SwipeCard({ card, active, onSwipe }) {
+function SwipeCard({ card, active, onSwipe, onAiChat }) {
   const [dx, setDx] = useState(0)
   const start = useRef(null)
   const [more, setMore] = useState(false)
@@ -109,6 +111,7 @@ function SwipeCard({ card, active, onSwipe }) {
           <div className="small" style={{ marginTop: '.5rem' }}>
             {card.bio && <p style={{ margin: '0 0 .4rem' }}>{card.bio}</p>}
             {card.shared_activities?.length > 0 && <p style={{ margin: 0 }}>You both like: {card.shared_activities.join(', ').replaceAll('_', ' ')}</p>}
+            {card.ai_simulation_enabled && <button className="ghost small" style={{ marginTop: '.5rem' }} onClick={(e) => { e.stopPropagation(); onAiChat(card).catch(() => {}) }}>Chat with AI {card.display_name}</button>}
           </div>
         )}
         {!more && <div className="small" style={{ opacity: .8 }}>Tap for more</div>}

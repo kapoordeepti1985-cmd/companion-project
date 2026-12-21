@@ -1,3 +1,5 @@
+import { mapsLink } from '@shared/maps.js'
+import { fullAddress } from './Bookings.jsx'
 import { useState } from 'react'
 import { del, get, post, put } from '@shared/api.js'
 import { rupees, when } from '@shared/format.js'
@@ -223,7 +225,7 @@ export function AllBookings({ userId }) {
           {open && detail && detail.booking_id === open && (
             <div className="card">
               <div className="spread"><b>Booking {detail.booking_id.slice(0, 8)}</b><button className="small ghost" onClick={() => setOpen(null)}>Close</button></div>
-              <p>{person(detail.seeker)} booked {person(detail.companion)} for {detail.activity_name} at {detail.place_name}, {when(detail.starts_at)}.</p>
+              <p>{person(detail.seeker)} booked {person(detail.companion)} for {detail.activity_name} at {detail.place_name}{fullAddress(detail) && `, ${fullAddress(detail)}`}, {when(detail.starts_at)}. <a href={mapsLink(detail)} target="_blank" rel="noopener noreferrer">Map ↗</a></p>
               <p className="small">Amount {rupees(detail.amount_paise)} · commission {rupees(detail.commission_paise) || '₹0'} · companion gets {rupees(detail.payout_paise)}</p>
               {detail.note && <p className="small muted">Customer's note: {detail.note}</p>}
               {detail.cancel_reason && <p className="small warn">Cancelled: {detail.cancel_reason}</p>}

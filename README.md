@@ -165,6 +165,26 @@ The services create and update the tables on start-up, once per schema version.
 `SIGNUPS_ARE_TEST=false`, Admin → Payments: test payments **off**, Razorpay Live keys, and a backup plan for the
 `pgdata` volume (e.g. a daily `pg_dump`).
 
+## Meeting place and Google Maps (Saathi app)
+
+A booking needs the full meeting place: place name, full address, area, city and pincode (state and district come
+from the pincode on the server), plus an optional landmark. With `GOOGLE_MAPS_API_KEY` in `.env` the booking form
+also shows a Google search box and a map: pick the place, or tap the map to drop the pin. Booking pages show the
+address with an "Open in Google Maps" link (that link is free and needs no key).
+
+Google Maps has a free monthly allowance per feature (for example 10,000 map loads and 10,000 autocomplete
+requests), then charges per use, and needs a Google Cloud billing account. To set it up: in Google Cloud, enable
+**Maps JavaScript API** and **Places API (New)**, create an API key, restrict it to your website addresses
+(e.g. `http://companion.localhost/*` and your live domain) and to those two APIs, set a budget alert, and put it in
+`.env`. Restart the services.
+
+## Chats and notifications
+
+In Saathi, a seeker and a companion always share one chat: "Message" and every booking between them use the same
+chat, and the Booking button in it opens their latest booking. Chats from older versions (one per booking) are
+merged automatically when the chat service starts (`python -m chat_service.merge_pairs` does it by hand; run it
+once on a live server). The bell at the top shows new replies and updates, also live while the page is open.
+
 ## AI Saathi (Saathi app)
 
 AI characters that chat with signed-in users for free, in Hinglish, Hindi or English (page `/ai-saathi`, and

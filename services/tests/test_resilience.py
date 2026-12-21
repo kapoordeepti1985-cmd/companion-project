@@ -90,9 +90,50 @@ def test_sample_companions_can_be_booked_and_messaged(clients):
     day = (_dt.date.today() + _dt.timedelta(days=3)).isoformat()
     r = b.post("/bookings", headers=H(seeker), json={"companion_id": uid, "day": day, "start": "11:00", "hours": 1,
                                                        "activity_slug": d["services"][0]["slug"], "public_place_confirmed": True,
-                                                       "place_name": "Cafe at Sector 18 market"})
+                                                       "place_name": "Cafe at Sector 18 market", "place_address": "Shop 12, Ground Floor, Great India Place", "place_area": "Sector 18", "place_city": "Noida", "place_pincode": "201301"})
     assert r.status_code == 200, r.text
-    assert chat.post("/conversations/direct", json={"user_id": uid}, headers=H(seeker)).status_code == 200
+    bk = r.json()
+    assert bk["place_state"] == "Uttar Pradesh" and bk["place_address"].startswith("Shop 12")   # state comes from the pincode
+    # "Message" after a booking opens the same chat (one chat per pair), and costs no credit
+    d2 = chat.post("/conversations/direct", json={"user_id": uid}, headers=H(seeker))
+    assert d2.status_code == 200 and d2.json()["conversation_id"] == bk["conversation_id"] and d2.json()["spent"] == 0
+    convs = [c for c in chat.get("/conversations", headers=H(seeker)).json() if c["other_user_id"] == uid]
+    assert len(convs) == 1
+    assert chat.get(f"/conversations/{bk['conversation_id']}", headers=H(seeker)).json()["booking_id"] == bk["booking_id"]
+    # a bad pincode or a missing address is refused
+    bad = {"companion_id": uid, "day": day, "start": "15:00", "hours": 1, "activity_slug": d["services"][0]["slug"],
+           "public_place_confirmed": True, "place_name": "Cafe", "place_address": "Shop 12, Great India Place",
+           "place_area": "Sector 18", "place_city": "Noida"}
+    assert b.post("/bookings", headers=H(seeker), json={**bad, "place_pincode": "999999"}).status_code == 400
+    assert b.post("/bookings", headers=H(seeker), json=bad).status_code == 422
+
+
+def test_old_duplicate_chats_are_merged(clients):
+    """Older versions opened a chat per booking next to the Message chat; the clean-up merges them."""
+    import uuid as _u
+    from chat_service.main import ConvIn, Member, create_conversation
+    from chat_service.merge_pairs import merge_duplicate_pairs
+    from tests.conftest import H
+    a = sign_up(clients, "companion", "mergea@test.in", "seeker", "Amit")
+    c = sign_up(clients, "companion", "mergec@test.in", "companion", "Chhaya")
+    ua, uc = _u.UUID(a["user"]["user_id"]), _u.UUID(c["user"]["user_id"])
+    mem = [Member(user_id=ua, name="Amit"), Member(user_id=uc, name="Chhaya")]
+    from chat_service.main import pair_ref
+    direct = create_conversation(ConvIn(app="companion", kind="direct", ref_id=pair_ref(ua, uc), members=mem))["conversation_id"]
+    booking_ref = _u.uuid4()
+    old = create_conversation(ConvIn(app="companion", kind="booking", ref_id=booking_ref, members=mem))["conversation_id"]
+    chat = clients["chat_service"]
+    assert chat.post(f"/conversations/{direct}/messages", json={"body": "hello from direct"}, headers=H(c)).status_code == 200
+    assert chat.post(f"/conversations/{old}/messages", json={"body": "hello from booking chat"}, headers=H(c)).status_code == 200
+    assert len(chat.get("/conversations", headers=H(a)).json()) == 2
+    assert merge_duplicate_pairs() >= 1
+    lst = chat.get("/conversations", headers=H(a)).json()
+    assert len(lst) == 1 and lst[0]["conversation_id"] == direct and lst[0]["unread_count"] == 2
+    bodies = [m["body"] for m in chat.get(f"/conversations/{direct}/messages", headers=H(c)).json()]
+    assert set(bodies) == {"hello from direct", "hello from booking chat"}
+    conv = chat.get(f"/conversations/{direct}", headers=H(c)).json()
+    assert conv["booking_id"] == str(booking_ref)
+    assert merge_duplicate_pairs() == 0   # safe to run again
 
 
 

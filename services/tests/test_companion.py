@@ -49,7 +49,7 @@ def test_companion_booking_end_to_end(clients, monkeypatch):
     slots = b.get(f"/companions/{cid}/slots?day={DAY1}", headers=H(seeker)).json()
     assert "10:00" in slots["free_starts"] and "23:30" in slots["free_starts"]
 
-    base = {"companion_id": cid, "day": DAY1, "public_place_confirmed": True, "place_name": "Cafe at Sector 18 market"}
+    base = {"companion_id": cid, "day": DAY1, "public_place_confirmed": True, "place_name": "Cafe at Sector 18 market", "place_address": "Shop 12, Ground Floor, Great India Place", "place_area": "Sector 18", "place_city": "Noida", "place_pincode": "201301"}
 
     # booking needs a plan: without one the request is refused (402), then both seekers buy one (mock payments)
     assert b.post("/bookings", headers=H(seeker), json={**base, "activity_slug": "coffee_conversation", "start": "12:00", "hours": 2}).status_code == 402

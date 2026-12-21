@@ -125,6 +125,11 @@ class Settings:
         self.cancel_full_refund_hours = int(e("CANCEL_FULL_REFUND_HOURS", "24"))
         self.late_cancel_refund_percent = int(e("LATE_CANCEL_REFUND_PERCENT", "50"))
 
+        # Google Maps for picking the meeting place when booking. A *browser* key: restrict it in Google Cloud
+        # to your website addresses (HTTP referrers) and to Maps JavaScript API + Places API (New).
+        # Blank = no map; people type the address by hand.
+        self.google_maps_api_key = e("GOOGLE_MAPS_API_KEY", "")
+
         # AI Saathi (AI companions, always shown as AI). The model is chosen here; admins turn the
         # feature on or off and manage the AI characters from Admin → AI Saathi.
         #   AI_PROVIDER=openai   any OpenAI-style API: Ollama on your own computer (free), OpenAI, Groq, Gemini…

@@ -1,23 +1,48 @@
 import { BrandLogo } from './site/Logo.jsx'
-import { useEffect, useState } from 'react'
-import { NavLink, Link } from 'react-router-dom'
-import { get } from './api.js'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { NavLink, Link, useLocation } from 'react-router-dom'
+import { get, post } from './api.js'
 import { useAuth } from './auth.jsx'
 import * as ws from './ws.js'
 
-// Top bar with the app's links, an unread chat count and sign out.
+// Top bar with the app's links, a bell for new replies and updates, and sign out.
 export default function Shell({ title, links, children }) {
   const { user, logout } = useAuth()
-  const [unread, setUnread] = useState(0)
+  const { pathname } = useLocation()
+  const [chats, setChats] = useState([])
+  const [notes, setNotes] = useState([])
+  const [open, setOpen] = useState(false)
   const [toast, setToast] = useState(null)
-  useEffect(() => {
-    const load = () => get('/conversations').then((l) => setUnread(l.reduce((n, c) => n + (c.unread_count || 0), 0))).catch(() => {})
-    load()
-    return ws.subscribe((ev) => {
-      if (ev.type === 'message') load()
-      if (ev.type === 'notify') { setToast(notifyText(ev)); setTimeout(() => setToast(null), 5000) }
-    })
+  const box = useRef(null)
+  const load = useCallback(() => {
+    get('/conversations').then(setChats).catch(() => {})
+    get('/notifications').then(setNotes).catch(() => {})
   }, [])
+  useEffect(() => {
+    load()
+    const t = setInterval(load, 30000)   // in case the live connection drops
+    const off = ws.subscribe((ev) => {
+      if (ev.type === 'message' || ev.type === 'conversation.closed') load()
+      if (ev.type === 'notify') { load(); setToast(notifyText(ev)); setTimeout(() => setToast(null), 5000) }
+    })
+    return () => { clearInterval(t); off() }
+  }, [load])
+  useEffect(() => { setOpen(false); const t = setTimeout(load, 800); return () => clearTimeout(t) }, [pathname, load])
+  useEffect(() => {
+    if (!open) return undefined
+    const close = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false) }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [open])
+  const unreadChats = chats.filter((c) => c.unread_count > 0)
+  const unreadMsgs = unreadChats.reduce((n, c) => n + c.unread_count, 0)
+  const newNotes = notes.filter((n) => !n.read)
+  const count = unreadMsgs + newNotes.length
+  const toggle = () => {
+    const next = !open
+    setOpen(next)
+    if (next && newNotes.length) post('/notifications/read').then(() => setTimeout(load, 300)).catch(() => {})
+  }
   const all = user?.admin ? [...links, ['/admin', 'Admin']] : links
   return (
     <div className="shell">
@@ -26,16 +51,52 @@ export default function Shell({ title, links, children }) {
         <nav>
           {all.map(([to, label]) => (
             <NavLink key={to} to={to} end={to === '/'}>
-              {label}{to === '/chats' && unread > 0 && <span className="badge">{unread}</span>}
+              {label}{to === '/chats' && unreadMsgs > 0 && <span className="badge">{unreadMsgs}</span>}
             </NavLink>
           ))}
         </nav>
+        <div className="bell-wrap" ref={box}>
+          <button type="button" className={count ? 'bell has-new' : 'bell'} onClick={toggle}
+            aria-label={count ? `${count} new notifications` : 'Notifications'} aria-expanded={open}>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z" /></svg>
+            {count > 0 && <span className="bell-count">{count > 99 ? '99+' : count}</span>}
+          </button>
+          {open && (
+            <div className="bell-panel" role="dialog" aria-label="Notifications">
+              <b className="bell-title">Notifications</b>
+              {!unreadChats.length && !notes.length && <p className="muted small">Nothing new yet.</p>}
+              {unreadChats.map((c) => (
+                <Link key={c.conversation_id} to={`/chats/${c.conversation_id}`} className="bell-item new">
+                  <span className="bell-ico" aria-hidden="true">💬</span>
+                  <span><b>{c.other_name || 'Someone'}</b> replied{c.unread_count > 1 && ` (${c.unread_count} new)`}
+                    <span className="muted small bell-preview">{c.preview}</span></span>
+                </Link>
+              ))}
+              {notes.slice(0, 15).map((n) => {
+                const to = n.payload?.booking_id ? `/my-bookings/${n.payload.booking_id}` : n.kind === 'new_match' ? '/matches' : n.kind === 'new_like' ? '/likes' : null
+                const body = <><span className="bell-ico" aria-hidden="true">🔔</span><span>{NOTIFY[n.kind] || 'You have a new update.'}<span className="muted small bell-preview">{ago(n.created_at)}</span></span></>
+                return to
+                  ? <Link key={n.notification_id} to={to} className={n.read ? 'bell-item' : 'bell-item new'}>{body}</Link>
+                  : <div key={n.notification_id} className={n.read ? 'bell-item' : 'bell-item new'}>{body}</div>
+              })}
+            </div>
+          )}
+        </div>
         <button className="ghost small" onClick={logout}>Sign out</button>
       </header>
       {toast && <div className="card" style={{ position: 'fixed', bottom: '1rem', right: '1rem', zIndex: 40, maxWidth: 320 }}>{toast}</div>}
       {children}
     </div>
   )
+}
+
+function ago(t) {
+  if (!t) return ''
+  const m = Math.round((Date.now() - new Date(t).getTime()) / 60000)
+  if (m < 1) return 'just now'
+  if (m < 60) return `${m} min ago`
+  if (m < 1440) return `${Math.round(m / 60)} h ago`
+  return new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 }
 
 const NOTIFY = {

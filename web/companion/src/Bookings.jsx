@@ -1,3 +1,4 @@
+import { mapsLink } from '@shared/maps.js'
 import { useState } from 'react'
 import { site } from './site.js'
 import { Link, useParams } from 'react-router-dom'
@@ -75,7 +76,9 @@ export function BookingDetail() {
           <div>
             <b>{isSeeker ? 'Companion' : 'Booked by'}: {other.display_name}</b> {other.is_verified && '✓'}
             <div className="muted small">{when(b.starts_at)} to {when(b.ends_at, { dateStyle: undefined })}</div>
-            <div className="muted small">At {b.place_name}</div>
+            <div className="small place-line">📍 <b>{b.place_name}</b>{fullAddress(b) && <>, {fullAddress(b)}</>}
+              {b.place_landmark && <span className="muted"> · Landmark: {b.place_landmark}</span>}{' '}
+              <a href={mapsLink(b)} target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a></div>
           </div>
         </div>
         <p>
@@ -298,4 +301,8 @@ function Review({ id, name }) {
       {act.error === "You've already reviewed this booking" && <p className="muted">You've already reviewed this booking.</p>}
     </form>
   )
+}
+
+export function fullAddress(b) {
+  return [b.place_address, b.place_area, b.place_city, [b.place_state, b.place_pincode].filter(Boolean).join(' ')].filter(Boolean).join(', ')
 }

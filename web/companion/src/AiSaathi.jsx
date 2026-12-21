@@ -106,7 +106,7 @@ export function AiChat() {
         <div className="grow"><b>{p.name} <AiBadge /></b><div className="muted small">{sending ? <span className="ai-typing-head">typing…</span> : <>AI Saathi · {p.city}</>}</div></div>
         {msgs.length > 0 && <button className="ghost small" onClick={clear}>Clear chat</button>}
       </div>
-      <div className="ai-disclose" role="note">🤖 Aap AI se baat kar rahe hain. {p.name} ek AI character hai, asli insaan nahi, aur mil ya call nahi kar {p.gender === 'male' ? 'sakta' : 'sakti'}. Apna phone number, address ya paise ki details share na karein.</div>
+      <div className="ai-disclose" role="note">🤖 Aap AI se baat kar rahe hain. {p.source_profile_id ? `This is an AI simulation inspired by ${p.name}’s profile, not ${p.name}.` : `${p.name} ek AI character hai, asli insaan nahi, aur mil ya call nahi kar ${p.gender === 'male' ? 'sakta' : 'sakti'}.`} Apna phone number, address ya paise ki details share na karein.</div>
       <div className="ai-msgs" aria-live="polite">
         {p.greeting && <div className="ai-msg ai">{p.greeting}</div>}
         {msgs.map((m) => <div key={m.message_id} className={`ai-msg ${m.role}${m.pending ? ' pending' : ''}`}>{m.body}</div>)}

@@ -118,6 +118,7 @@ CREATE TABLE IF NOT EXISTS profiles (
   languages text[],
   activity_slugs text[],
   relationship_goal text,
+  ai_simulation_enabled boolean,
   is_verified boolean,
   updated_at timestamptz,
   _expires_at timestamptz,
@@ -137,6 +138,7 @@ ALTER TABLE profiles ADD COLUMN IF NOT EXISTS job_title text;
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS languages text[];
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS activity_slugs text[];
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS relationship_goal text;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS ai_simulation_enabled boolean;
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS is_verified boolean;
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS updated_at timestamptz;
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
@@ -151,6 +153,7 @@ CREATE TABLE IF NOT EXISTS profiles_by_geohash (
   activity_slugs text[],
   is_verified boolean,
   cover_photo text,
+  ai_simulation_enabled boolean,
   last_active_at timestamptz,
   _expires_at timestamptz,
   CONSTRAINT profiles_by_geohash_pkey PRIMARY KEY (app, geohash5, user_id)
@@ -161,6 +164,7 @@ ALTER TABLE profiles_by_geohash ADD COLUMN IF NOT EXISTS birth_year integer;
 ALTER TABLE profiles_by_geohash ADD COLUMN IF NOT EXISTS activity_slugs text[];
 ALTER TABLE profiles_by_geohash ADD COLUMN IF NOT EXISTS is_verified boolean;
 ALTER TABLE profiles_by_geohash ADD COLUMN IF NOT EXISTS cover_photo text;
+ALTER TABLE profiles_by_geohash ADD COLUMN IF NOT EXISTS ai_simulation_enabled boolean;
 ALTER TABLE profiles_by_geohash ADD COLUMN IF NOT EXISTS last_active_at timestamptz;
 ALTER TABLE profiles_by_geohash ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
@@ -173,6 +177,7 @@ CREATE TABLE IF NOT EXISTS profiles_by_activity (
   gender text,
   birth_year integer,
   cover_photo text,
+  ai_simulation_enabled boolean,
   _expires_at timestamptz,
   CONSTRAINT profiles_by_activity_pkey PRIMARY KEY (app, activity_slug, geohash4, user_id)
 );
@@ -180,6 +185,7 @@ ALTER TABLE profiles_by_activity ADD COLUMN IF NOT EXISTS display_name text;
 ALTER TABLE profiles_by_activity ADD COLUMN IF NOT EXISTS gender text;
 ALTER TABLE profiles_by_activity ADD COLUMN IF NOT EXISTS birth_year integer;
 ALTER TABLE profiles_by_activity ADD COLUMN IF NOT EXISTS cover_photo text;
+ALTER TABLE profiles_by_activity ADD COLUMN IF NOT EXISTS ai_simulation_enabled boolean;
 ALTER TABLE profiles_by_activity ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS photos_by_user (
@@ -378,6 +384,7 @@ CREATE TABLE IF NOT EXISTS conversations (
   member_ids uuid[],
   created_at timestamptz,
   closed_at timestamptz,
+  booking_id uuid,
   _expires_at timestamptz,
   CONSTRAINT conversations_pkey PRIMARY KEY (conversation_id)
 );
@@ -387,6 +394,7 @@ ALTER TABLE conversations ADD COLUMN IF NOT EXISTS ref_id uuid;
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS member_ids uuid[];
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS created_at timestamptz;
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS closed_at timestamptz;
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS booking_id uuid;
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS conversations_by_user (
@@ -777,6 +785,14 @@ CREATE TABLE IF NOT EXISTS bookings (
   starts_at timestamptz,
   ends_at timestamptz,
   place_name text,
+  place_address text,
+  place_area text,
+  place_landmark text,
+  place_city text,
+  place_pincode text,
+  place_state text,
+  place_district text,
+  place_google_id text,
   place_lat double precision,
   place_lon double precision,
   status text,
@@ -802,6 +818,14 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS end_time time;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS starts_at timestamptz;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS ends_at timestamptz;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS place_name text;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS place_address text;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS place_area text;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS place_landmark text;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS place_city text;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS place_pincode text;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS place_state text;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS place_district text;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS place_google_id text;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS place_lat double precision;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS place_lon double precision;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS status text;
@@ -1419,6 +1443,7 @@ CREATE TABLE IF NOT EXISTS ai_personas (
   sort_order integer,
   created_at timestamptz,
   updated_at timestamptz,
+  source_profile_id uuid,
   _expires_at timestamptz,
   CONSTRAINT ai_personas_pkey PRIMARY KEY (app, persona_id)
 );
@@ -1435,6 +1460,7 @@ ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS active boolean;
 ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS sort_order integer;
 ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS created_at timestamptz;
 ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS source_profile_id uuid;
 ALTER TABLE ai_personas ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS ai_settings (
@@ -1718,6 +1744,8 @@ DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'orders_c
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pay_settings_ck') THEN ALTER TABLE payment_settings ADD CONSTRAINT pay_settings_ck CHECK (razorpay_mode IN ('test','live') AND booking_method IN ('manual_upi','razorpay')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'request_counts_ck') THEN ALTER TABLE request_counts ADD CONSTRAINT request_counts_ck CHECK (count >= 0); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'jobs_status_ck') THEN ALTER TABLE jobs ADD CONSTRAINT jobs_status_ck CHECK (status IN ('queued','running','done','failed')); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'bookings_pincode_ck') THEN ALTER TABLE bookings ADD CONSTRAINT bookings_pincode_ck CHECK (place_pincode IS NULL OR place_pincode ~ '^[1-9][0-9]{5}$'); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'bookings_latlon_ck') THEN ALTER TABLE bookings ADD CONSTRAINT bookings_latlon_ck CHECK ((place_lat IS NULL OR place_lat BETWEEN -90 AND 90) AND (place_lon IS NULL OR place_lon BETWEEN -180 AND 180)); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_personas_age_ck') THEN ALTER TABLE ai_personas ADD CONSTRAINT ai_personas_age_ck CHECK (age BETWEEN 21 AND 70); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_personas_gender_ck') THEN ALTER TABLE ai_personas ADD CONSTRAINT ai_personas_gender_ck CHECK (gender IN ('female','male')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_messages_role_ck') THEN ALTER TABLE ai_messages ADD CONSTRAINT ai_messages_role_ck CHECK (role IN ('user','ai')); END IF; END $$;

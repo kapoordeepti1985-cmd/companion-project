@@ -70,6 +70,7 @@ def summary(p: dict) -> dict:
         "cover_photo": _cover(p["user_id"]), "bio": p.get("bio"), "job_title": p.get("job_title"),
         "height_cm": p.get("height_cm"), "languages": sorted(p.get("languages") or []),
         "relationship_goal": p.get("relationship_goal"),
+        "ai_simulation_enabled": True,
     }
 
 
@@ -90,12 +91,14 @@ def _reindex(old: dict | None, new: dict) -> None:
         "display_name": new["display_name"], "gender": new["gender"], "birth_year": new["birth_year"],
         "activity_slugs": new.get("activity_slugs") or set(), "is_verified": bool(new.get("is_verified")),
         "cover_photo": cover, "last_active_at": now(),
+        "ai_simulation_enabled": True,
     })
     for slug in new.get("activity_slugs") or []:
         s.insert("profiles_by_activity", {
             "app": new["app"], "activity_slug": slug, "geohash4": new["geohash5"][:4],
             "user_id": new["user_id"], "display_name": new["display_name"], "gender": new["gender"],
             "birth_year": new["birth_year"], "cover_photo": cover,
+            "ai_simulation_enabled": True,
         })
 
 
@@ -125,6 +128,7 @@ class ProfileIn(BaseModel):
     languages: list[str] | None = None
     activity_slugs: list[str] | None = None
     relationship_goal: str | None = None
+    ai_simulation_enabled: bool | None = None
 
 
 @app.get("/profiles/me")
@@ -155,6 +159,8 @@ def update_profile(body: ProfileIn, user: CurrentUser = Depends(current_user)):
     for f in ("height_cm", "job_title", "relationship_goal"):
         if getattr(body, f) is not None:
             values[f] = getattr(body, f)
+    if body.ai_simulation_enabled is not None:
+        values["ai_simulation_enabled"] = body.ai_simulation_enabled
     if body.languages is not None:
         values["languages"] = set(x.strip() for x in body.languages if x.strip())
     if body.activity_slugs is not None:
@@ -659,6 +665,8 @@ class SiteSettingsIn(BaseModel):
 def _site_settings(app_name: str, admin: bool = False) -> dict:
     row = get_store().get("site_settings", {"app": app_name}) or {}
     out = {f: (row.get(f) or "") for f in SITE_FIELDS}
+    if app_name == "companion":
+        out["maps_key"] = settings.google_maps_api_key  # browser key, locked to the website's addresses in Google Cloud
     if admin:
         out["signups_are_test"] = settings.signups_are_test   # from .env (SIGNUPS_ARE_TEST)
         out["production"] = settings.production

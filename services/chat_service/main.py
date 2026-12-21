@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import json
+import threading
 import time
 import uuid
 from collections import defaultdict
@@ -55,6 +56,21 @@ hub = Hub()
 @app.on_event("startup")
 async def _capture_loop():
     hub.loop = asyncio.get_running_loop()
+
+
+@app.on_event("startup")
+def _merge_old_pair_chats():
+    """Older versions opened a second chat for each booking; merge them (see merge_pairs.py)."""
+    if settings.production:
+        return
+
+    def run():
+        try:
+            from .merge_pairs import merge_duplicate_pairs
+            merge_duplicate_pairs()
+        except Exception:  # never stop the service over a clean-up
+            pass
+    threading.Thread(target=run, daemon=True).start()
 
 
 # ---------------- helpers ----------------
@@ -267,6 +283,37 @@ class DirectIn(BaseModel):
     user_id: uuid.UUID
 
 
+def pair_ref(a, b) -> uuid.UUID:
+    """Companion app: one chat per seeker-companion pair, used for messages before and during bookings."""
+    a, b = sorted((str(a), str(b)))
+    return uuid.uuid5(uuid.NAMESPACE_URL, f"direct:{a}:{b}")
+
+
+class BookingConvIn(BaseModel):
+    booking_id: uuid.UUID
+    members: list[Member]
+
+
+@app.post("/internal/conversations/booking", dependencies=[Depends(require_internal)])
+def booking_conversation(body: BookingConvIn):
+    """A booking reuses the pair's chat (or starts it), so the two people always have one chat."""
+    if len(body.members) != 2:
+        raise HTTPException(400, "Two members needed")
+    s = get_store()
+    ref = pair_ref(body.members[0].user_id, body.members[1].user_id)
+    made = create_conversation(ConvIn(app="companion", kind="booking", ref_id=ref, members=body.members))
+    cid = uuid.UUID(made["conversation_id"])
+    for _ in range(30):  # a "Message" click may be creating this chat right now
+        if s.get("conversations", {"conversation_id": cid}):
+            break
+        time.sleep(0.1)
+    else:
+        raise HTTPException(409, "Please try again")
+    s.update("conversations", {"conversation_id": cid}, {"kind": "booking", "booking_id": body.booking_id})
+    s.insert("conversations_by_ref", {"ref_id": body.booking_id, "conversation_id": cid}, if_not_exists=True)
+    return {"conversation_id": str(cid), "created": made["created"]}
+
+
 @app.post("/conversations/direct")
 def start_direct(body: DirectIn, user: CurrentUser = Depends(current_user)):
     """Companion app: message a companion before booking. Opening a chat with someone new spends
@@ -279,7 +326,7 @@ def start_direct(body: DirectIn, user: CurrentUser = Depends(current_user)):
         raise HTTPException(404, "Companion not found")
     if str(body.user_id) in internal.get(settings.profile_url, f"/internal/blocked/{user.user_id}")["ids"]:
         raise HTTPException(404, "Companion not found")
-    ref = uuid.uuid5(uuid.NAMESPACE_URL, f"direct:{min(str(user.user_id), str(body.user_id))}:{max(str(user.user_id), str(body.user_id))}")
+    ref = pair_ref(user.user_id, body.user_id)
     # Claim the pair first, so two clicks at once can never both spend credits.
     cid = new_id()
     if not s.insert("conversations_by_ref", {"ref_id": ref, "conversation_id": cid}, if_not_exists=True):
@@ -332,7 +379,9 @@ def share_contact(conv_id: uuid.UUID, body: ShareIn, user: CurrentUser = Depends
 @app.get("/notifications")
 def notifications(user: CurrentUser = Depends(current_user)):
     rows = get_store().select("notifications_by_user", {"user_id": user.user_id}, limit=50)
-    return [{**jsonable(r), "payload": json.loads(r["payload"] or "{}")} for r in rows]
+    return [{**jsonable(r), "payload": json.loads(r["payload"] or "{}"),
+             "created_at": dt.datetime.fromtimestamp((r["notification_id"].time - 0x01B21DD213814000) / 1e7, dt.timezone.utc).isoformat()}
+            for r in rows]
 
 
 @app.post("/notifications/read")

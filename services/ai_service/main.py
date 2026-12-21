@@ -38,15 +38,39 @@ def ai_settings() -> dict:
             "daily_messages": DEFAULT_DAILY if r.get("daily_messages") is None else int(r["daily_messages"])}
 
 
+def ai_settings_for(app_name: str) -> dict:
+    r = get_store().get("ai_settings", {"app": app_name}) or {}
+    return {"enabled": True if r.get("enabled") is None else bool(r["enabled"]),
+            "daily_messages": DEFAULT_DAILY if r.get("daily_messages") is None else int(r["daily_messages"])}
+
+
 def _brand() -> str:
     r = get_store().get("site_settings", {"app": APP}) or {}
     return r.get("brand_name") or "Saathi"
 
 
-def _persona(pid: uuid.UUID, active_only=True) -> dict:
-    p = get_store().get("ai_personas", {"app": APP, "persona_id": pid})
+def _persona(pid: uuid.UUID, active_only=True, app_name=APP) -> dict:
+    p = get_store().get("ai_personas", {"app": app_name, "persona_id": pid})
     if not p or (active_only and not p.get("active")):
         raise HTTPException(404, "AI Saathi not found")
+    source = p.get("source_profile_id")
+    if source:
+        profile = get_store().get("profiles", {"user_id": source})
+        if not profile:
+            raise HTTPException(404, "This AI simulation is no longer available")
+        owner = get_store().get("users", {"user_id": source}) or {}
+        if owner.get("status") not in (None, "active"):
+            raise HTTPException(404, "This AI simulation is no longer available")
+        p["profile_role"] = owner.get("role") or "member"
+        p["profile_tone"] = "warm, friendly, and conversational"
+        context = [profile.get("bio") or ""]
+        if profile.get("job_title"):
+            context.append(f"Work: {profile['job_title']}")
+        if profile.get("activity_slugs"):
+            context.append("Activities: " + ", ".join(sorted(profile["activity_slugs"])))
+        if profile.get("languages"):
+            context.append("Languages: " + ", ".join(sorted(profile["languages"])))
+        p["profile_background"] = "\n".join(x for x in context if x)[:1200]
     return p
 
 
@@ -147,7 +171,7 @@ def _msg_out(m: dict) -> dict:
     return out
 
 
-def _save(user_id, pid, user_text, user_flag, ai_text, ai_flag, model) -> list[dict]:
+def _save(user_id, pid, user_text, user_flag, ai_text, ai_flag, model, app_name=APP) -> list[dict]:
     s = get_store()
     u = {"user_id": user_id, "persona_id": pid, "message_id": time_id(), "role": "user", "body": user_text,
          "flagged": user_flag, "model": None}
@@ -155,7 +179,7 @@ def _save(user_id, pid, user_text, user_flag, ai_text, ai_flag, model) -> list[d
          "flagged": ai_flag, "model": model}
     s.insert("ai_messages", u)
     s.insert("ai_messages", a)
-    s.insert("ai_chats_by_user", {"user_id": user_id, "persona_id": pid, "app": APP, "last_message_at": now(),
+    s.insert("ai_chats_by_user", {"user_id": user_id, "persona_id": pid, "app": app_name, "last_message_at": now(),
                                   "preview": ai_text[:120]})
     return [_msg_out(u), _msg_out(a)]
 
@@ -215,15 +239,48 @@ def get_persona(persona_id: uuid.UUID):
 
 # ---------------- signed-in users: chat ----------------
 
+@app.post("/ai/profile-simulations/{profile_id}")
+def start_profile_simulation(profile_id: uuid.UUID, user: CurrentUser = Depends(current_user)):
+    _check_user(user)
+    if user.user_id == profile_id:
+        raise HTTPException(404, "Profile not found")
+    s = get_store()
+    profile = s.get("profiles", {"user_id": profile_id})
+    if not profile or profile.get("app") != user.app:
+        raise HTTPException(404, "Profile not found")
+    blocked = s.select("blocks_by_blocker", {"blocker_id": user.user_id, "blocked_id": profile_id}, limit=1)
+    blocked_by = s.select("blocks_by_blocker", {"blocker_id": profile_id, "blocked_id": user.user_id}, limit=1)
+    if blocked or blocked_by:
+        raise HTTPException(404, "Profile not found")
+    owner = s.get("users", {"user_id": profile_id})
+    if not owner or owner.get("status") not in (None, "active"):
+        raise HTTPException(404, "Profile not found")
+    age = dt.date.today().year - int(profile.get("birth_year") or dt.date.today().year)
+    if age < 18:
+        raise HTTPException(404, "Profile not found")
+    city_row = s.get("cities", {"city_id": profile.get("city_id")}) if profile.get("city_id") else None
+    p = {"app": user.app, "persona_id": profile_id, "source_profile_id": profile_id,
+         "name": profile.get("display_name") or "Profile AI", "age": age,
+         "gender": profile.get("gender") if profile.get("gender") in ("female", "male") else "female",
+         "city": (city_row or {}).get("name", ""), "languages": ", ".join(sorted(profile.get("languages") or [])) or "English",
+         "style": "thoughtful", "interests": ", ".join(sorted(profile.get("activity_slugs") or [])),
+         "bio": (profile.get("bio") or "")[:500],
+         "greeting": f"Hi! I’m an AI simulation inspired by {profile.get('display_name') or 'this profile'}, not the real person. What would you like to talk about?",
+         "active": True, "sort_order": 0, "created_at": now(), "updated_at": now()}
+    if not s.insert("ai_personas", p):
+        s.update("ai_personas", {"app": user.app, "persona_id": profile_id},
+                 {k: v for k, v in p.items() if k not in ("app", "persona_id", "created_at")})
+    return {"persona_id": str(profile_id), "persona": _public(p)}
+
 def _check_user(user: CurrentUser):
-    if user.app != APP:
-        raise HTTPException(403, "AI Saathi is not available here")
+    if user.app not in (APP, "dating"):
+        raise HTTPException(403, "AI chat is not available here")
 
 
 @app.get("/ai/status")
 def status(user: CurrentUser = Depends(current_user)):
     _check_user(user)
-    st = ai_settings()
+    st = ai_settings_for(user.app)
     return {"enabled": st["enabled"] and llm.describe()["available"], "used_today": used_today(user.user_id),
             "daily_messages": st["daily_messages"]}
 
@@ -234,7 +291,7 @@ def my_chats(user: CurrentUser = Depends(current_user)):
     s = get_store()
     out = []
     for c in s.select("ai_chats_by_user", {"user_id": user.user_id}):
-        p = s.get("ai_personas", {"app": APP, "persona_id": c["persona_id"]})
+        p = s.get("ai_personas", {"app": user.app, "persona_id": c["persona_id"]})
         if p and p.get("active"):
             out.append({**jsonable(c, drop=("user_id", "app")), "persona": _public(p)})
     out.sort(key=lambda c: c.get("last_message_at") or "", reverse=True)
@@ -245,7 +302,7 @@ def my_chats(user: CurrentUser = Depends(current_user)):
 def messages(persona_id: uuid.UUID, before: uuid.UUID | None = Query(default=None),
              user: CurrentUser = Depends(current_user)):
     _check_user(user)
-    p = _persona(persona_id)
+    p = _persona(persona_id, app_name=user.app)
     rows = _history(user.user_id, persona_id, 40, before)
     return {"persona": _public(p), "messages": [_msg_out(m) for m in rows], "more": len(rows) == 40}
 
@@ -257,10 +314,10 @@ class SendIn(BaseModel):
 @app.post("/ai/chats/{persona_id}/messages")
 async def send(persona_id: uuid.UUID, body: SendIn, user: CurrentUser = Depends(current_user)):
     _check_user(user)
-    st = await run_in_threadpool(ai_settings)
+    st = await run_in_threadpool(ai_settings_for, user.app)
     if not st["enabled"] or not llm.describe()["available"]:
         raise HTTPException(503, "AI Saathi abhi available nahi hai. Thodi der baad try kijiye.")
-    p = await run_in_threadpool(_persona, persona_id)
+    p = await run_in_threadpool(_persona, persona_id, True, user.app)
     text, masked = safety.clean_user_text(body.text)
     if not text:
         raise HTTPException(422, "Message is empty")
@@ -281,7 +338,7 @@ async def send(persona_id: uuid.UUID, body: SendIn, user: CurrentUser = Depends(
         await run_in_threadpool(_give_back, user.user_id)
         raise
     msgs = await run_in_threadpool(_save, user.user_id, persona_id, text, masked or safety.is_minor(text)
-                                   or safety.is_crisis(text), reply, flagged, model)
+                                   or safety.is_crisis(text), reply, flagged, model, user.app)
     return {"messages": msgs, "used_today": used, "daily_messages": st["daily_messages"]}
 
 

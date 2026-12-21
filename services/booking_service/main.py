@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from common import audit, catalogue, internal
+from common import audit, catalogue, internal, pincodes
 from common.config import settings
 from common.security import CurrentUser, current_user, require_admin, require_internal
 from common.store import get_store
@@ -388,9 +388,15 @@ class BookingIn(BaseModel):
     day: dt.date
     start: str
     hours: int = Field(ge=1, le=12)
-    place_name: str = Field(min_length=3, max_length=120)
-    place_lat: float | None = None
-    place_lon: float | None = None
+    place_name: str = Field(min_length=3, max_length=120)       # venue name
+    place_address: str = Field(min_length=8, max_length=250)    # building / street
+    place_area: str = Field(min_length=2, max_length=80)        # area / locality
+    place_landmark: str = Field(default="", max_length=120)
+    place_city: str = Field(min_length=2, max_length=60)
+    place_pincode: str = Field(pattern=r"^[1-9][0-9]{5}$")
+    place_google_id: str | None = Field(default=None, max_length=300)
+    place_lat: float | None = Field(default=None, ge=6, le=38)    # India
+    place_lon: float | None = Field(default=None, ge=68, le=98)
     note: str | None = Field(default=None, max_length=500)
     public_place_confirmed: bool = False
     filming_ok: bool = False
@@ -401,6 +407,9 @@ def create_booking(body: BookingIn, user: CurrentUser = Depends(_companion_app))
     _role(user, "seeker")
     if not body.public_place_confirmed:
         raise HTTPException(400, "Bookings must be at a public place")
+    pin = pincodes.lookup(body.place_pincode)
+    if not pin:
+        raise HTTPException(400, "We couldn't find that pincode. Check the 6 digits of the meeting place.")
     s = get_store()
     c = s.get("companion_profiles", {"user_id": body.companion_id})
     if not c or c["kyc_status"] != "approved" or not c["accepting"]:
@@ -449,6 +458,10 @@ def create_booking(body: BookingIn, user: CurrentUser = Depends(_companion_app))
            "activity_slug": body.activity_slug, "day": body.day, "start_time": _to_time(start),
            "end_time": _to_time(end), "starts_at": starts_at, "ends_at": ends_at,
            "place_name": mask_contacts(body.place_name)[0], "place_lat": body.place_lat, "place_lon": body.place_lon,
+           "place_address": mask_contacts(body.place_address)[0], "place_area": mask_contacts(body.place_area)[0],
+           "place_landmark": mask_contacts(body.place_landmark)[0] or None, "place_city": body.place_city.strip(),
+           "place_pincode": body.place_pincode, "place_state": pin["state"], "place_district": pin["district"],
+           "place_google_id": body.place_google_id,
            "status": "requested", "rate_paise": c["hourly_rate_paise"], "amount_paise": amount,
            "commission_paise": commission, "created_at": t,
            "note": mask_contacts(body.note)[0] if body.note else None, "filming_ok_seeker": body.filming_ok}
@@ -461,8 +474,8 @@ def create_booking(body: BookingIn, user: CurrentUser = Depends(_companion_app))
                                 "to_status": "requested", "actor_id": user.user_id, "note": None})
     names = internal.post(settings.profile_url, "/internal/profiles/batch",
                           {"ids": [str(user.user_id), str(body.companion_id)]})
-    internal.post(settings.chat_url, "/internal/conversations", {
-        "app": "companion", "kind": "booking", "ref_id": str(booking_id),
+    internal.post(settings.chat_url, "/internal/conversations/booking", {
+        "booking_id": str(booking_id),
         "members": [{"user_id": str(user.user_id), "name": names.get(str(user.user_id), {}).get("display_name", "")},
                     {"user_id": str(body.companion_id), "name": names.get(str(body.companion_id), {}).get("display_name", "")}]})
     _notify(body.companion_id, "booking_requested", {"booking_id": str(booking_id)})

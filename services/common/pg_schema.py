@@ -176,6 +176,8 @@ CHECKS = [
     ("payment_settings", "pay_settings_ck", "razorpay_mode IN ('test','live') AND booking_method IN ('manual_upi','razorpay')"),
     ("request_counts", "request_counts_ck", "count >= 0"),
     ("jobs", "jobs_status_ck", "status IN ('queued','running','done','failed')"),
+    ("bookings", "bookings_pincode_ck", "place_pincode IS NULL OR place_pincode ~ '^[1-9][0-9]{5}$'"),
+    ("bookings", "bookings_latlon_ck", "(place_lat IS NULL OR place_lat BETWEEN -90 AND 90) AND (place_lon IS NULL OR place_lon BETWEEN -180 AND 180)"),
     ("ai_personas", "ai_personas_age_ck", "age BETWEEN 21 AND 70"),
     ("ai_personas", "ai_personas_gender_ck", "gender IN ('female','male')"),
     ("ai_messages", "ai_messages_role_ck", "role IN ('user','ai')"),

@@ -76,7 +76,7 @@ function AiSignIn() {
 
 function BookingChats() {
   return (
-    <Chats emptyText="A chat opens with each booking request."
-      headerExtra={(conv) => conv.kind === 'booking' && <Link to={`/my-bookings/${conv.ref_id}`}><button className="ghost small">Booking</button></Link>} />
+    <Chats emptyText="Message a companion or send a booking request to start a chat."
+      headerExtra={(conv) => conv.booking_id && <Link to={`/my-bookings/${conv.booking_id}`}><button className="ghost small">Booking</button></Link>} />
   )
 }
