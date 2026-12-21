@@ -12,15 +12,25 @@ APP_NAMES = {"dating": "Dating app", "companion": "Companion app"}
 
 
 def send_code(app: str, email: str, code: str) -> None:
-    name = APP_NAMES.get(app, "App")
-    subject = f"Your {name} sign-in code: {code}"
+    from .email_html import layout
+    from .notices import _brand, _site_url
+    try:
+        brand = _brand(app)
+    except Exception:
+        brand = {"dating": "Spark", "companion": "Saathi"}.get(app, APP_NAMES.get(app, "App"))
+    url = _site_url(app)
+    subject = f"Your {brand} sign-in code: {code}"
     body = (f"Your sign-in code is {code}.\n\nIt works for 10 minutes. "
             "If you didn't ask for it, you can ignore this email.\n")
-    send(email, subject, body)
+    html = layout(brand=brand, site_url=url, title="Your sign-in code", greeting="Hi,",
+                  paragraphs=[f"Use this code to sign in to {brand}. It works for 10 minutes."], code=code,
+                  note="If you didn't ask for this code, you can ignore this email. Never share it with anyone, "
+                       "not even someone who says they are from our team.", preheader=f"Your code is {code}")
+    send(email, subject, body, html)
 
 
-def send(email: str, subject: str, body: str) -> None:
-    """Console mode prints the email (testing); SMTP mode sends it."""
+def send(email: str, subject: str, body: str, html: str | None = None) -> None:
+    """Console mode prints the email (testing); SMTP mode sends it as HTML with a plain-text copy."""
     if settings.mail_mode != "smtp":
         print(f"[mail:console] to={email} subject={subject!r}", flush=True)
         return
@@ -29,6 +39,8 @@ def send(email: str, subject: str, body: str) -> None:
     msg["To"] = email
     msg["Subject"] = subject
     msg.set_content(body)
+    if html:
+        msg.add_alternative(html, subtype="html")   # mail apps show the HTML; the text copy is the fallback
     with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as s:
         if settings.smtp_starttls:
             s.starttls()

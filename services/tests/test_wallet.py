@@ -171,7 +171,31 @@ def test_every_notice_is_also_emailed(clients, capsys):
     import uuid
     user = get_store().get("users", {"user_id": uuid.UUID(comp["user"]["user_id"])})
     bk = b.get("/bookings", headers=H(u)).json()[0]
-    subj, body = notices.render("booking_requested", {"booking_id": bk["booking_id"]}, user)
+    subj, body, html = notices.render("booking_requested", {"booking_id": bk["booking_id"]}, user)
+    assert "/my-bookings/" in html and "Reply by" in html
     assert "please accept" in subj and "turned down automatically" in body
-    subj, body = notices.render("booking_expired", {"booking_id": bk["booking_id"]}, user)
+    subj, body, html = notices.render("booking_expired", {"booking_id": bk["booking_id"]}, user)
     assert "automatically" in subj and "returned to your wallet" in body
+    assert html.startswith("<!doctype html>") and "returned to your wallet" in html and "Find another companion" in html
+
+
+def test_emails_are_html_with_text_copy(monkeypatch):
+    from common import mailer
+    sent = []
+
+    class FakeSMTP:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def starttls(self): pass
+        def login(self, *a): pass
+        def send_message(self, msg): sent.append(msg)
+
+    monkeypatch.setattr(mailer.settings, "mail_mode", "smtp")
+    monkeypatch.setattr(mailer.smtplib, "SMTP", FakeSMTP)
+    mailer.send_code("companion", "a@b.in", "123456")
+    msg = sent[0]
+    assert msg.is_multipart()
+    assert "123456" in msg.get_body(("plain",)).get_content()
+    html = msg.get_body(("html",)).get_content()
+    assert "<html" in html and "123456" in html

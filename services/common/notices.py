@@ -38,8 +38,8 @@ def _name(user_id) -> str:
     return p.get("display_name") or "Someone"
 
 
-def render(kind: str, payload: dict, user: dict) -> tuple[str, str] | None:
-    """Returns (subject, body) for this notification, or None to skip the email."""
+def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
+    """Returns (subject, plain text, html) for this notification, or None to skip the email."""
     s, app = get_store(), user.get("app") or "companion"
     url, brand = _site_url(app), _brand(app)
     b = None
@@ -48,55 +48,90 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str] | None:
             b = s.get("bookings", {"booking_id": uuid.UUID(str(payload["booking_id"]))})
         except ValueError:
             b = None
-    link = f"{url}/my-bookings/{payload['booking_id']}" if b else url
-    what = ""
-    if b:
+    m = None   # subject, paragraphs, highlight, tone, button text, note, show booking details
+    if b and kind.startswith("booking_"):
         from .catalogue import get as service
         act = (service(b["activity_slug"]) or {}).get("name", b["activity_slug"])
-        what = f"{act} on {_when(b['starts_at'])} at {b.get('place_name') or 'the chosen place'}"
         seeker, companion = _name(b["seeker_id"]), _name(b["companion_id"])
         amount = _rs(b["amount_paise"])
+        earn = _rs(b["amount_paise"] - (b.get("commission_paise") or 0))
         accept_by = min(b["created_at"] + dt.timedelta(hours=settings.booking_accept_hours), b["starts_at"])
-    t = {
-        "booking_requested": lambda: (f"New booking request from {seeker}: please accept",
-            f"{seeker} has asked to book you for {what}.\nYou'll earn {_rs(b['amount_paise'] - (b['commission_paise'] or 0))}.\n\n"
-            f"Please accept or decline by {_when(accept_by)}. If you don't answer by then, the request is turned down automatically."),
-        "booking_request_sent": lambda: (f"Booking request sent to {companion}: {amount} held",
-            f"Your request for {what} has been sent to {companion}.\n{amount} is held from your wallet.\n\n"
-            f"If {companion} doesn't accept by {_when(accept_by)}, the request is turned down automatically and {amount} returns to your wallet."),
-        "booking_paid": lambda: (f"Booking confirmed with {companion}",
-            f"{companion} accepted your request for {what}.\nThe {amount} held in your wallet has been paid. Your booking is confirmed."),
-        "booking_accepted": lambda: (f"{companion} accepted your booking",
-            f"{companion} accepted your request for {what}. Pay {amount} on the booking page to confirm it."),
-        "booking_declined": lambda: (f"Booking request declined by {companion}",
-            f"{companion} couldn't take your request for {what}.\n{amount} held for it has been returned to your wallet."),
-        "booking_expired": lambda: ("Booking request turned down automatically",
-            f"{companion} didn't accept your request for {what} within {settings.booking_accept_hours} hours, so it was turned down automatically.\n"
-            f"{amount} held for it has been returned to your wallet."),
-        "booking_expired_companion": lambda: ("A booking request expired",
-            f"The request from {seeker} for {what} wasn't answered within {settings.booking_accept_hours} hours, so it was turned down automatically."),
-        "booking_cancelled": lambda: ("A booking was cancelled", f"The booking for {what} was cancelled. Any refund goes back to the wallet."),
-        "booking_completed": lambda: ("Booking completed", f"The booking for {what} is complete. Thank you!"),
-    }
+        hrs = settings.booking_accept_hours
+        t = {
+            "booking_requested": (f"New booking request from {seeker}: please accept",
+                [f"{seeker} would like to book you for {act}. Please accept or decline it in the app.",
+                 f"If you don't answer by {_when(accept_by)}, the request is turned down automatically."],
+                (earn, "you'll earn from this booking"), "info", "Accept or decline", None),
+            "booking_request_sent": (f"Booking request sent to {companion}: {amount} held",
+                [f"Your request for {act} has been sent to {companion}. The amount is held from your wallet; it is paid only if she accepts.",
+                 f"If {companion} doesn't accept by {_when(accept_by)}, the request is turned down automatically and the money returns to your wallet."],
+                (amount, "held from your wallet"), "info", "See your booking", None),
+            "booking_paid": (f"Booking confirmed with {companion}",
+                [f"Good news! {companion} accepted your request for {act}. The money held in your wallet has been paid and your booking is confirmed."],
+                (amount, "paid from your wallet"), "success", "See your booking",
+                "Meet only at the place in the booking, and use the SOS button in the app if you ever feel unsafe."),
+            "booking_accepted": (f"{companion} accepted your booking",
+                [f"{companion} accepted your request for {act}. Pay on the booking page to confirm it."],
+                (amount, "to pay"), "success", "Pay and confirm", None),
+            "booking_declined": (f"Booking request declined by {companion}",
+                [f"{companion} couldn't take your request for {act}. The money held for it is back in your wallet, so you can book someone else."],
+                (amount, "returned to your wallet"), "warn", "Find another companion", None),
+            "booking_expired": ("Booking request turned down automatically",
+                [f"{companion} didn't accept your request for {act} within {hrs} hours, so it was turned down automatically.",
+                 "The money held for it is back in your wallet."],
+                (amount, "returned to your wallet"), "warn", "Find another companion", None),
+            "booking_expired_companion": ("A booking request expired",
+                [f"The request from {seeker} for {act} wasn't answered within {hrs} hours, so it was turned down automatically.",
+                 "Answer requests quickly to get more bookings, and switch off \"accepting bookings\" when you're busy."],
+                None, "warn", "Open your dashboard", None),
+            "booking_cancelled": ("A booking was cancelled",
+                [f"The booking for {act} was cancelled. Any refund goes back to the wallet."], None, "warn", "See the booking", None),
+            "booking_completed": ("Booking completed",
+                [f"The booking for {act} is complete. Thank you! You can leave a review in the app."], None, "success", "See the booking", None),
+        }
+        if kind in t:
+            subject, paras, hl, tone, btn, note = t[kind]
+            place = "\n".join(x for x in [b.get("place_name"), b.get("place_address"),
+                ", ".join(x for x in [b.get("place_city"), b.get("place_pincode")] if x)] if x)
+            other = ("With", companion) if user["user_id"] == b["seeker_id"] else ("Booked by", seeker)
+            facts = [other, ("Activity", act), ("When", f"{_when(b['starts_at'])} to {_when(b['ends_at']).split(', ')[-1]}"),
+                     ("Where", place or "The chosen place"), ("Amount", amount)]
+            if kind in ("booking_requested", "booking_request_sent"):
+                facts.append(("Reply by", _when(accept_by)))
+            link = f"{url}/" if btn == "Find another companion" else f"{url}/my-bookings/{b['booking_id']}"
+            m = (subject, paras, hl, tone, btn, note, facts, link)
     simple = {
-        "low_balance": ("Your wallet is about to run out", "Your paid chat has about a minute left. Recharge your wallet to keep chatting.", "/wallet"),
-        "chat_ended_balance": ("Your chat ended: wallet empty", "Your paid chat stopped because your wallet ran out. Recharge to continue.", "/wallet"),
-        "wallet_recharged": ("Wallet recharged", f"{_rs(payload.get('amount_paise'))} was added to your wallet.", "/wallet"),
-        "payout_sent": ("Payout sent", "Your earnings were sent to your UPI ID.", "/"),
-        "refund_sent": ("Refund sent", "Your refund was sent.", "/transactions"),
-        "companion_approved": ("You're approved and listed", "Your companion profile is approved and now listed. Keep your free hours up to date.", "/"),
-        "companion_rejected": ("Your profile wasn't approved", "Your companion profile wasn't approved. Open the app to see what to change.", "/"),
-        "payment_not_found": ("We couldn't find your payment", "Please check the payment on the booking page.", "/my-bookings"),
-        "new_match": ("You have a new match", "Someone you liked liked you back. Say hello!", "/matches"),
-        "new_like": ("Someone liked you", "Open the app to see who.", "/likes"),
+        "low_balance": ("Your wallet is about to run out", ["Your paid chat has about a minute left. Recharge your wallet to keep chatting."],
+                        None, "danger", "Recharge now", "/wallet"),
+        "chat_ended_balance": ("Your chat ended: wallet empty", ["Your paid chat stopped because your wallet ran out. Recharge to continue where you left off."],
+                               None, "danger", "Recharge now", "/wallet"),
+        "wallet_recharged": ("Wallet recharged", ["Your recharge was successful. You can use it for chats and bookings."],
+                             (_rs(payload.get("amount_paise")), "added to your wallet"), "success", "Open your wallet", "/wallet"),
+        "payout_sent": ("Payout sent", ["Your earnings were sent to your UPI ID. It can take a little while to show in your bank app."],
+                        (_rs(payload.get("amount_paise")), "sent to your UPI ID") if payload.get("amount_paise") else None, "success", "Open the app", "/"),
+        "refund_sent": ("Refund sent", ["Your refund was sent."],
+                        (_rs(payload.get("amount_paise")), "refunded") if payload.get("amount_paise") else None, "success", "See your payments", "/transactions"),
+        "companion_approved": ("You're approved and listed", ["Your companion profile is approved and now listed. Keep your free hours and chat rate up to date."],
+                               None, "success", "Open your dashboard", "/"),
+        "companion_rejected": ("Your profile wasn't approved", ["Your companion profile wasn't approved. Open the app to see what to change."],
+                               None, "warn", "Open the app", "/"),
+        "payment_not_found": ("We couldn't find your payment", ["Please check the payment on the booking page."], None, "warn", "Open bookings", "/my-bookings"),
+        "new_match": ("You have a new match", ["Someone you liked liked you back. Say hello!"], None, "success", "See your matches", "/matches"),
+        "new_like": ("Someone liked you", ["Open the app to see who."], None, "info", "See who", "/likes"),
     }
-    if kind in t and b:
-        subject, body = t[kind]()
-    elif kind in simple:
-        subject, body, path = simple[kind]
-        link = url + path
-    else:
+    if not m and kind in simple:
+        subject, paras, hl, tone, btn, path = simple[kind]
+        m = (subject, paras, hl, tone, btn, None, None, url + path)
+    if not m:
         return None
-    return (f"{subject} · {brand}",
-            f"Hi {_name(user['user_id'])},\n\n{body}\n\nOpen {brand}: {link}\n\n"
-            f"You get this email because of activity on your {brand} account.\n")
+    subject, paras, hl, tone, btn, note, facts, link = m
+    from .email_html import layout
+    greeting = f"Hi {_name(user['user_id'])},"
+    html = layout(brand=brand, site_url=url, title=subject, greeting=greeting, paragraphs=paras, facts=facts,
+                  highlight=hl, cta=(btn, link), tone=tone, note=note, preheader=paras[0])
+    text = "\n\n".join([greeting, *paras]
+                        + ([f"{hl[0]} {hl[1]}"] if hl else [])
+                        + (["\n".join(f"{k}: {v}" for k, v in facts if v)] if facts else [])
+                        + [f"{btn}: {link}"] + ([note] if note else [])
+                        + [f"You get this email because of activity on your {brand} account."]) + "\n"
+    return f"{subject} · {brand}", text, html
