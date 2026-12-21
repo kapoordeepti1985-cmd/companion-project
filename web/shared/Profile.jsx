@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { appName, del, get, put, upload } from './api.js'
 import { Chips, Err, Loading, useAction, useLoad } from './ui.jsx'
 import { useAuth } from './auth.jsx'
@@ -133,28 +133,96 @@ function PhotoGrid({ photos, onAdd, onRemove, busy }) {
 function Verification({ verified }) {
   const [state, err, reload] = useLoad(() => get('/verification/me'))
   const [challenge, setChallenge] = useState(null)
+  const [camera, setCamera] = useState(false)
   const act = useAction()
   const input = useRef(null)
   if (verified) return <div className="card"><h2>Verified ✓</h2><p className="muted">Your selfie matched your photos.</p></div>
   const pending = state?.status === 'pending'
+  const send = (file) => act.run(async () => { await upload('/verification/selfie', { challenge, file }); setCamera(false); setChallenge(null); reload() })
   return (
     <div className="card stack">
       <h2>Get verified</h2>
-      <p className="muted">Take a selfie doing a pose. A person on our team compares it with your photos. Verified profiles get more matches and bookings.</p>
+      <p className="muted">Take a live selfie doing a pose. A person on our team compares it with your photos. Verified profiles get more matches and bookings.</p>
       {pending && <p className="warn">Your selfie is waiting for review.</p>}
       {state?.status === 'rejected' && <p className="err">Your last selfie wasn't approved{state.reason ? `: ${state.reason}` : ''}. You can try again.</p>}
       {!pending && !challenge && <button className="ghost" onClick={() => act.run(async () => setChallenge((await get('/verification/challenge')).challenge))}>Start</button>}
       {!pending && challenge && (
         <>
           <p>Your pose: <b>{challenge}</b></p>
-          <button onClick={() => input.current.click()} disabled={act.busy}>Take the selfie</button>
-          <input ref={input} type="file" accept="image/*" capture="user" hidden onChange={(e) => {
+          <div className="row">
+            <button onClick={() => setCamera(true)} disabled={act.busy}>📷 Open camera</button>
+            <button className="ghost small" onClick={() => input.current.click()} disabled={act.busy}>No camera? Upload a selfie</button>
+          </div>
+          <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" capture="user" hidden onChange={(e) => {
             const file = e.target.files[0]; e.target.value = ''
-            if (file) act.run(async () => { await upload('/verification/selfie', { challenge, file }); setChallenge(null); reload() })
+            if (file) send(file)
           }} />
         </>
       )}
+      {camera && <SelfieCamera pose={challenge} busy={act.busy} onClose={() => setCamera(false)} onSend={send}
+        onNoCamera={() => { setCamera(false); input.current.click() }} />}
       <Err>{err || act.error}</Err>
+    </div>
+  )
+}
+
+// Live camera (laptop webcam or phone front camera): look, capture, check, send.
+function SelfieCamera({ pose, busy, onClose, onSend, onNoCamera }) {
+  const video = useRef(null)
+  const stream = useRef(null)
+  const [shot, setShot] = useState(null)   // { url, file }
+  const [problem, setProblem] = useState('')
+  useEffect(() => {
+    let live = true
+    if (!navigator.mediaDevices?.getUserMedia) { setProblem("This browser can't open the camera here."); return undefined }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false })
+      .then((s) => {
+        if (!live) { s.getTracks().forEach((t) => t.stop()); return }
+        stream.current = s
+        if (video.current) { video.current.srcObject = s; video.current.play().catch(() => {}) }
+      })
+      .catch((e) => setProblem(e?.name === 'NotAllowedError'
+        ? 'Camera permission was blocked. Allow the camera for this site (the camera icon in the address bar) and try again.'
+        : e?.name === 'NotFoundError' ? 'No camera was found on this device.' : "The camera couldn't start. Close other apps using it and try again."))
+    return () => { live = false; stream.current?.getTracks().forEach((t) => t.stop()) }
+  }, [])
+  useEffect(() => () => { if (shot) URL.revokeObjectURL(shot.url) }, [shot])
+  const capture = () => {
+    const v = video.current
+    if (!v || !v.videoWidth) return
+    const c = document.createElement('canvas')
+    c.width = v.videoWidth; c.height = v.videoHeight
+    c.getContext('2d').drawImage(v, 0, 0)
+    c.toBlob((blob) => {
+      if (!blob) return
+      const file = new File([blob], 'selfie.jpg', { type: 'image/jpeg' })
+      setShot({ url: URL.createObjectURL(blob), file })
+    }, 'image/jpeg', 0.9)
+  }
+  return (
+    <div className="selfie-backdrop" role="dialog" aria-label="Take a selfie">
+      <div className="selfie-box">
+        <div className="spread"><b>Pose: {pose}</b><button className="ghost small" onClick={onClose} aria-label="Close">✕</button></div>
+        {problem ? (
+          <div className="stack">
+            <p className="warn">{problem}</p>
+            <button onClick={onNoCamera}>Upload a selfie instead</button>
+          </div>
+        ) : (
+          <>
+            <div className="selfie-view">
+              {shot ? <img src={shot.url} alt="Your selfie" /> : <video ref={video} playsInline muted autoPlay />}
+              {!shot && <div className="selfie-oval" aria-hidden="true" />}
+            </div>
+            <p className="muted small" style={{ margin: 0 }}>Face in the oval, good light, no sunglasses. Do the pose, then capture.</p>
+            <div className="row" style={{ justifyContent: 'center' }}>
+              {shot
+                ? <><button className="ghost" onClick={() => setShot(null)} disabled={busy}>Retake</button><button onClick={() => onSend(shot.file)} disabled={busy}>{busy ? 'Sending…' : 'Send for review'}</button></>
+                : <button onClick={capture}>📸 Capture</button>}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   )
 }
