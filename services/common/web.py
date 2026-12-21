@@ -17,7 +17,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import request_context
 from .config import settings
 
-logging.basicConfig(level=logging.INFO, format="%(message)s")
+import os
+import traceback
+
+logging.basicConfig(level=getattr(logging, os.environ.get("LOG_LEVEL", "INFO").upper(), logging.INFO),
+                    format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
 
 def create_app(name: str) -> FastAPI:
@@ -30,6 +34,30 @@ def create_app(name: str) -> FastAPI:
 
     log = logging.getLogger(f"access.{name}")
     gate = _Gate(settings.max_inflight, settings.max_queue, settings.queue_wait_seconds)
+    log.info("starting %s (APP_ENV=%s)", name, settings.app_env)
+
+    from fastapi.exceptions import RequestValidationError
+    from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
+    from starlette.exceptions import HTTPException as StarletteHTTPException
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_error(request, exc):
+        """Every refused request is logged with its reason, so problems can be traced (no bodies, no emails)."""
+        level = logging.WARNING if exc.status_code >= 500 else logging.INFO
+        log.log(level, '{"rid":"%s","svc":"%s","refused":%d,"path":"%s","reason":"%s"}', request_context.request_id.get(),
+                name, exc.status_code, request.url.path, str(exc.detail)[:300].replace('"', "'"))
+        if exc.status_code >= 500:
+            from . import errorlog
+            await asyncio.to_thread(errorlog.record, "server", name, str(exc.detail), None, "error",
+                                    request.method, request.url.path, exc.status_code)
+        return await http_exception_handler(request, exc)
+
+    @app.exception_handler(RequestValidationError)
+    async def _bad_input(request, exc):
+        fields = ", ".join(".".join(str(x) for x in e.get("loc", [])[1:]) for e in exc.errors()[:5])
+        log.info('{"rid":"%s","svc":"%s","refused":422,"path":"%s","fields":"%s"}', request_context.request_id.get(),
+                 name, request.url.path, fields)
+        return await request_validation_exception_handler(request, exc)
 
     @app.middleware("http")
     async def request_guard(request, call_next):
@@ -56,8 +84,12 @@ def create_app(name: str) -> FastAPI:
                 except PoolTimeout:
                     log.warning("database busy request_id=%s", rid)
                     response = _busy(rid, processed=request.method not in ("GET", "HEAD"))
-                except Exception:
+                except Exception as e:
                     log.exception("unhandled error request_id=%s", rid)
+                    from . import errorlog
+                    await asyncio.to_thread(errorlog.record, "server", name, f"{type(e).__name__}: {e}",
+                                            traceback.format_exc(), "error", request.method, request.url.path, 500,
+                                            getattr(request.state, "user_id", None))
                     response = JSONResponse({"detail": f"Something went wrong. Reference: {rid[:12]}"}, status_code=500)
                 finally:
                     gate.leave()

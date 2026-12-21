@@ -975,3 +975,26 @@ CREATE TABLE IF NOT EXISTS ai_usage (           -- messages sent to AI per user 
   count    int,
   PRIMARY KEY (user_id, day)
 ) WITH default_time_to_live = 259200;
+
+-- ---------------- error log ----------------
+-- Server errors (with the full stack trace) and errors in people's browsers (a blank or broken page),
+-- kept 30 days. Admin → Error log shows them; each has the request id to find the matching log lines.
+
+CREATE TABLE IF NOT EXISTS error_log (
+  day         date,
+  error_id    timeuuid,
+  source      text,       -- 'server' | 'browser'
+  service     text,       -- e.g. chat-service, or the app for browser errors
+  level       text,       -- 'error' | 'warning'
+  request_id  text,
+  user_id     text,
+  method      text,
+  path        text,       -- no query string
+  status      int,
+  message     text,
+  detail      text,       -- stack trace (trimmed)
+  user_agent  text,
+  created_at  timestamp,
+  PRIMARY KEY (day, error_id)
+) WITH CLUSTERING ORDER BY (error_id DESC)
+  AND default_time_to_live = 2592000;

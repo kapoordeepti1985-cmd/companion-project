@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import json
+import logging
 import threading
 import time
 import uuid
@@ -67,9 +68,11 @@ def _merge_old_pair_chats():
     def run():
         try:
             from .merge_pairs import merge_duplicate_pairs
-            merge_duplicate_pairs()
+            n = merge_duplicate_pairs()
+            if n:
+                logging.getLogger("chat").info("merged %d duplicate chats into one chat per pair", n)
         except Exception:  # never stop the service over a clean-up
-            pass
+            logging.getLogger("chat").exception("merging duplicate chats failed")
     threading.Thread(target=run, daemon=True).start()
 
 

@@ -1,7 +1,9 @@
 """Calls between services, signed with the shared internal token."""
 from __future__ import annotations
 
+import logging
 import threading
+import time
 
 import httpx
 from fastapi import HTTPException
@@ -35,12 +37,21 @@ def _client() -> httpx.Client:
     return _shared
 
 
+log = logging.getLogger("internal")
+
+
 def call(method: str, base: str, path: str, json=None, params=None, ok_404=False):
+    started = time.perf_counter()
     try:
         r = _client().request(method, base.rstrip("/") + path, json=json, params=params,
                               headers={"X-Request-ID": request_context.request_id.get()})
     except httpx.HTTPError as e:
+        log.warning('{"rid":"%s","call":"%s %s%s","error":"%s","ms":%.0f}', request_context.request_id.get(), method,
+                    base, path, e.__class__.__name__, (time.perf_counter() - started) * 1000)
         raise HTTPException(503, f"A service is not reachable: {e.__class__.__name__}")
+    if r.status_code >= 400 and not (r.status_code == 404 and ok_404):
+        log.info('{"rid":"%s","call":"%s %s%s","status":%d,"ms":%.0f}', request_context.request_id.get(), method,
+                 base, path, r.status_code, (time.perf_counter() - started) * 1000)
     if r.status_code == 404 and ok_404:
         return None
     if r.status_code >= 400:

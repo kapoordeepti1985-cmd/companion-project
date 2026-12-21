@@ -185,6 +185,16 @@ chat, and the Booking button in it opens their latest booking. Chats from older 
 merged automatically when the chat service starts (`python -m chat_service.merge_pairs` does it by hand; run it
 once on a live server). The bell at the top shows new replies and updates, also live while the page is open.
 
+## Logs and the error log
+
+* **Admin → Error log**: server errors (with the full stack trace) and crashes in people's browsers (a blank or
+  broken page), last 30 days, searchable. A crashed page shows "Something went wrong" with Reload instead of a blank screen.
+* **Service logs**: every request is one line with its request id, user, path, status and time; refused requests
+  also log the reason; calls between services, AI model failures and background clean-ups are logged too.
+  `docker compose -f deploy/docker-compose.yml logs -f chat` (or auth, profile, match, booking, payment, ai, web).
+  Find one request everywhere: `docker compose -f deploy/docker-compose.yml logs | findstr REQUEST_ID`.
+* More detail: `LOG_LEVEL=DEBUG` in `.env` (default `INFO`). Logs never contain message text, emails or passwords.
+
 ## AI Saathi (Saathi app)
 
 AI characters that chat with signed-in users for free, in Hinglish, Hindi or English (page `/ai-saathi`, and

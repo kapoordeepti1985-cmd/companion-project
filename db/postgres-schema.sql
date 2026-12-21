@@ -1521,6 +1521,40 @@ ALTER TABLE ai_usage ADD COLUMN IF NOT EXISTS count integer;
 ALTER TABLE ai_usage ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 CREATE INDEX IF NOT EXISTS ai_usage_expires_idx ON ai_usage (_expires_at) WHERE _expires_at IS NOT NULL;
 
+CREATE TABLE IF NOT EXISTS error_log (
+  day date NOT NULL,
+  error_id uuid NOT NULL,
+  error_id__t bigint,
+  source text,
+  service text,
+  level text,
+  request_id text,
+  user_id text,
+  method text,
+  path text,
+  status integer,
+  message text,
+  detail text,
+  user_agent text,
+  created_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT error_log_pkey PRIMARY KEY (day, error_id)
+);
+ALTER TABLE error_log ADD COLUMN IF NOT EXISTS source text;
+ALTER TABLE error_log ADD COLUMN IF NOT EXISTS service text;
+ALTER TABLE error_log ADD COLUMN IF NOT EXISTS level text;
+ALTER TABLE error_log ADD COLUMN IF NOT EXISTS request_id text;
+ALTER TABLE error_log ADD COLUMN IF NOT EXISTS user_id text;
+ALTER TABLE error_log ADD COLUMN IF NOT EXISTS method text;
+ALTER TABLE error_log ADD COLUMN IF NOT EXISTS path text;
+ALTER TABLE error_log ADD COLUMN IF NOT EXISTS status integer;
+ALTER TABLE error_log ADD COLUMN IF NOT EXISTS message text;
+ALTER TABLE error_log ADD COLUMN IF NOT EXISTS detail text;
+ALTER TABLE error_log ADD COLUMN IF NOT EXISTS user_agent text;
+ALTER TABLE error_log ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE error_log ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+CREATE INDEX IF NOT EXISTS error_log_expires_idx ON error_log (_expires_at) WHERE _expires_at IS NOT NULL;
+
 -- unique keys that foreign keys point at
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'booking_payments_payment_id_uq') THEN ALTER TABLE booking_payments ADD CONSTRAINT booking_payments_payment_id_uq UNIQUE (payment_id); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_personas_persona_id_uq') THEN ALTER TABLE ai_personas ADD CONSTRAINT ai_personas_persona_id_uq UNIQUE (persona_id); END IF; END $$;

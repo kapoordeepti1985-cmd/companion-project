@@ -16,7 +16,7 @@ PUBLIC = {
     ("GET", "/activities"), ("GET", "/cities"), ("GET", "/services"), ("GET", "/site/settings"),
     ("GET", "/site/states"), ("POST", "/site/pincode"), ("POST", "/site/contact"),
     ("GET", "/membership-plans"), ("POST", "/payments/razorpay/webhook"), ("GET", "/health"),
-    ("GET", "/ai/personas"), ("GET", "/ai/personas/{persona_id}"),
+    ("GET", "/ai/personas"), ("GET", "/ai/personas/{persona_id}"), ("POST", "/client-errors"),
 }
 
 

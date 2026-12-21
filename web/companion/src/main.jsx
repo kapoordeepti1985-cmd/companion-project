@@ -5,9 +5,12 @@ import '@shared/ui.css'
 import { applyBrand } from '@shared/brand.js'
 import { site } from './site.js'
 import App from './App.jsx'
+import ErrorBoundary from '@shared/ErrorBoundary.jsx'
+import { watchErrors } from '@shared/errors.js'
 
 setApp('companion')
+watchErrors()   // crashes in the browser go to Admin → Error log
 // Brand name and contact details are set in Admin → Website settings.
 Promise.all([applyBrand('companion', site), initAuth()]).finally(() => {
-  createRoot(document.getElementById('root')).render(<StrictMode><App /></StrictMode>)
+  createRoot(document.getElementById('root')).render(<StrictMode><ErrorBoundary><App /></ErrorBoundary></StrictMode>)
 })

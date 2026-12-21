@@ -13,7 +13,7 @@ export default function AdminPage({ groups = {}, UserExtra = null }) {
       ['verify', 'Selfie checks', Verifications, '/admin/verifications'],
       ['reports', 'Reports', Reports, '/admin/reports'], ...(groups.people || [])]],
     ['Bookings & money', groups.money || []],
-    ['Support', [['messages', 'Messages', Messages, '/admin/contact'], ['audit', 'Audit log', AuditLog]]],
+    ['Support', [['messages', 'Messages', Messages, '/admin/contact'], ['audit', 'Audit log', AuditLog], ['errors', 'Error log', ErrorLog]]],
     ['Settings', [...(groups.settings || []), ['settings', 'Website settings', SiteSettings]]],
   ].filter(([, items]) => items.length)
   const items = sections.flatMap(([, list]) => list)
@@ -347,6 +347,51 @@ function AuditLog() {
           </tr>
         ))}</tbody>
       </table>
+    </div>
+  )
+}
+
+// Server errors (with stack traces) and crashes in people's browsers, last 30 days.
+function ErrorLog() {
+  const [f, setF] = useState({ days: 3, source: '', q: '' })
+  const [rows, err, reload] = useLoad(() => post('/admin/errors/search', f), [f.days, f.source])
+  const [open, setOpen] = useState(null)
+  return (
+    <div>
+      <p className="muted small">Errors on the server and in people's browsers (blank or broken pages). Each has a request id: search the service logs with it (<code>docker compose -f deploy/docker-compose.yml logs SERVICE | findstr ID</code>).</p>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); reload() }} style={{ marginBottom: '1rem', flexWrap: 'wrap' }}>
+        <select value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })}>
+          <option value="">Server and browser</option><option value="server">Server only</option><option value="browser">Browser only</option>
+        </select>
+        <select value={f.days} onChange={(e) => setF({ ...f, days: Number(e.target.value) })}>
+          {[1, 3, 7, 30].map((d) => <option key={d} value={d}>Last {d} day{d > 1 ? 's' : ''}</option>)}
+        </select>
+        <input value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Search message, page, request id" style={{ flex: 1, minWidth: 180 }} />
+        <button>Search</button>
+      </form>
+      <Err>{err}</Err>
+      {!rows ? <Loading /> : !rows.length ? <p className="muted">No errors. 🎉</p> : (
+        <div style={{ overflowX: 'auto' }}>
+          <table className="admin-table">
+            <thead><tr><th>When</th><th>Where</th><th>Error</th><th>Page / API</th><th>Request</th></tr></thead>
+            <tbody>{rows.map((r) => (
+              <tr key={r.error_id} onClick={() => setOpen(open === r.error_id ? null : r.error_id)} style={{ cursor: 'pointer', verticalAlign: 'top' }}>
+                <td className="small" style={{ whiteSpace: 'nowrap' }}>{when(r.created_at)}</td>
+                <td className="small"><span className="tag">{r.source}</span> {r.service}</td>
+                <td className="small" style={{ maxWidth: 420 }}>
+                  <b className={r.level === 'error' ? 'warn' : ''}>{r.message}</b>
+                  {open === r.error_id && (<>
+                    {r.detail && <pre style={{ whiteSpace: 'pre-wrap', fontSize: '.72rem', maxHeight: 300, overflow: 'auto', background: 'var(--bg)', padding: '.5rem', borderRadius: 8 }}>{r.detail}</pre>}
+                    <div className="muted">User {r.user_id || '-'} · {r.user_agent || ''}</div>
+                  </>)}
+                </td>
+                <td className="small">{r.method} {r.path}{r.status ? ` → ${r.status}` : ''}</td>
+                <td className="small"><code>{(r.request_id || '').slice(0, 12)}</code></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
     </div>
   )
 }

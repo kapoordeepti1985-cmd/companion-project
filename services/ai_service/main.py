@@ -15,7 +15,9 @@ from fastapi import Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from common import audit
+import logging
+
+from common import audit, errorlog
 from common.config import settings
 from common.security import CurrentUser, current_user, require_admin
 from common.store import get_store
@@ -25,6 +27,7 @@ from . import llm, safety
 from .personas import DEFAULT_PERSONAS
 
 app = create_app("ai-service")
+log = logging.getLogger("ai")
 APP = "companion"
 STYLES = ("caring", "cheerful", "calm", "funny", "thoughtful")
 DEFAULT_DAILY = 50
@@ -330,7 +333,10 @@ async def send(persona_id: uuid.UUID, body: SendIn, user: CurrentUser = Depends(
         else:
             rows = await run_in_threadpool(_history, user.user_id, persona_id, settings.ai_history_messages)
             reply, flagged, model = await write_reply(p, rows, text)
-    except llm.AIUnavailable:
+    except llm.AIUnavailable as e:
+        log.warning('{"ai_unavailable":"%s","provider":"%s","model":"%s"}', e, settings.ai_provider, settings.ai_model)
+        await run_in_threadpool(errorlog.record, "server", "ai-service", f"AI model gave no reply: {e}", None, "warning",
+                                "POST", "/ai/chats/{persona_id}/messages", 503, str(user.user_id))
         await run_in_threadpool(_give_back, user.user_id)
         rahi = "rahi" if p.get("gender") == "female" else "raha"
         raise HTTPException(503, f"{p['name']} abhi jawab nahi de pa {rahi}. Thodi der baad dobara bhejiye.") from None
