@@ -596,6 +596,8 @@ CREATE TABLE IF NOT EXISTS booking_payments (
   status               text,
   captured_at          timestamp,
   created_at           timestamp,
+  method               text,      -- 'razorpay' | 'test_card' (test mode) | 'none' (online payments off); older rows: manual UPI
+  card_last4           text,      -- test card payments only: last 4 digits, never the full number
   PRIMARY KEY (booking_id, payment_id)
 );
 
@@ -860,7 +862,7 @@ CREATE TABLE IF NOT EXISTS payment_settings (      -- set by admins; Razorpay ke
   app               text PRIMARY KEY,
   razorpay_enabled  boolean,
   razorpay_mode     text,      -- 'test' | 'live'
-  booking_method    text,      -- 'razorpay' | 'manual_upi'
+  booking_method    text,      -- always 'razorpay' now (manual UPI checking was removed)
   credits_per_chat  int,
   test_payments     boolean,   -- plans activate without real money (never while Razorpay is live)
   updated_by        uuid,

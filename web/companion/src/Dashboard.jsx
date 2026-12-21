@@ -5,6 +5,7 @@ import { useAuth } from '@shared/auth.jsx'
 import { dayLabel, indiaDay, rupees, when } from '@shared/format.js'
 import { Err, Loading, useAction, useLoad } from '@shared/ui.jsx'
 import './dashboard.css'
+import { TransactionList } from './Transactions.jsx'
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const TABS = [['services', 'Rate & services'], ['hours', 'Free hours'], ['payout', 'Payments']]
@@ -291,6 +292,8 @@ function Payout({ current, onSaved }) {
       <label>UPI ID<input required value={v} onChange={(e) => setUpi(e.target.value)} placeholder="yourname@okaxis" style={{ maxWidth: 360 }} /></label>
       <div className="row"><button className="dash-btn" disabled={act.busy || upi === null}>Save UPI ID</button>{current && upi === null && <span className="ok">Saved ✓</span>}</div>
       <Err>{act.error}</Err>
+      <h3 style={{ marginBottom: 0 }}>Your earnings</h3>
+      <TransactionList />
     </form>
   )
 }

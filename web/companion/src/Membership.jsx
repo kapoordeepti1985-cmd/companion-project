@@ -127,7 +127,7 @@ function Checkout({ plan, user, test, onClose, onDone }) {
 }
 
 // Test mode only: a card form that accepts any number. Only the last 4 digits are sent to the server.
-function TestCard({ plan, pay, onBack }) {
+export function TestCard({ plan, pay, onBack }) {
   const [c, setC] = useState({ number: '', exp: '', cvv: '', name: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -152,7 +152,7 @@ function TestCard({ plan, pay, onBack }) {
       <label>Name on card<input autoComplete="off" value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} required /></label>
       <Err>{error}</Err>
       <button className="wide-btn" disabled={busy}>{busy ? 'Processing payment…' : `Pay ${rupees(plan.price_paise)}`}</button>
-      <button type="button" className="ghost" onClick={onBack} disabled={busy}>← Back</button>
+      {onBack && <button type="button" className="ghost" onClick={onBack} disabled={busy}>← Back</button>}
     </form>
   )
 }

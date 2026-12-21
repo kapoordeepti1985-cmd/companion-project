@@ -1,4 +1,4 @@
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AfterSignIn, AuthProvider, SignIn, useAuth } from '@shared/auth.jsx'
 import Chats from '@shared/Chat.jsx'
 import ProfileEditor from '@shared/Profile.jsx'
@@ -11,9 +11,12 @@ import CompanionDetail from './CompanionDetail.jsx'
 import Bookings, { BookingDetail } from './Bookings.jsx'
 import Dashboard from './Dashboard.jsx'
 import Membership from './Membership.jsx'
+import Transactions from './Transactions.jsx'
 import { adminGroups, UserActivity } from './AdminTabs.jsx'
 import { AiChat, AiHome, AiList } from './AiSaathi.jsx'
 import SiteLayout from '@shared/site/Layout.jsx'
+import { get, post } from '@shared/api.js'
+import { Err, useAction, useLoad } from '@shared/ui.jsx'
 
 export default function App() {
   return <AuthProvider><BrowserRouter><Site /></BrowserRouter></AuthProvider>
@@ -46,7 +49,7 @@ function Gate() {
   const isCompanion = user.role === 'companion'
   const links = isCompanion
     ? [['/', 'Dashboard'], ['/my-bookings', 'Bookings'], ['/chats', 'Chats'], ['/profile', 'Profile']]
-    : [['/', 'Explore'], ['/my-bookings', 'My bookings'], ['/chats', 'Chats'], ['/ai-chats', 'AI Saathi'], ['/membership', 'Membership'], ['/profile', 'Profile']]
+    : [['/', 'Explore'], ['/my-bookings', 'My bookings'], ['/chats', 'Chats'], ['/ai-chats', 'AI Saathi'], ['/membership', 'Membership'], ['/transactions', 'Payments'], ['/profile', 'Profile']]
   return (
     <Shell title={site.brand} links={links}>
       <Routes>
@@ -58,6 +61,7 @@ function Gate() {
         <Route path="/chats/:id" element={<BookingChats />} />
         <Route path="/profile" element={<ProfileEditor />} />
         <Route path="/ai-chats" element={<AiHome />} />
+        <Route path="/transactions" element={<Transactions />} />
         <Route path="/ai-saathi/:id" element={<AiChat />} />
         <Route path="/signin" element={<AfterSignIn />} />
         {!isCompanion && <Route path="/membership" element={<Membership />} />}
@@ -77,6 +81,24 @@ function AiSignIn() {
 function BookingChats() {
   return (
     <Chats emptyText="Message a companion or send a booking request to start a chat."
-      headerExtra={(conv) => conv.booking_id && <Link to={`/my-bookings/${conv.booking_id}`}><button className="ghost small">Booking</button></Link>} />
+      headerExtra={(conv) => <>
+        {conv.booking_id && <Link to={`/my-bookings/${conv.booking_id}`}><button className="ghost small">Booking</button></Link>}
+        {conv.other_user_id && <ProfileAiButton userId={conv.other_user_id} name={conv.other_name} />}
+      </>} />
   )
+}
+
+function ProfileAiButton({ userId, name }) {
+  const nav = useNavigate()
+  const [profile] = useLoad(() => get(`/profiles/${userId}`), [userId])
+  const act = useAction()
+  if (!profile) return null
+  const enabled = !!profile.ai_simulation_enabled
+  return <>
+    <button className="ghost small" disabled={!enabled || act.busy} title={enabled ? '' : 'The profile owner has not enabled an AI simulation'} onClick={() => act.run(async () => {
+      await post(`/ai/profile-simulations/${userId}`)
+      nav(`/ai-saathi/${userId}`)
+    })}>{act.busy ? 'Opening AI…' : enabled ? `AI simulation of ${name}` : 'AI simulation unavailable'}</button>
+    <Err>{act.error}</Err>
+  </>
 }

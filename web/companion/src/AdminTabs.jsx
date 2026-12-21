@@ -52,32 +52,6 @@ function CareApprovals() {
     </div>
   )
 }
-
-function Payments() {
-  const [rows, err, reload] = useLoad(() => get('/admin/payments?status=submitted'))
-  const act = useAction()
-  if (err) return <Err>{err}</Err>
-  if (!rows) return <Loading />
-  return (
-    <div className="card">
-      <p className="small muted">Open your UPI app or bank statement. Confirm only when a payment with this exact amount and reference (UTR) has arrived.</p>
-      {!rows.length && <p className="muted">No payments to check.</p>}
-      <table><tbody>
-        {rows.map((r) => (
-          <tr key={r.booking_id}>
-            <td>{when(r.created_at)}</td><td><b>{rupees(r.amount_paise)}</b></td><td>UTR {r.reference}</td>
-            <td className="row">
-              <button className="small" disabled={act.busy} onClick={() => act.run(async () => { await post(`/admin/payments/${r.booking_id}/confirm`); reload() })}>It arrived</button>
-              <button className="small ghost" disabled={act.busy} onClick={() => act.run(async () => { await post(`/admin/payments/${r.booking_id}/reject`, { reason: prompt('Reason shown to the customer', "We couldn't find this payment") || "We couldn't find this payment" }); reload() })}>Not found</button>
-            </td>
-          </tr>
-        ))}
-      </tbody></table>
-      <Err>{act.error}</Err>
-    </div>
-  )
-}
-
 function Payouts() {
   const [rows, err, reload] = useLoad(() => get('/admin/payouts?status=held'))
   const act = useAction()
@@ -159,7 +133,6 @@ function Disputes() {
 export const adminTabs = [
   ['kyc', 'Companions', Kyc, '/admin/companions?status=pending'],
   ['care', 'Care services', CareApprovals, '/admin/service-approvals'],
-  ['payments', 'Payments to check', Payments, '/admin/payments?status=submitted'],
   ['payouts', 'Payouts', Payouts, '/admin/payouts?status=held'],
   ['refunds', 'Refunds', Refunds, '/admin/refunds?status=pending'],
   ['disputes', 'Disputes', Disputes, '/admin/disputes'],
@@ -417,7 +390,7 @@ function Plans() {
   )
 }
 
-// Razorpay on/off, test or live, how booking payments are taken, and the credit cost of a chat.
+// Razorpay on/off, test or live, test payments, and the credit cost of a chat.
 function PaymentSettings() {
   const [st, err, reload] = useLoad(() => get('/admin/payment-settings'))
   const [f, setF] = useState(null)
@@ -425,7 +398,7 @@ function PaymentSettings() {
   const act = useAction()
   if (err) return <Err>{err}</Err>
   if (!st) return <Loading />
-  const v = f || { razorpay_enabled: !!st.razorpay_enabled, razorpay_mode: st.razorpay_mode || 'test', booking_method: st.booking_method || 'manual_upi', credits_per_chat: st.credits_per_chat ?? 1, test_payments: !!st.test_payments }
+  const v = f || { razorpay_enabled: !!st.razorpay_enabled, razorpay_mode: st.razorpay_mode || 'test', credits_per_chat: st.credits_per_chat ?? 1, test_payments: !!st.test_payments }
   const set = (k, val) => { setOk(false); setF({ ...v, [k]: val }) }
   const keys = st.keys || {}
   return (
@@ -446,11 +419,7 @@ function PaymentSettings() {
           <option value="test">Test (no real money)</option><option value="live">Live (real payments)</option>
         </select>
       </label>
-      <label>Booking payments
-        <select value={v.booking_method} onChange={(e) => set('booking_method', e.target.value)}>
-          <option value="manual_upi">UPI to your UPI ID, checked by hand</option><option value="razorpay">Razorpay checkout (automatic)</option>
-        </select>
-      </label>
+      <p className="small muted">Plans and bookings are paid online only: through Razorpay when it is on, or with a test card while test payments are on. Every payment is checked automatically and shows in Booking payments and Membership payments.</p>
       <h3 style={{ margin: '.5rem 0 0' }}>Chat credits</h3>
       <label>Credits needed to start a chat with someone new<input type="number" min={0} max={100} value={v.credits_per_chat} onChange={(e) => set('credits_per_chat', e.target.value)} style={{ width: 120 }} /></label>
       <p className="small muted">Going back to a chat that is already open is free. Booking chats are free.</p>
@@ -511,7 +480,6 @@ export const adminGroups = {
     ['bookings', 'All bookings', AllBookings],
     ['allpayments', 'Booking payments', AllPayments],
     ['memberships', 'Membership payments', MembershipOrders],
-    ['payments', 'UPI payments to check', Payments, '/admin/payments?status=submitted'],
     ['payouts', 'Payouts to companions', Payouts, '/admin/payouts?status=held'],
     ['refunds', 'Refunds', Refunds, '/admin/refunds?status=pending'],
     ['disputes', 'Disputes', Disputes, '/admin/disputes'],

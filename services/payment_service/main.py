@@ -22,7 +22,7 @@ from .providers import UPI_RE, provider, upi_link
 
 app = create_app("payment-service")
 
-from .membership import razorpay_live, router as membership_router  # noqa: E402
+from .membership import razorpay_live, router as membership_router, test_payments_on  # noqa: E402
 
 app.include_router(membership_router)
 OPEN = ("created", "submitted", "captured")
@@ -43,27 +43,40 @@ def _set_status(p: dict, status: str, extra: dict | None = None, reference: str 
                                     "reference": reference if reference is not None else p.get("provider_payment_id")})
 
 
+def booking_method() -> tuple[str, str]:
+    """How bookings are paid now: Razorpay (automatic), a test card while testing, or 'none' when neither is on.
+    Manual UPI (people typing a UTR that an admin checks by hand) is no longer offered."""
+    on, mode = razorpay_live()
+    if on:
+        return "razorpay", mode
+    if test_payments_on():
+        return "test_card", "test"
+    return "none", mode
+
+
+def _method_of(p: dict) -> str:
+    if p.get("method"):
+        return p["method"]
+    return "razorpay" if (p.get("provider_order_id") or "").startswith("order_") else "upi"
+
+
 def _payment_out(p: dict | None, include_instructions: bool) -> dict | None:
     if not p:
         return None
     out = jsonable(p)
-    is_rz = (p.get("provider_order_id") or "").startswith("order_")
-    out["provider"] = "razorpay" if is_rz else settings.payment_provider
-    if include_instructions and p["status"] in ("created", "submitted"):
-        if is_rz:
+    method = _method_of(p)
+    out["method"] = out["provider"] = method
+    if include_instructions and p["status"] == "created":
+        if method == "razorpay":
             on, mode = razorpay_live()
             kid, _ = razorpay.keys(mode)
             out["instructions"] = {"method": "razorpay", "key": kid, "order_id": p["provider_order_id"],
                                    "amount_paise": p["amount_paise"], "currency": "INR"}
+        elif method == "test_card":
+            out["instructions"] = {"method": "test_card", "amount_paise": p["amount_paise"]}
         else:
-            out["instructions"] = provider().create(str(p["booking_id"]), p["amount_paise"])["instructions"]
+            out["instructions"] = {"method": "none"}
     return out
-
-
-def _booking_via_razorpay() -> tuple[bool, str]:
-    from .membership import pay_settings
-    on, mode = razorpay_live()
-    return on and pay_settings().get("booking_method") == "razorpay", mode
 
 
 def _booking(booking_id) -> dict:
@@ -93,21 +106,24 @@ def create_payment(body: CreateIn):
     p = _latest(body.booking_id)
     if p and p["status"] in OPEN:
         return _payment_out(p, False)
-    use_rz, mode = _booking_via_razorpay()
-    if use_rz:
-        rz = razorpay.create_order(mode, body.amount_paise, f"bk_{body.booking_id.hex[:20]}",
-                                   {"booking_id": str(body.booking_id)})
-        res = {"provider_order_id": rz["id"]}
+    return _payment_out(_new_payment(body.booking_id, body.amount_paise), False)
+
+
+def _new_payment(booking_id: uuid.UUID, amount_paise: int) -> dict:
+    s, pid, t = get_store(), new_id(), now()
+    method, mode = booking_method()
+    if method == "razorpay":
+        rz = razorpay.create_order(mode, amount_paise, f"bk_{booking_id.hex[:20]}", {"booking_id": str(booking_id)})
+        order_id = rz["id"]
     else:
-        res = provider().create(str(body.booking_id), body.amount_paise)
-    pid, t = new_id(), now()
-    row = {"booking_id": body.booking_id, "payment_id": pid, "provider_order_id": res["provider_order_id"],
-           "amount_paise": body.amount_paise, "fee_paise": 0, "status": "created", "created_at": t}
+        order_id = f"{method}_{pid.hex}"
+    row = {"booking_id": booking_id, "payment_id": pid, "provider_order_id": order_id, "amount_paise": amount_paise,
+           "fee_paise": 0, "status": "created", "created_at": t, "method": method}
     s.insert("booking_payments", row)
-    s.insert("payments_by_provider_order", {"provider_order_id": res["provider_order_id"], "booking_id": body.booking_id, "payment_id": pid})
-    s.insert("payments_by_status", {"status": "created", "created_at": t, "booking_id": body.booking_id,
-                                    "payment_id": pid, "amount_paise": body.amount_paise})
-    return _payment_out(row, False)
+    s.insert("payments_by_provider_order", {"provider_order_id": order_id, "booking_id": booking_id, "payment_id": pid})
+    s.insert("payments_by_status", {"status": "created", "created_at": t, "booking_id": booking_id,
+                                    "payment_id": pid, "amount_paise": amount_paise})
+    return row
 
 
 @app.get("/internal/payments/{booking_id}", dependencies=[Depends(require_internal)])
@@ -208,32 +224,43 @@ def payment_for_booking(booking_id: uuid.UUID, user: CurrentUser = Depends(curre
     if str(user.user_id) not in (b["seeker_id"], b["companion_id"]):
         raise HTTPException(404, "Not found")
     p = _latest(booking_id)
-    out = _payment_out(p, include_instructions=str(user.user_id) == b["seeker_id"] and b["status"] == "accepted")
+    is_seeker = str(user.user_id) == b["seeker_id"]
+    if is_seeker and b["status"] == "accepted" and p and p["status"] == "created" and _method_of(p) != booking_method()[0]:
+        _set_status(p, "replaced")   # payment settings changed since: start a payment the current way
+        p = _new_payment(booking_id, p["amount_paise"])
+    out = _payment_out(p, include_instructions=is_seeker and b["status"] == "accepted")
     payout = get_store().get("payouts", {"booking_id": booking_id})
     return {"payment": out, "payout": jsonable(payout) if str(user.user_id) == b["companion_id"] else None,
             "booking_status": b["status"], "pay_by": b.get("pay_by")}
 
 
-class ReferenceIn(BaseModel):
-    reference: str
+class TestCardIn(BaseModel):
+    card_last4: str = Field(pattern=r"^\d{4}$")   # the full number never leaves the browser
 
 
-@app.post("/payments/booking/{booking_id}/reference")
-def submit_reference(booking_id: uuid.UUID, body: ReferenceIn, user: CurrentUser = Depends(current_user)):
+@app.post("/payments/booking/{booking_id}/test-card")
+def pay_with_test_card(booking_id: uuid.UUID, body: TestCardIn, user: CurrentUser = Depends(current_user)):
+    """Test mode only (no money moves). A test card ending 0002 is declined."""
     b = _booking(booking_id)
     if str(user.user_id) != b["seeker_id"]:
         raise HTTPException(403, "Only the person who booked can pay")
     if b["status"] != "accepted":
         raise HTTPException(409, f"This booking is {b['status']}, so it can't be paid now")
+    if booking_method()[0] != "test_card":
+        raise HTTPException(400, "Test payments are switched off")
     p = _latest(booking_id)
-    if not p or p["status"] not in ("created", "submitted"):
-        raise HTTPException(409, "There is no payment waiting for this booking")
-    prov = provider()
-    ref = prov.check_reference(body.reference)
-    _set_status(p, "submitted", {"provider_payment_id": ref}, reference=ref)
-    if prov.auto_confirm:
-        return confirm_payment(booking_id, None)
-    return {"status": "submitted", "message": "Thanks. Your payment will be checked and confirmed soon."}
+    if not p or p["status"] != "created" or _method_of(p) != "test_card":
+        raise HTTPException(409, "There is no payment waiting for this booking. Refresh the page.")
+    if body.card_last4 == "0002":
+        raise HTTPException(402, "Card declined (test card ending 0002). Try any other number.")
+    ref = f"test_pay_{p['payment_id'].hex[:14]}"
+    _set_status(p, "submitted", {"provider_payment_id": ref, "card_last4": body.card_last4}, reference=ref)
+    return confirm_payment(booking_id, None)
+
+
+@app.post("/payments/booking/{booking_id}/reference")
+def submit_reference(booking_id: uuid.UUID, user: CurrentUser = Depends(current_user)):
+    raise HTTPException(410, "Paying by UPI reference is no longer used. Pay online on the booking page.")
 
 
 class RazorpayDoneIn(BaseModel):
@@ -269,6 +296,65 @@ def razorpay_done(booking_id: uuid.UUID, body: RazorpayDoneIn, user: CurrentUser
     if not razorpay.signature_ok(mode, body.razorpay_order_id, body.razorpay_payment_id, body.razorpay_signature):
         raise HTTPException(400, "Payment could not be verified")
     return razorpay_booking_paid(body.razorpay_order_id, body.razorpay_payment_id)
+
+
+# ---------------- a person's transaction history ----------------
+
+def _method_label(method: str | None, last4: str | None = None, mode: str | None = None) -> str:
+    if method == "razorpay":
+        return "Razorpay" + (" (test)" if mode == "test" else "")
+    if method in ("test_card",):
+        return f"Test card •••• {last4}" if last4 else "Test card"
+    if method == "test":
+        return "Test payment"
+    if method == "upi":
+        return "UPI"
+    return method or ""
+
+
+@app.get("/payments/history")
+def history(user: CurrentUser = Depends(current_user)):
+    """Everything this person paid, got back or earned: plans, bookings, refunds, payouts. Newest first."""
+    s, items = get_store(), []
+    for r in s.select("membership_orders_by_user", {"user_id": user.user_id}, limit=200):
+        o = s.get("membership_orders", {"order_id": r["order_id"]})
+        if not o or o["status"] == "created":
+            continue
+        items.append({"kind": "membership", "title": f"{o['plan_name']} plan", "amount_paise": o["amount_paise"],
+                      "status": {"paid": "paid", "failed": "failed", "refunded": "refunded"}.get(o["status"], o["status"]),
+                      "at": (o.get("paid_at") or o["created_at"]).isoformat(), "reference": o.get("provider_payment_id"),
+                      "method": _method_label("test_card" if o.get("provider") == "test_card" else o.get("provider"), o.get("card_last4"), o.get("mode")),
+                      "direction": "out", "order_id": str(o["order_id"])})
+    role = "companion" if user.role == "companion" else "seeker"
+    for b in internal.get(settings.booking_url, f"/internal/bookings/by-user/{user.user_id}", params={"role": role}):
+        bid = uuid.UUID(b["booking_id"])
+        title = f"{b['activity_name']} with {b['other_name'] or 'a companion'}"
+        if role == "seeker":
+            for p in s.select("booking_payments", {"booking_id": bid}):
+                if p["status"] not in ("captured", "submitted", "refunded"):
+                    continue
+                items.append({"kind": "booking", "title": title, "amount_paise": p["amount_paise"],
+                              "status": "paid" if p["status"] == "captured" else p["status"],
+                              "at": (p.get("captured_at") or p["created_at"]).isoformat(), "reference": p.get("provider_payment_id"),
+                              "method": _method_label(_method_of(p), p.get("card_last4")), "direction": "out",
+                              "booking_id": b["booking_id"], "booking_at": b["starts_at"]})
+                for rf in s.select("refunds_by_payment", {"payment_id": p["payment_id"]}):
+                    items.append({"kind": "refund", "title": f"Refund: {title}", "amount_paise": rf["amount_paise"],
+                                  "status": "refunded" if rf["status"] == "sent" else "refund pending",
+                                  "at": rf["created_at"].isoformat(), "reference": rf.get("provider_refund_id"),
+                                  "method": rf.get("reason") or "", "direction": "in", "booking_id": b["booking_id"]})
+        else:
+            po = s.get("payouts", {"booking_id": bid})
+            if po:
+                items.append({"kind": "payout", "title": f"Earning: {title}", "amount_paise": po["amount_paise"],
+                              "status": {"released": "paid to you", "held": "scheduled", "pending": "scheduled"}.get(po["status"], po["status"]) if not po.get("on_hold") else "on hold",
+                              "at": (po.get("release_after") or now()).isoformat(), "reference": po.get("provider_transfer_id"),
+                              "method": "UPI payout", "direction": "in", "booking_id": b["booking_id"], "booking_at": b["starts_at"]})
+    items.sort(key=lambda x: x["at"], reverse=True)
+    paid = sum(i["amount_paise"] for i in items if i["direction"] == "out" and i["status"] == "paid")
+    back = sum(i["amount_paise"] for i in items if i["kind"] == "refund" and i["status"] == "refunded")
+    earned = sum(i["amount_paise"] for i in items if i["kind"] == "payout" and i["status"] == "paid to you")
+    return {"items": items, "totals": {"paid_paise": paid, "refunded_paise": back, "earned_paise": earned}}
 
 
 class PayoutAccountIn(BaseModel):

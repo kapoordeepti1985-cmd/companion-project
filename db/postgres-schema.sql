@@ -915,6 +915,8 @@ CREATE TABLE IF NOT EXISTS booking_payments (
   status text,
   captured_at timestamptz,
   created_at timestamptz,
+  method text,
+  card_last4 text,
   _expires_at timestamptz,
   CONSTRAINT booking_payments_pkey PRIMARY KEY (booking_id, payment_id)
 );
@@ -925,6 +927,8 @@ ALTER TABLE booking_payments ADD COLUMN IF NOT EXISTS fee_paise bigint;
 ALTER TABLE booking_payments ADD COLUMN IF NOT EXISTS status text;
 ALTER TABLE booking_payments ADD COLUMN IF NOT EXISTS captured_at timestamptz;
 ALTER TABLE booking_payments ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE booking_payments ADD COLUMN IF NOT EXISTS method text;
+ALTER TABLE booking_payments ADD COLUMN IF NOT EXISTS card_last4 text;
 ALTER TABLE booking_payments ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS payments_by_provider_order (

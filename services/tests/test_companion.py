@@ -75,9 +75,12 @@ def test_companion_booking_end_to_end(clients, monkeypatch):
     r = b.post(f"/bookings/{bk1['booking_id']}/accept", headers=H(comp), json={})
     assert r.json()["status"] == "accepted"
     info = pay.get(f"/payments/booking/{bk1['booking_id']}", headers=H(seeker)).json()
-    assert info["payment"]["instructions"]["qr"].startswith("data:image/svg+xml")
-    assert pay.post(f"/payments/booking/{bk1['booking_id']}/reference", headers=H(seeker), json={"reference": "12345"}).status_code == 400
-    r = pay.post(f"/payments/booking/{bk1['booking_id']}/reference", headers=H(seeker), json={"reference": "123456789012"})
+    assert info["payment"]["instructions"]["method"] == "test_card"   # test mode: no Razorpay keys, test payments on
+    # manual UPI (typing a UTR that an admin checks) is gone
+    assert pay.post(f"/payments/booking/{bk1['booking_id']}/reference", headers=H(seeker), json={"reference": "123456789012"}).status_code == 410
+    assert pay.post(f"/payments/booking/{bk1['booking_id']}/test-card", headers=H(seeker), json={"card_last4": "0002"}).status_code == 402
+    assert pay.post(f"/payments/booking/{bk1['booking_id']}/test-card", headers=H(other), json={"card_last4": "4242"}).status_code == 403
+    r = pay.post(f"/payments/booking/{bk1['booking_id']}/test-card", headers=H(seeker), json={"card_last4": "4242"})
     assert r.json()["booking_status"] == "paid", r.text
 
     starts = dt.datetime.fromisoformat(bk1["starts_at"])
@@ -99,16 +102,10 @@ def test_companion_booking_end_to_end(clients, monkeypatch):
     d = b.get(f"/companions/{cid}", headers=H(other)).json()
     assert d["rating_avg"] == 5 and d["reviews"][0]["body"] == "Lovely chat"
 
-    # manual UPI: admin confirms, then the seeker cancels early and gets a full refund
-    monkeypatch.setattr(settings, "payment_provider", "manual_upi")
+    # paid online, then the seeker cancels early and gets a full refund
     bk2 = b.post("/bookings", headers=H(other), json={**base, "day": DAY2, "activity_slug": "coffee_conversation", "start": "16:00", "hours": 1}).json()
     b.post(f"/bookings/{bk2['booking_id']}/accept", headers=H(comp), json={})
-    info = pay.get(f"/payments/booking/{bk2['booking_id']}", headers=H(other)).json()
-    assert info["payment"]["instructions"]["upi_id"] == "owner@okbank"
-    assert "upi://pay?pa=owner%40okbank" in info["payment"]["instructions"]["upi_link"]
-    assert pay.post(f"/payments/booking/{bk2['booking_id']}/reference", headers=H(other), json={"reference": "111122223333"}).json()["status"] == "submitted"
-    assert any(x["booking_id"] == bk2["booking_id"] for x in pay.get("/admin/payments", headers=H(admin)).json())
-    assert pay.post(f"/admin/payments/{bk2['booking_id']}/confirm", headers=H(admin)).json()["booking_status"] == "paid"
+    assert pay.post(f"/payments/booking/{bk2['booking_id']}/test-card", headers=H(other), json={"card_last4": "1111"}).json()["booking_status"] == "paid"
     r = b.post(f"/bookings/{bk2['booking_id']}/cancel", headers=H(other), json={"reason": "plans changed"}).json()
     assert r["status"] == "cancelled" and r["refund_paise"] == 50000
     refunds = pay.get("/admin/refunds", headers=H(admin)).json()
@@ -116,11 +113,19 @@ def test_companion_booking_end_to_end(clients, monkeypatch):
     assert pay.post(f"/admin/refunds/{ref['refund_id']}/mark-sent", headers=H(admin), json={"reference": "UTR555"}).json()["status"] == "sent"
     assert "16:00" in b.get(f"/companions/{cid}/slots?day={DAY2}", headers=H(other)).json()["free_starts"]  # slot freed
 
+    # transaction history: what each person paid, got back and earned
+    hist = pay.get("/payments/history", headers=H(other)).json()
+    kinds = {(i["kind"], i["status"]) for i in hist["items"]}
+    assert ("booking", "paid") in kinds and ("refund", "refunded") in kinds and ("membership", "paid") in kinds
+    assert any(i["method"] == "Test card •••• 1111" for i in hist["items"])
+    assert hist["totals"]["refunded_paise"] == 50000
+    earn = pay.get("/payments/history", headers=H(comp)).json()
+    assert any(i["kind"] == "payout" and i["status"] == "paid to you" and i["amount_paise"] == 80000 for i in earn["items"])
+
     # no-show dispute settled half and half
-    monkeypatch.setattr(settings, "payment_provider", "mock")
     bk3 = b.post("/bookings", headers=H(seeker), json={**base, "day": DAY3, "activity_slug": "coffee_conversation", "start": "11:00", "hours": 2}).json()
     b.post(f"/bookings/{bk3['booking_id']}/accept", headers=H(comp), json={})
-    pay.post(f"/payments/booking/{bk3['booking_id']}/reference", headers=H(seeker), json={"reference": "999988887777"})
+    pay.post(f"/payments/booking/{bk3['booking_id']}/test-card", headers=H(seeker), json={"card_last4": "4242"})
     starts = dt.datetime.fromisoformat(bk3["starts_at"])
     monkeypatch.setattr(bk, "now", lambda: starts + dt.timedelta(minutes=45))
     assert b.post(f"/bookings/{bk3['booking_id']}/dispute", headers=H(seeker), json={"reason": "companion did not come"}).json()["status"] == "disputed"

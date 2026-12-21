@@ -165,6 +165,19 @@ The services create and update the tables on start-up, once per schema version.
 `SIGNUPS_ARE_TEST=false`, Admin → Payments: test payments **off**, Razorpay Live keys, and a backup plan for the
 `pgdata` volume (e.g. a daily `pg_dump`).
 
+## How people pay (Saathi app)
+
+Plans and bookings are paid **online only**, so every payment is checked automatically and has a reference:
+
+* **Razorpay** (Admin → Payments & Razorpay, keys in `.env`): UPI, cards, net banking and wallets inside Razorpay
+  Checkout. The page and the webhook both confirm the payment; no one checks payments by hand.
+* **Test payments** (while setting up): a test card form, no money moves. Any number works; a card ending 0002 is declined.
+* Paying a UPI ID and typing the UTR for an admin to check has been removed.
+
+Everyone sees their history in **Payments** (`/transactions`): plans, booking payments, refunds, with the payment
+reference. Companions see their earnings in Dashboard → Payments. Admins see everything in Booking payments and
+Membership payments. Companions are still paid out to their UPI ID (Admin → Payouts).
+
 ## Meeting place and Google Maps (Saathi app)
 
 A booking needs the full meeting place: place name, full address, area, city and pincode (state and district come

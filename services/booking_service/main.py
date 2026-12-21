@@ -778,6 +778,29 @@ def resolve_dispute(booking_id: uuid.UUID, body: ResolveIn, admin: CurrentUser =
 
 # ---------------- internal ----------------
 
+@app.get("/internal/bookings/by-user/{user_id}", dependencies=[Depends(require_internal)])
+def internal_bookings_of(user_id: uuid.UUID, role: str = "seeker"):
+    """For the transaction history: a person's bookings with the other person's name."""
+    s = get_store()
+    rows = s.select("bookings_by_companion" if role == "companion" else "bookings_by_seeker",
+                    {"companion_id" if role == "companion" else "seeker_id": user_id}, limit=500)
+    out, others = [], set()
+    for r in rows:
+        b = s.get("bookings", {"booking_id": r["booking_id"]})
+        if not b:
+            continue
+        other = b["seeker_id"] if role == "companion" else b["companion_id"]
+        others.add(str(other))
+        out.append({"booking_id": str(b["booking_id"]), "status": b["status"], "starts_at": b["starts_at"].isoformat(),
+                    "activity_name": (catalogue.get(b["activity_slug"]) or {}).get("name", b["activity_slug"]),
+                    "other_id": str(other), "amount_paise": b["amount_paise"],
+                    "payout_paise": b["amount_paise"] - (b["commission_paise"] or 0)})
+    names = internal.post(settings.profile_url, "/internal/profiles/batch", {"ids": sorted(others)}) if others else {}
+    for o in out:
+        o["other_name"] = (names.get(o["other_id"]) or {}).get("display_name", "")
+    return out
+
+
 @app.get("/internal/bookings/{booking_id}", dependencies=[Depends(require_internal)])
 def internal_booking(booking_id: uuid.UUID):
     b = get_store().get("bookings", {"booking_id": booking_id})

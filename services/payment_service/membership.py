@@ -47,7 +47,7 @@ def pay_settings(app: str = APP) -> dict:
     s = get_store()
     row = s.get("payment_settings", {"app": app})
     if not row:
-        row = {"app": app, "razorpay_enabled": False, "razorpay_mode": "test", "booking_method": "manual_upi",
+        row = {"app": app, "razorpay_enabled": False, "razorpay_mode": "test", "booking_method": "razorpay",
                "credits_per_chat": 1, "test_payments": True, "updated_at": now()}
         if s.insert("payment_settings", row, if_not_exists=True):
             for i, p in enumerate(SAMPLE_PLANS):
@@ -345,7 +345,7 @@ def spend_chat(user_id: uuid.UUID, body: SpendIn):
 class SettingsIn(BaseModel):
     razorpay_enabled: bool
     razorpay_mode: str
-    booking_method: str
+    booking_method: str = "razorpay"   # kept for older admin pages; bookings are always paid online
     credits_per_chat: int = Field(ge=0, le=100)
     test_payments: bool = False
 
@@ -366,14 +366,11 @@ def admin_save_settings(body: SettingsIn, admin: CurrentUser = Depends(require_a
     audit.record(admin, "payments.settings", "app", admin.app, body.model_dump())
     if body.razorpay_mode not in ("test", "live"):
         raise HTTPException(400, "Mode must be test or live")
-    if body.booking_method not in ("manual_upi", "razorpay"):
-        raise HTTPException(400, "Booking payments must be manual_upi or razorpay")
-    if (body.razorpay_enabled or body.booking_method == "razorpay") and not razorpay.configured(body.razorpay_mode):
+    body.booking_method = "razorpay"
+    if body.razorpay_enabled and not razorpay.configured(body.razorpay_mode):
         raise HTTPException(400, f"Add the Razorpay {body.razorpay_mode} keys to .env and restart before turning Razorpay on")
     if body.test_payments and body.razorpay_enabled and body.razorpay_mode == "live":
         raise HTTPException(400, "Turn off test payments before taking live payments with Razorpay")
-    if body.booking_method == "razorpay" and not body.razorpay_enabled:
-        raise HTTPException(400, "Turn Razorpay on to use it for booking payments")
     pay_settings(admin.app)
     get_store().update("payment_settings", {"app": admin.app}, {**body.model_dump(), "updated_by": admin.user_id,
                                                                   "updated_at": now()})

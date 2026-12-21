@@ -116,10 +116,11 @@ async def companion():
     ok(comp.post(f"/bookings/{b['booking_id']}/accept", json={}))
     pay = ok(seek.get(f"/payments/booking/{b['booking_id']}"))
     ins = pay["payment"]["instructions"]
-    assert ins["upi_id"] == "owner@okbank" and ins["upi_link"].startswith("upi://pay?") and ins["qr"].startswith("data:image/svg")
-    assert ok(seek.post(f"/payments/booking/{b['booking_id']}/reference", json={"reference": "123456789012"}))["status"] == "submitted"
-    assert any(x["booking_id"] == b["booking_id"] for x in ok(admin.get("/admin/payments?status=submitted")))
-    assert ok(admin.post(f"/admin/payments/{b['booking_id']}/confirm"))["booking_status"] == "paid"
+    assert ins["method"] in ("test_card", "razorpay"), ins   # bookings are paid online only
+    if ins["method"] == "test_card":
+        assert ok(seek.post(f"/payments/booking/{b['booking_id']}/test-card", json={"card_last4": "4242"}))["booking_status"] == "paid"
+    else:
+        print("Razorpay is on: pay this booking in the browser to continue the smoke test"); return
     assert ok(comp.get(f"/bookings/{b['booking_id']}"))["status"] == "paid"
     chats = ok(comp.get("/conversations"))
     assert chats and chats[0]["other_name"] == "Arjun"

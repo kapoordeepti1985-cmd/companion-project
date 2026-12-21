@@ -233,3 +233,20 @@ input[readonly] { background: #f7f6fa; color: var(--muted); }
 .selfie-view video, .selfie-view img { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
 .selfie-oval { position: absolute; left: 50%; top: 50%; width: 48%; height: 78%; transform: translate(-50%, -50%); border: 3px dashed rgba(255,255,255,.8); border-radius: 50%; pointer-events: none; }
 .selfie-wait { position: absolute; inset: auto 0 1rem; text-align: center; color: #fff; font-size: .9rem; }
+
+/* payments history */
+.tx-totals { display: flex; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.tx-totals div { display: flex; flex-direction: column; }
+.tx-totals b { font-size: 1.3rem; }
+.tx-list { list-style: none; margin: 0; padding: 0; }
+.tx-list li { display: flex; gap: .8rem; align-items: center; padding: .75rem 0; border-top: 1px solid var(--line); }
+.tx-list li:first-child { border-top: 0; }
+.tx-ico { width: 36px; height: 36px; border-radius: 50%; background: var(--bg); display: grid; place-items: center; flex: none; }
+.tx-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tx-main a { color: inherit; }
+.tx-ref { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tx-amt { display: flex; flex-direction: column; align-items: flex-end; gap: .2rem; }
+.tx-status { font-size: .75rem; padding: .1rem .5rem; border-radius: 99px; background: var(--bg); color: var(--muted); }
+.tx-status.ok { background: color-mix(in srgb, var(--ok) 14%, #fff); color: var(--ok); }
+.tx-status.warn { background: color-mix(in srgb, var(--warn) 14%, #fff); color: var(--warn); }
+.tx-status.bad { background: color-mix(in srgb, var(--bad) 12%, #fff); color: var(--bad); }

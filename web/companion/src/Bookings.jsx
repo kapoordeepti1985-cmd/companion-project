@@ -7,6 +7,7 @@ import { useAuth } from '@shared/auth.jsx'
 import { rupees, statusText, when } from '@shared/format.js'
 import { Avatar, Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
 import { payWithRazorpay } from '@shared/razorpay.js'
+import { TestCard } from './Membership.jsx'
 
 const ACTIVE = ['requested', 'accepted', 'paid', 'in_progress', 'disputed']
 
@@ -214,23 +215,26 @@ function ReasonModal({ title, button, note, required, busy, onClose, onSubmit })
 
 function PayPanel({ id, onPaid }) {
   const [info, err, reload] = useLoad(() => get(`/payments/booking/${id}`), [id])
-  const [utr, setUtr] = useState('')
-  const [done, setDone] = useState(null)
   const act = useAction()
   if (err) return <div className="card"><Err>{err}</Err></div>
   if (!info) return <div className="card"><Loading /></div>
   const p = info.payment
   if (!p) return <div className="card muted">The payment is being set up. Refresh in a moment.</div>
-  const ins = p.instructions
-  if (p.status === 'submitted' || done) {
-    return <div className="card"><h2>Payment sent for checking</h2><p className="muted">{done || 'We check UPI payments by hand, usually within a few hours. You get a message once it is confirmed.'}</p></div>
+  if (p.status === 'submitted') {
+    return <div className="card"><h2>Payment received</h2><p className="muted">We're confirming it with the bank. This page updates in a moment.</p><button className="ghost small" onClick={reload}>Refresh</button></div>
   }
-  if (ins?.method === 'razorpay') {
+  const ins = p.instructions || {}
+  const head = (
+    <>
+      <h2>Pay {rupees(p.amount_paise)} to confirm</h2>
+      {info.pay_by && <p className="warn">Pay by {when(info.pay_by)}, or the booking is released.</p>}
+    </>
+  )
+  if (ins.method === 'razorpay') {
     return (
       <div className="card stack">
-        <h2>Pay {rupees(p.amount_paise)} to confirm</h2>
-        {info.pay_by && <p className="warn">Pay by {when(info.pay_by)}, or the booking is released.</p>}
-        <p className="muted small">UPI, cards, net banking and wallets, through Razorpay.</p>
+        {head}
+        <p className="muted small">UPI, cards, net banking and wallets, through Razorpay. You get a receipt, and it shows in Payments.</p>
         <button disabled={act.busy} onClick={() => act.run(async () => {
           const res = await payWithRazorpay({ key: ins.key, order_id: ins.order_id, amount: ins.amount_paise, name: site.brand, description: `Booking ${id.slice(0, 8)}` })
           const r = await post(`/payments/booking/${id}/razorpay`, res)
@@ -241,36 +245,22 @@ function PayPanel({ id, onPaid }) {
       </div>
     )
   }
+  if (ins.method === 'test_card') {
+    return (
+      <div className="card stack">
+        {head}
+        <TestCard plan={{ price_paise: p.amount_paise }} pay={async (last4) => {
+          const r = await post(`/payments/booking/${id}/test-card`, { card_last4: last4 })
+          if (r?.booking_status === 'paid') onPaid(); else reload()
+        }} />
+      </div>
+    )
+  }
   return (
     <div className="card stack">
-      <h2>Pay {rupees(p.amount_paise)} to confirm</h2>
-      {info.pay_by && <p className="warn">Pay by {when(info.pay_by)}, or the booking is released.</p>}
-      {ins ? (
-        <>
-          <div className="row" style={{ alignItems: 'flex-start' }}>
-            <img className="qr" src={ins.qr} alt="UPI QR code" />
-            <div className="stack">
-              <div>UPI ID: <b>{ins.upi_id}</b></div>
-              <div>Name: {ins.payee_name}</div>
-              <div>Amount: <b>{rupees(ins.amount_paise)}</b></div>
-              <a href={ins.upi_link}><button type="button">Pay with a UPI app</button></a>
-            </div>
-          </div>
-          <ol className="small">{ins.steps.map((s) => <li key={s}>{s}</li>)}</ol>
-        </>
-      ) : <p className="muted">Payment details aren't available right now.</p>}
-      <form className="row" onSubmit={(e) => {
-        e.preventDefault()
-        act.run(async () => {
-          const r = await post(`/payments/booking/${id}/reference`, { reference: utr.replace(/\s/g, '') })
-          if (r.booking_status === 'paid') onPaid(); else { setDone(r.message); reload() }
-        })
-      }}>
-        <label style={{ flex: 1 }}>12-digit UPI reference (UTR)<input inputMode="numeric" pattern="\s*(\d\s*){12}" required value={utr} onChange={(e) => setUtr(e.target.value)} /></label>
-        <button disabled={act.busy}>I've paid</button>
-      </form>
-      <p className="small muted">Pay only through this screen. Never pay a companion directly.</p>
-      <Err>{act.error}</Err>
+      {head}
+      <p className="muted">Online payment isn't switched on yet. Please try again a little later; your booking is held until the time above.</p>
+      <button className="ghost small" onClick={reload}>Try again</button>
     </div>
   )
 }
