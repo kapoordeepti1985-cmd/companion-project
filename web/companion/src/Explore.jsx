@@ -1,3 +1,4 @@
+import { StatusDot, usePresence, useLiveProfiles } from '@shared/presence.jsx'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { get, put, qs, getAuth, setAuth } from '@shared/api.js'
@@ -8,6 +9,8 @@ import { LocationBar, ProfileCard } from '@shared/site/pages.jsx'
 import { useMyCity } from '@shared/site/location.js'
 import { site } from './site.js'
 import '@shared/landing.css'
+
+const RANK = { online: 0, busy: 1, offline: 2 }   // online companions first
 
 const PREFS = [['women', 'Women'], ['men', 'Men'], ['anyone', 'Everyone']]
 const GENDER_OF = { women: 'woman', men: 'man' }
@@ -44,6 +47,8 @@ export default function Explore() {
     max_rate_paise: filters.max_rupees ? Number(filters.max_rupees) * 100 : '',
   })) : Promise.resolve([])), [cityId, filters.activity, filters.max_rupees])
 
+  useLiveProfiles(site.demoProfiles)
+  const statusOf = usePresence((real || []).map((c) => c.user_id))
   const realIds = useMemo(() => new Set((real || []).map((c) => c.user_id)), [real])
   // Sample profiles (demo only): shown in the person's own city so the page is never empty.
   const svcName = services?.find((x) => x.slug === filters.activity)?.name
@@ -107,7 +112,7 @@ export default function Explore() {
         <>
           <h2>Bookable now</h2>
           <div className="grid">
-            {real.map((c) => (
+            {[...real].sort((a, b) => RANK[statusOf(a.user_id)] - RANK[statusOf(b.user_id)]).map((c) => (
               <Link key={c.user_id} to={`/c/${c.user_id}`} className="card" style={{ textDecoration: 'none', color: 'inherit' }}>
                 {c.cover_photo ? <img src={c.cover_photo} alt={c.display_name} style={{ width: '100%', aspectRatio: '3/4', objectFit: 'cover', borderRadius: 10 }} />
                   : <Avatar name={c.display_name} size={80} />}
@@ -115,6 +120,7 @@ export default function Explore() {
                   <b>{c.display_name} {c.is_verified && <span title="Verified">✓</span>}</b>
                   <span>{rupees(c.hourly_rate_paise)}/hr</span>
                 </div>
+                <StatusDot status={statusOf(c.user_id)} label />
               </Link>
             ))}
           </div>

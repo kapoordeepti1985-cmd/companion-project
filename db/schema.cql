@@ -1067,12 +1067,21 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
   seeker_id         uuid,
   companion_id      uuid,
   rate_paise        bigint,     -- per minute, fixed for the session
-  started_at        timestamp,
+  requested_at      timestamp,  -- the person asked; the companion has REQUEST_SECONDS to accept
+  started_at        timestamp,  -- she accepted: the meter starts here
   minutes_billed    int,        -- paid up to started_at + minutes_billed minutes
   last_activity_at  timestamp,
   ended_at          timestamp,
-  end_reason        text,       -- 'ended' | 'balance' | 'idle' | 'closed'
-  status            text        -- 'active' | 'ended'
+  end_reason        text,       -- 'ended' | 'balance' | 'idle' | 'closed' | 'cancelled' | 'declined' | 'missed' | 'companion_left' | 'seeker_left'
+  refunded_paise    bigint,     -- given back when the companion left mid-minute
+  status            text        -- 'requested' | 'active' | 'ended'
+);
+
+CREATE TABLE IF NOT EXISTS chat_availability (  -- a companion's "Online for chat" switch
+  user_id     uuid PRIMARY KEY,
+  online      boolean,    -- she is taking chats (also needs the app open to show as online)
+  missed      int,        -- chat requests missed in a row; 3 turn the switch off
+  updated_at  timestamp
 );
 
 CREATE TABLE IF NOT EXISTS chat_sessions_active (  -- at most one running session per chat

@@ -213,10 +213,11 @@ def notify(body: NotifyIn):
 def list_conversations(user: CurrentUser = Depends(current_user)):
     rows = get_store().select("conversations_by_user", {"user_id": user.user_id})
     rows.sort(key=lambda r: r["last_message_at"] or dt.datetime.min.replace(tzinfo=dt.timezone.utc), reverse=True)
-    out = []
+    out, busy = [], _busy_companions()
     for r in rows:
         item = jsonable(r)
-        item["online"] = hub.online(str(r["other_user_id"]))
+        item["status"] = status_of(r["other_user_id"], busy)
+        item["online"] = item["status"] != "offline"
         out.append(item)
     return out
 
@@ -300,12 +301,54 @@ def _post_message(conv_id: uuid.UUID, user: CurrentUser, text: str) -> dict:
 
 
 # ---------------- paid chat (companion app) ----------------
-# The person starts a session at the companion's per-minute rate. The first minute is paid at once, then the
-# server takes one minute at a time from the wallet (a background loop, so closing the browser doesn't stop
-# the meter or leave it running: after IDLE_MINUTES without messages the session ends). When the wallet runs out
-# the session ends. Chats about a confirmed booking are free.
+# Like AstroTalk: a companion switches "Online for chat" on. She shows as online only while that switch is on AND
+# she has the app open (a live connection); "busy" while she has a paid chat or a request waiting.
+# The person sends a chat request (needs money for at least one minute). She has REQUEST_SECONDS to accept;
+# nothing is charged until she does. On accept the first minute is paid, then the server takes one minute at a
+# time from the wallet (a background loop). The chat ends when the wallet runs out, after IDLE_MINUTES without
+# messages, or when either person has been gone for AWAY_SECONDS. If the companion leaves, the minute in
+# progress is given back. MISS_LIMIT missed requests in a row switch her offline. Booking chats are free.
 
+log = logging.getLogger("chat")
 IDLE_MINUTES = 5
+REQUEST_SECONDS = 60
+AWAY_SECONDS = 30
+MISS_LIMIT = 3
+_away: dict[str, dt.datetime] = {}   # session or user id -> when they went away (one chat process, see Hub)
+
+
+def is_connected(user_id) -> bool:
+    """Has the app open right now (tests replace this)."""
+    return hub.online(str(user_id))
+
+
+def _avail(user_id) -> dict:
+    return get_store().get("chat_availability", {"user_id": user_id}) or {}
+
+
+def _busy_companions() -> set[str]:
+    s, out = get_store(), set()
+    for a in s.scan("chat_sessions_active", limit=100000):
+        sess = s.get("chat_sessions", {"session_id": a["session_id"]})
+        if sess and sess["status"] in ("requested", "active"):
+            out.add(str(sess["companion_id"]))
+    return out
+
+
+def switch_on(user_id) -> bool:
+    """The Online switch. Not set yet: on for people who book, off for companions (they choose when to take chats)."""
+    a = _avail(user_id)
+    if a:
+        return bool(a.get("online"))
+    u = get_store().get("users", {"user_id": user_id}) or {}
+    return bool(u) and u.get("role") != "companion"
+
+
+def status_of(user_id, busy: set[str] | None = None) -> str:
+    """'online' | 'busy' | 'offline'. Online = switch on and the app open; busy = companion in a paid chat."""
+    if not switch_on(user_id) or not is_connected(user_id):
+        return "offline"
+    return "busy" if str(user_id) in (busy if busy is not None else _busy_companions()) else "online"
 FREE_BOOKING_STATUSES = ("accepted", "paid", "in_progress", "disputed")
 
 
@@ -320,12 +363,18 @@ def _booking_chat_free(c: dict) -> bool:
     return bool(b and b.get("status") in FREE_BOOKING_STATUSES)
 
 
-def _active_session(conv_id) -> dict | None:
+def _current_session(conv_id) -> dict | None:
+    """The waiting request or the running paid chat in this conversation."""
     s = get_store()
     a = s.get("chat_sessions_active", {"conversation_id": conv_id})
     if not a:
         return None
     sess = s.get("chat_sessions", {"session_id": a["session_id"]})
+    return sess if sess and sess["status"] in ("requested", "active") else None
+
+
+def _active_session(conv_id) -> dict | None:
+    sess = _current_session(conv_id)
     return sess if sess and sess["status"] == "active" else None
 
 
@@ -335,10 +384,17 @@ def _paid_until(sess: dict) -> dt.datetime:
 
 def _session_view(conv_id, c: dict, user: CurrentUser) -> dict:
     companion = c["member_ids"] and _other(c, user.user_id) if user.role == "seeker" else user.user_id
-    sess = _active_session(conv_id)
-    rate = sess["rate_paise"] if sess else internal.get(settings.payment_url, f"/internal/wallet/rate/{companion}")["rate_paise"]
+    cur = _current_session(conv_id)
+    sess = cur if cur and cur["status"] == "active" else None
+    rate = cur["rate_paise"] if cur else internal.get(settings.payment_url, f"/internal/wallet/rate/{companion}")["rate_paise"]
     out = {"paid_chat": c.get("app") == "companion", "free": _booking_chat_free(c), "rate_paise": rate, "active": bool(sess),
-           "server_time": now().isoformat()}
+           "server_time": now().isoformat(), "companion_status": status_of(companion),
+           "state": cur["status"] if cur else "none"}
+    if cur and cur["status"] == "requested":
+        out.update({"session_id": str(cur["session_id"]),
+                    "request_expires_at": (cur["requested_at"] + dt.timedelta(seconds=REQUEST_SECONDS)).isoformat()})
+    if user.role == "companion":
+        out["my_status"] = status_of(user.user_id)
     if sess:
         out.update({"session_id": str(sess["session_id"]), "started_at": sess["started_at"].isoformat(),
                     "minutes_billed": sess["minutes_billed"], "paid_until": _paid_until(sess).isoformat()})
@@ -349,17 +405,47 @@ def _session_view(conv_id, c: dict, user: CurrentUser) -> dict:
     return out
 
 
-def _end_session(sess: dict, reason: str) -> None:
+def _name(user_id) -> str:
+    p = get_store().get("profiles", {"user_id": user_id}) or {}
+    return p.get("display_name") or "Someone"
+
+
+def _end_session(sess: dict, reason: str) -> bool:
+    """Ends a request or a running chat once (safe to call twice). Logs it and tells both people."""
     s = get_store()
     if not s.update("chat_sessions", {"session_id": sess["session_id"]},
-                    {"status": "ended", "ended_at": now(), "end_reason": reason}, if_={"status": "active"}):
-        return
+                    {"status": "ended", "ended_at": now(), "end_reason": reason}, if_={"status": sess["status"]}):
+        return False
     s.delete("chat_sessions_active", {"conversation_id": sess["conversation_id"]}, if_={"session_id": sess["session_id"]})
-    ev = {"type": "session", "conversation_id": str(sess["conversation_id"]), "active": False, "reason": reason}
+    for k in ("companion", "seeker"):
+        _away.pop(f"{k}:{sess['session_id']}", None)
+    log.info("paid chat %s ended: %s (was %s, %s minutes)", sess["session_id"], reason, sess["status"], sess.get("minutes_billed") or 0)
+    conv = str(sess["conversation_id"])
+    refund = 0
+    if reason == "companion_left" and sess["status"] == "active" and (sess.get("minutes_billed") or 0) > 0:
+        refund = sess["rate_paise"]   # the minute she walked out of comes back
+        try:
+            internal.post(settings.payment_url, "/internal/wallet/chat-refund", {
+                "seeker_id": str(sess["seeker_id"]), "companion_id": str(sess["companion_id"]), "amount_paise": refund,
+                "ref": f"chat:{sess['session_id']}", "note": "Companion left the chat: minute refunded"})
+            s.update("chat_sessions", {"session_id": sess["session_id"]}, {"refunded_paise": refund})
+        except HTTPException:
+            log.exception("could not refund the chat minute for %s", sess["session_id"])
+            refund = 0
+    ev = {"type": "session", "conversation_id": conv, "active": False, "state": "none", "reason": reason, "refunded_paise": refund}
     for uid in (sess["seeker_id"], sess["companion_id"]):
         hub.send_from_thread(str(uid), ev)
-    if reason == "balance":
-        notify(NotifyIn(user_id=sess["seeker_id"], kind="chat_ended_balance", payload={"conversation_id": str(sess["conversation_id"])}))
+    seeker_name, comp_name = _name(sess["seeker_id"]), _name(sess["companion_id"])
+    to_seeker = {"balance": "chat_ended_balance", "declined": "chat_declined", "missed": "chat_missed",
+                 "companion_left": "chat_ended_left"}.get(reason)
+    if to_seeker:
+        notify(NotifyIn(user_id=sess["seeker_id"], kind=to_seeker,
+                        payload={"conversation_id": conv, "name": comp_name, "amount_paise": refund}))
+    if reason == "missed":
+        notify(NotifyIn(user_id=sess["companion_id"], kind="chat_missed_companion", payload={"conversation_id": conv, "name": seeker_name}))
+    if reason in ("missed", "declined", "cancelled"):
+        hub.send_from_thread(str(sess["companion_id"]), {"type": "chat_request_closed", "conversation_id": conv, "reason": reason})
+    return True
 
 
 @app.get("/conversations/{conv_id}/session")
@@ -372,58 +458,205 @@ def session_state(conv_id: uuid.UUID, user: CurrentUser = Depends(current_user))
 
 @app.post("/conversations/{conv_id}/session/start")
 def start_session(conv_id: uuid.UUID, user: CurrentUser = Depends(current_user)):
+    """The person asks for a paid chat. Nothing is charged until the companion accepts."""
     c = _conv_for(conv_id, user.user_id)
     if c.get("app") != "companion" or user.role != "seeker":
         raise HTTPException(403, "Only the person booking can start a paid chat")
     if c.get("closed_at"):
         raise HTTPException(410, "This chat is closed")
-    if _active_session(conv_id):
+    if _current_session(conv_id):
         return _session_view(conv_id, c, user)
     st = internal.get(settings.payment_url, f"/internal/membership/{user.user_id}")
     if not st["active"]:
         raise HTTPException(402, "You need an active plan to chat. Choose a plan to continue.")
     companion = _other(c, user.user_id)
+    name = _name(companion)
+    status = status_of(companion)
+    if status == "offline":
+        raise HTTPException(409, f"{name} is offline right now. Try again when she is online.")
+    if status == "busy":
+        raise HTTPException(409, f"{name} is busy in another chat. Please try again in a few minutes.")
     rate = internal.get(settings.payment_url, f"/internal/wallet/rate/{companion}")["rate_paise"]
+    w = internal.get(settings.payment_url, f"/internal/wallet/{user.user_id}")
+    if w["available_paise"] < rate:
+        short = rate - w["available_paise"]
+        raise HTTPException(402, f"Your wallet needs at least one minute ({rate / 100:,.0f} rupees). "
+                                 f"Please recharge at least ₹{short / 100:,.0f}.")
     s, sid, t = get_store(), new_id(), now()
     s.insert("chat_sessions", {"session_id": sid, "conversation_id": conv_id, "seeker_id": user.user_id, "companion_id": companion,
-                               "rate_paise": rate, "started_at": t, "minutes_billed": 0, "last_activity_at": t, "status": "active"})
+                               "rate_paise": rate, "requested_at": t, "minutes_billed": 0, "last_activity_at": t, "status": "requested"})
     if not s.insert("chat_sessions_active", {"conversation_id": conv_id, "session_id": sid}, if_not_exists=True):
-        s.delete("chat_sessions", {"session_id": sid})   # a second click: the first one is starting it
+        s.delete("chat_sessions", {"session_id": sid})   # a second click: the first one is already waiting
         return _session_view(conv_id, c, user)
-    try:  # the first minute is paid now
+    log.info("paid chat %s requested by %s for %s at %s/min", sid, user.user_id, companion, rate)
+    req = {"type": "chat_request", "conversation_id": str(conv_id), "session_id": str(sid), "from_name": _name(user.user_id),
+           "rate_paise": rate, "expires_at": (t + dt.timedelta(seconds=REQUEST_SECONDS)).isoformat(), "server_time": t.isoformat()}
+    hub.send_from_thread(str(companion), req)
+    s.insert("notifications_by_user", {"user_id": companion, "notification_id": time_id(), "kind": "chat_request",
+                                       "payload": json.dumps({"conversation_id": str(conv_id), "name": req["from_name"]}), "read": False})
+    return _session_view(conv_id, c, user)
+
+
+@app.get("/chat/requests")
+def pending_requests(user: CurrentUser = Depends(current_user)):
+    """Requests waiting for this companion (the pop-up loads these when the app opens)."""
+    if user.role != "companion":
+        return []
+    s, out = get_store(), []
+    for a in s.scan("chat_sessions_active", limit=100000):
+        sess = s.get("chat_sessions", {"session_id": a["session_id"]})
+        if sess and sess["status"] == "requested" and sess["companion_id"] == user.user_id:
+            out.append({"conversation_id": str(sess["conversation_id"]), "session_id": str(sess["session_id"]),
+                        "from_name": _name(sess["seeker_id"]), "rate_paise": sess["rate_paise"], "server_time": now().isoformat(),
+                        "expires_at": (sess["requested_at"] + dt.timedelta(seconds=REQUEST_SECONDS)).isoformat()})
+    return out
+
+
+def _request_for_companion(conv_id, user: CurrentUser) -> tuple[dict, dict]:
+    c = _conv_for(conv_id, user.user_id)
+    if user.role != "companion":
+        raise HTTPException(403, "Only the companion can answer a chat request")
+    sess = _current_session(conv_id)
+    if not sess or sess["status"] != "requested" or sess["companion_id"] != user.user_id:
+        raise HTTPException(410, "This chat request has ended")
+    return c, sess
+
+
+@app.post("/conversations/{conv_id}/session/accept")
+def accept_session(conv_id: uuid.UUID, user: CurrentUser = Depends(current_user)):
+    """She accepts: the meter starts and the first minute is paid."""
+    c, sess = _request_for_companion(conv_id, user)
+    s, t = get_store(), now()
+    if not s.update("chat_sessions", {"session_id": sess["session_id"]},
+                    {"status": "active", "started_at": t, "last_activity_at": t}, if_={"status": "requested"}):
+        raise HTTPException(410, "This chat request has ended")
+    sess.update(status="active", started_at=t, last_activity_at=t)
+    try:
         internal.post(settings.payment_url, "/internal/wallet/chat-minute", {
-            "seeker_id": str(user.user_id), "companion_id": str(companion), "amount_paise": rate,
-            "ref": f"chat:{sid}", "note": "Chat minute 1"})
-    except HTTPException:
-        s.delete("chat_sessions_active", {"conversation_id": conv_id}, if_={"session_id": sid})
-        s.delete("chat_sessions", {"session_id": sid})
+            "seeker_id": str(sess["seeker_id"]), "companion_id": str(user.user_id), "amount_paise": sess["rate_paise"],
+            "ref": f"chat:{sess['session_id']}", "note": "Chat minute 1"})
+    except HTTPException as e:
+        if e.status_code == 402:
+            sess["minutes_billed"] = 0
+            _end_session(sess, "balance")
+            raise HTTPException(409, "Their wallet ran out before the chat could start. Nothing was charged.")
         raise
-    s.update("chat_sessions", {"session_id": sid}, {"minutes_billed": 1})
-    hub.send_from_thread(str(companion), {"type": "session", "conversation_id": str(conv_id), "active": True})
+    s.update("chat_sessions", {"session_id": sess["session_id"]}, {"minutes_billed": 1})
+    s.update("chat_availability", {"user_id": user.user_id}, {"missed": 0, "updated_at": t})
+    log.info("paid chat %s accepted", sess["session_id"])
+    ev = {"type": "session", "conversation_id": str(conv_id), "active": True, "state": "active"}
+    for uid in (sess["seeker_id"], user.user_id):
+        hub.send_from_thread(str(uid), ev)
+    hub.send_from_thread(str(user.user_id), {"type": "chat_request_closed", "conversation_id": str(conv_id), "reason": "accepted"})
+    return _session_view(conv_id, c, user)
+
+
+@app.post("/conversations/{conv_id}/session/decline")
+def decline_session(conv_id: uuid.UUID, user: CurrentUser = Depends(current_user)):
+    c, sess = _request_for_companion(conv_id, user)
+    _end_session(sess, "declined")
     return _session_view(conv_id, c, user)
 
 
 @app.post("/conversations/{conv_id}/session/end")
 def end_session(conv_id: uuid.UUID, user: CurrentUser = Depends(current_user)):
+    """Ends the running chat, or withdraws a request that is still waiting."""
     c = _conv_for(conv_id, user.user_id)
-    sess = _active_session(conv_id)
+    sess = _current_session(conv_id)
     if sess:
-        _end_session(sess, "ended")
+        _end_session(sess, "cancelled" if sess["status"] == "requested" else "ended")
     return _session_view(conv_id, c, user) if c.get("app") == "companion" else {"paid_chat": False}
 
 
+# ---------------- online for chat ----------------
+
+class AvailabilityIn(BaseModel):
+    online: bool
+
+
+@app.get("/chat/availability")
+def my_availability(user: CurrentUser = Depends(current_user)):
+    a = _avail(user.user_id)
+    return {"online": switch_on(user.user_id), "connected": is_connected(user.user_id), "status": status_of(user.user_id),
+            "missed": a.get("missed") or 0, "miss_limit": MISS_LIMIT, "request_seconds": REQUEST_SECONDS}
+
+
+@app.put("/chat/availability")
+def set_availability(body: AvailabilityIn, user: CurrentUser = Depends(current_user)):
+    if user.app != "companion":
+        raise HTTPException(404, "Not available")
+    s, t = get_store(), now()
+    if not s.update("chat_availability", {"user_id": user.user_id}, {"online": body.online, "missed": 0, "updated_at": t}):
+        s.insert("chat_availability", {"user_id": user.user_id, "online": body.online, "missed": 0, "updated_at": t})
+    log.info("%s %s is now %s", user.role, user.user_id, "online" if body.online else "offline")
+    return my_availability(user)
+
+
+class PresenceIn(BaseModel):
+    user_ids: list[uuid.UUID] = Field(max_length=600)
+
+
+@app.post("/chat/presence")
+def presence(body: PresenceIn):
+    """Live status for lists and profiles (public: shows only online / busy / offline)."""
+    busy = _busy_companions()
+    return {"statuses": {str(u): status_of(u, busy) for u in body.user_ids}}
+
+
+def _miss(sess: dict) -> None:
+    """A request ran out without an answer: count it; MISS_LIMIT in a row switch her offline."""
+    s = get_store()
+    a = _avail(sess["companion_id"])
+    missed = (a.get("missed") or 0) + 1
+    off = missed >= MISS_LIMIT and a.get("online")
+    s.update("chat_availability", {"user_id": sess["companion_id"]},
+             {"missed": 0 if off else missed, **({"online": False} if off else {}), "updated_at": now()})
+    if off:
+        log.info("companion %s set offline after %d missed chat requests", sess["companion_id"], missed)
+        notify(NotifyIn(user_id=sess["companion_id"], kind="chat_auto_offline", payload={"missed": missed}))
+        hub.send_from_thread(str(sess["companion_id"]), {"type": "availability", "online": False})
+
+
+def _gone_for(key: str, t: dt.datetime) -> bool:
+    """True once this person has been away for AWAY_SECONDS (first call starts the clock)."""
+    since = _away.setdefault(key, t)
+    return t - since >= dt.timedelta(seconds=AWAY_SECONDS)
+
+
 def bill_sessions_once() -> int:
-    """Takes the next minute for every running session that has used up its paid time."""
+    """Every few seconds: ends unanswered requests, ends chats someone left, takes the next minute where due."""
     s, t, n = get_store(), now(), 0
     for a in s.scan("chat_sessions_active", limit=100000):
         sess = s.get("chat_sessions", {"session_id": a["session_id"]})
-        if not sess or sess["status"] != "active":
+        if not sess or sess["status"] not in ("requested", "active"):
             s.delete("chat_sessions_active", {"conversation_id": a["conversation_id"]})
             continue
+        if sess["status"] == "requested":
+            if is_connected(sess["seeker_id"]):
+                _away.pop(f"seeker:{sess['session_id']}", None)
+            gone = not is_connected(sess["seeker_id"]) and _gone_for(f"seeker:{sess['session_id']}", t)
+            if gone:
+                _end_session(sess, "cancelled")
+            elif t - sess["requested_at"] > dt.timedelta(seconds=REQUEST_SECONDS):
+                if _end_session(sess, "missed"):
+                    _miss(sess)
+            continue
+        sid = str(sess["session_id"])
+        here_c, here_s = is_connected(sess["companion_id"]), is_connected(sess["seeker_id"])
+        if not here_c and _gone_for(f"companion:{sid}", t):
+            _end_session(sess, "companion_left")
+            continue
+        if not here_s and _gone_for(f"seeker:{sid}", t):
+            _end_session(sess, "seeker_left")
+            continue
+        if here_c:
+            _away.pop(f"companion:{sid}", None)
+        if here_s:
+            _away.pop(f"seeker:{sid}", None)
         if t - (sess["last_activity_at"] or sess["started_at"]) > dt.timedelta(minutes=IDLE_MINUTES):
             _end_session(sess, "idle")
             continue
-        if t < _paid_until(sess):
+        if t < _paid_until(sess) or not (here_c and here_s):   # no new minute while someone is away
             continue
         minute = (sess["minutes_billed"] or 0) + 1
         try:

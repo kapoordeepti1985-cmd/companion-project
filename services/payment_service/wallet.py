@@ -8,6 +8,7 @@ Every change is a compare-and-set on wallets.version, so two requests at once ca
 """
 from __future__ import annotations
 
+import logging
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -21,6 +22,7 @@ from common.web import jsonable, new_id, now, time_id
 
 from . import razorpay
 
+log = logging.getLogger("wallet")
 router = APIRouter()
 MIN_RECHARGE, MAX_RECHARGE = 10_000, 10_000_000      # ₹100 to ₹1,00,000
 DEFAULT_RATES = {"chat_rate_min_paise": 500, "chat_rate_max_paise": 5000, "chat_rate_default_paise": 1000}
@@ -289,6 +291,18 @@ def chat_minute(body: MinuteIn):
                  need=body.amount_paise, what="One more minute")
     share = body.amount_paise - round(body.amount_paise * settings.commission_percent / 100)
     credit(body.companion_id, share, "chat_earning", body.ref, body.note or "Chat minute")
+    return left
+
+
+@router.post("/internal/wallet/chat-refund", dependencies=[Depends(require_internal)])
+def chat_refund(body: MinuteIn):
+    """The companion left mid-minute: the person gets the minute back and her share of it is taken back."""
+    left = credit(body.seeker_id, body.amount_paise, "chat_refund", body.ref, body.note or "Chat minute refunded")
+    share = body.amount_paise - round(body.amount_paise * settings.commission_percent / 100)
+    try:
+        apply(body.companion_id, -share, 0, "chat_refund", body.ref, body.note or "Chat minute refunded")
+    except Insufficient:   # she already had it paid out: the platform covers the refund
+        log.warning("chat refund %s: companion %s had too little to take back %s", body.ref, body.companion_id, share)
     return left
 
 

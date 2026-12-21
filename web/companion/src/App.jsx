@@ -14,6 +14,7 @@ import Membership from './Membership.jsx'
 import Transactions from './Transactions.jsx'
 import Wallet from './Wallet.jsx'
 import PaidChatBar from './PaidChat.jsx'
+import { ChatRequests, OnlineSwitch } from './Online.jsx'
 import { adminGroups, UserActivity } from './AdminTabs.jsx'
 import { AiChat, AiHome, AiList } from './AiSaathi.jsx'
 import SiteLayout from '@shared/site/Layout.jsx'
@@ -53,7 +54,7 @@ function Gate() {
     ? [['/', 'Dashboard'], ['/my-bookings', 'Bookings'], ['/chats', 'Chats'], ['/wallet', 'Earnings'], ['/profile', 'Profile']]
     : [['/', 'Explore'], ['/my-bookings', 'My bookings'], ['/chats', 'Chats'], ['/ai-chats', 'AI Saathi'], ['/membership', 'Membership'], ['/wallet', 'Wallet'], ['/profile', 'Profile']]
   return (
-    <Shell title={site.brand} links={links}>
+    <Shell title={site.brand} links={links} extra={<><OnlineSwitch />{isCompanion && <ChatRequests />}</>}>
       <Routes>
         <Route path="/" element={isCompanion ? <Dashboard /> : <Explore />} />
         <Route path="/c/:id" element={<CompanionDetail />} />

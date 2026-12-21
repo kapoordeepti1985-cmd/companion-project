@@ -150,12 +150,21 @@ def test_companion_booking_end_to_end(clients, monkeypatch):
     assert pay.post("/admin/payments-all", json={}, headers=H(seeker)).status_code == 403
 
 
-def test_booking_chat_exists_and_masks_numbers(clients):
+def test_booking_chat_exists_and_masks_numbers(clients, monkeypatch):
     seeker = sign_up(clients, "companion", "arjun@test.in", "seeker", "Arjun")
     bookings = clients["booking_service"].get("/bookings", headers=H(seeker)).json()
     conv = bookings[0]["conversation_id"]
     chat = clients["chat_service"]
     if not chat.get(f"/conversations/{conv}/session", headers=H(seeker)).json()["free"]:   # the booking is over: chat is paid
-        assert chat.post(f"/conversations/{conv}/session/start", headers=H(seeker)).status_code == 200
+        from chat_service import main as cm
+        from common.store import get_store
+        import uuid as _u
+        monkeypatch.setattr(cm, "is_connected", lambda uid: True)
+        comp_id = _u.UUID(bookings[0]["companion_id"])
+        get_store().insert("chat_availability", {"user_id": comp_id, "online": True, "missed": 0})
+        r = chat.post(f"/conversations/{conv}/session/start", headers=H(seeker))
+        assert r.status_code == 200, r.text
+        sid = _u.UUID(r.json()["session_id"])
+        get_store().update("chat_sessions", {"session_id": sid}, {"status": "active", "started_at": cm.now(), "minutes_billed": 1})
     r = chat.post(f"/conversations/{conv}/messages", headers=H(seeker), json={"body": "whatsapp me @arjun_99"})
     assert "[hidden]" in r.json()["body"]

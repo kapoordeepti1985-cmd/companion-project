@@ -1,0 +1,66 @@
+"""Every route the browser calls must be sent to the right service by nginx (Docker) and by web/proxy.js (dev).
+A route added to a service but not to these files works in tests and fails on the real site."""
+import importlib
+import re
+from pathlib import Path
+
+from fastapi.routing import APIRoute
+
+from tests.test_api_lockdown import PORTS
+
+ROOT = Path(__file__).resolve().parents[2]
+SERVICE_UPSTREAM = {"auth_service": "auth_up", "profile_service": "profile_up", "match_service": "match_up",
+                    "chat_service": "chat_up", "booking_service": "booking_up", "payment_service": "payment_up",
+                    "ai_service": "ai_up"}
+SERVICE_PORT = {"auth_service": 8001, "profile_service": 8002, "match_service": 8003, "chat_service": 8004,
+                "booking_service": 8005, "payment_service": 8006, "ai_service": 8007}
+
+
+def _browser_routes():
+    for name in PORTS.values():
+        app = importlib.import_module(f"{name}.main").app
+        for r in app.routes:
+            if isinstance(r, APIRoute) and not r.path.startswith("/internal/") and r.path != "/health":
+                yield name, re.sub(r"\{[^}]+\}", "0b0c0d0e-0000-4000-8000-000000000000", r.path)
+
+
+def _nginx_rules():
+    """(kind, pattern, upstream) in file order, as nginx picks them: exact prefix ^~ first, then regex, then longest prefix."""
+    text = (ROOT / "deploy" / "api_locations.conf").read_text()
+    rules = []
+    for m in re.finditer(r"location\s+(~\*?|\^~|=)?\s*(\S+)\s*\{(.*?)\}", text, re.S):
+        up = re.search(r"proxy_pass\s+https?://(\w+)", m.group(3))
+        if up:
+            rules.append((m.group(1) or "", m.group(2), up.group(1)))
+    return rules
+
+
+def _nginx_pick(path, rules):
+    prefixes = [(p, up, k) for k, p, up in rules if k in ("", "^~", "=") and (path == p if k == "=" else path.startswith(p))]
+    best = max(prefixes, key=lambda x: len(x[0]), default=None)
+    if best and best[2] in ("^~", "="):
+        return best[1]
+    for k, p, up in rules:
+        if k.startswith("~") and re.search(p, path):
+            return up
+    return best[1] if best else None
+
+
+def test_nginx_sends_every_route_to_its_service():
+    rules, wrong = _nginx_rules(), []
+    for svc, path in _browser_routes():
+        got = _nginx_pick(path, rules)
+        if got != SERVICE_UPSTREAM[svc]:
+            wrong.append(f"{path} -> {got} (should be {SERVICE_UPSTREAM[svc]})")
+    assert not wrong, "deploy/api_locations.conf: " + ", ".join(sorted(set(wrong)))
+
+
+def test_dev_proxy_sends_every_route_to_its_service():
+    text = (ROOT / "web" / "proxy.js").read_text()
+    rules = [(pat.replace("\\\\", "\\"), int(port)) for pat, port in re.findall(r"'(\^[^']+)'\s*:\s*svc\((\d+)", text)]
+    wrong = []
+    for svc, path in _browser_routes():
+        got = next((port for pat, port in rules if re.search(pat, path)), None)
+        if got != SERVICE_PORT[svc]:
+            wrong.append(f"{path} -> {got} (should be {SERVICE_PORT[svc]})")
+    assert not wrong, "web/proxy.js: " + ", ".join(sorted(set(wrong)))

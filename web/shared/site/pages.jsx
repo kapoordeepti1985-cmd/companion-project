@@ -1,3 +1,4 @@
+import { useLiveProfiles } from '../presence.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, Route, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth.jsx'
@@ -735,6 +736,7 @@ export function LocationBar({ site, loc }) {
 }
 
 export function LiveProfiles({ site }) {
+  useLiveProfiles(site.demoProfiles)
   const people = site.demoProfiles
   const paused = useRef(false)
   const a = useRef(null)
@@ -768,6 +770,7 @@ export function LiveProfiles({ site }) {
 
 // A few matching profiles, shown on city and activity pages.
 function ProfileStrip({ site, title, filter }) {
+  useLiveProfiles(site.demoProfiles)
   const people = (site.demoProfiles || []).filter(filter).sort((a, b) => b.rating - a.rating).slice(0, 12)
   if (!people.length) return null
   return (
@@ -806,6 +809,7 @@ function Services({ site }) {
 }
 
 function Discover({ site }) {
+  useLiveProfiles(site.demoProfiles)
   const people = site.demoProfiles
   useMeta(`Discover companions — ${site.brand}`, 'Browse verified companions by city, activity and price.')
   const [params] = useSearchParams()
@@ -903,6 +907,7 @@ function ProfileActions({ site, id, uid, name }) {
 }
 
 function ProfileView({ site }) {
+  useLiveProfiles(site.demoProfiles)
   const { id } = useParams()
   const p = site.demoProfiles.find((x) => x.id === id)
   useMeta(p ? `${p.name} — ${site.brand}` : site.brand, p?.bio)

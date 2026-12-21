@@ -100,7 +100,20 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
                 facts.append(("Reply by", _when(accept_by)))
             link = f"{url}/" if btn == "Find another companion" else f"{url}/my-bookings/{b['booking_id']}"
             m = (subject, paras, hl, tone, btn, note, facts, link)
+    who = payload.get("name") or "The companion"
+    chat_link = f"/chats/{payload['conversation_id']}" if payload.get("conversation_id") else "/chats"
     simple = {
+        "chat_declined": (f"{who} couldn't take your chat right now", [f"{who} declined your chat request. Nothing was taken from your wallet. You can try again later or chat with someone else."],
+                          None, "warn", "Find someone online", "/"),
+        "chat_missed": (f"{who} didn't answer your chat request", [f"{who} didn't accept your chat request in time. Nothing was taken from your wallet."],
+                        None, "warn", "Find someone online", "/"),
+        "chat_missed_companion": (f"You missed a chat request from {who}", [f"{who} wanted to chat with you but the request ran out after a minute. Keep the app open while you're online for chat, and switch it off when you're away."],
+                                  None, "warn", "Open the chat", chat_link),
+        "chat_auto_offline": ("You were switched offline for chat", [f"You missed {payload.get('missed') or 3} chat requests in a row, so we switched \"Online for chat\" off. Switch it on again from your dashboard when you're ready."],
+                              None, "warn", "Open your dashboard", "/"),
+        "chat_ended_left": (f"Your chat with {who} ended", [f"{who} left the chat, so it was ended. The minute that was running has been given back to your wallet."],
+                            (_rs(payload.get("amount_paise")), "returned to your wallet") if payload.get("amount_paise") else None,
+                            "warn", "Open your wallet", "/wallet"),
         "low_balance": ("Your wallet is about to run out", ["Your paid chat has about a minute left. Recharge your wallet to keep chatting."],
                         None, "danger", "Recharge now", "/wallet"),
         "chat_ended_balance": ("Your chat ended: wallet empty", ["Your paid chat stopped because your wallet ran out. Recharge to continue where you left off."],

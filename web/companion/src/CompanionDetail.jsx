@@ -1,3 +1,4 @@
+import { StatusDot, usePresence } from '@shared/presence.jsx'
 import PlacePicker, { EMPTY_PLACE } from './PlacePicker.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -13,6 +14,7 @@ export default function CompanionDetail() {
   const nav = useNavigate()
   const [c, err] = useLoad(() => get(`/companions/${id}`), [id])
   const [plan] = useLoad(() => get('/memberships/me'))
+  const statusOf = usePresence([id])
   if (err) return <Err>{err}</Err>
   if (!c) return <Loading />
   const needPlan = plan && !plan.active
@@ -30,6 +32,7 @@ export default function CompanionDetail() {
               <h1 style={{ margin: 0 }}>{p.display_name}{p.age ? `, ${p.age}` : ''} {p.is_verified && <span title="Verified" className="ok">✓</span>}</h1>
               <SafetyButton userId={id} name={p.display_name} onBlocked={() => nav('/')} />
             </div>
+            <StatusDot status={statusOf(id)} label />
             <p className="muted">{p.city}{p.languages?.length ? ` · Speaks ${p.languages.join(', ')}` : ''}</p>
             <p><b>{rupees(c.hourly_rate_paise)}</b> an hour · {c.min_hours} to {c.max_hours} hours ·{' '}
               {c.chat_rate_paise ? <><b>{rupees(c.chat_rate_paise)}</b>/min chat · </> : null}

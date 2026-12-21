@@ -6,7 +6,7 @@ import { useAuth } from './auth.jsx'
 import * as ws from './ws.js'
 
 // Top bar with the app's links, a bell for new replies and updates, and sign out.
-export default function Shell({ title, links, children }) {
+export default function Shell({ title, links, extra, children }) {
   const { user, logout } = useAuth()
   const { pathname } = useLocation()
   const [chats, setChats] = useState([])
@@ -55,6 +55,7 @@ export default function Shell({ title, links, children }) {
             </NavLink>
           ))}
         </nav>
+        {extra}
         <div className="bell-wrap" ref={box}>
           <button type="button" className={count ? 'bell has-new' : 'bell'} onClick={toggle}
             aria-label={count ? `${count} new notifications` : 'Notifications'} aria-expanded={open}>
@@ -74,7 +75,7 @@ export default function Shell({ title, links, children }) {
               ))}
               {notes.slice(0, 15).map((n) => {
                 const to = n.payload?.booking_id ? `/my-bookings/${n.payload.booking_id}` : n.kind === 'new_match' ? '/matches' : n.kind === 'new_like' ? '/likes'
-                  : ['low_balance', 'chat_ended_balance', 'wallet_recharged'].includes(n.kind) ? '/wallet' : n.payload?.conversation_id ? `/chats/${n.payload.conversation_id}` : null
+                  : ['low_balance', 'chat_ended_balance', 'wallet_recharged', 'chat_ended_left'].includes(n.kind) ? '/wallet' : n.payload?.conversation_id ? `/chats/${n.payload.conversation_id}` : null
                 const body = <><span className="bell-ico" aria-hidden="true">🔔</span><span>{NOTIFY[n.kind] || 'You have a new update.'}<span className="muted small bell-preview">{ago(n.created_at)}</span></span></>
                 return to
                   ? <Link key={n.notification_id} to={to} className={n.read ? 'bell-item' : 'bell-item new'}>{body}</Link>
@@ -118,7 +119,18 @@ const NOTIFY = {
   booking_expired: 'A booking request was not accepted within 24 hours and was turned down. The held money is back in your wallet.',
   booking_expired_companion: 'A booking request expired because it was not answered within 24 hours.',
   low_balance: 'Your wallet is about to run out. Recharge to keep chatting.',
+  chat_request: 'Someone wants to chat with you.',
+  chat_declined: "The companion couldn't take your chat right now. Nothing was charged.",
+  chat_missed: "The companion didn't answer your chat request. Nothing was charged.",
+  chat_missed_companion: 'You missed a chat request.',
+  chat_auto_offline: 'You were switched offline after missing 3 chat requests.',
+  chat_ended_left: 'The companion left the chat. The running minute was refunded to your wallet.',
   chat_ended_balance: 'Your chat ended because the wallet ran out. Recharge to continue.',
   wallet_recharged: 'Your wallet was recharged.',
 }
-function notifyText(ev) { return NOTIFY[ev.kind] || 'You have a new update.' }
+function notifyText(ev) {
+  const who = ev.payload?.name
+  if (who && ev.kind === 'chat_missed') return `${who} didn't answer your chat request. Nothing was charged.`
+  if (who && ev.kind === 'chat_declined') return `${who} couldn't take your chat right now. Nothing was charged.`
+  return NOTIFY[ev.kind] || 'You have a new update.'
+}

@@ -108,7 +108,22 @@ def test_per_minute_chat_runs_down_the_wallet(clients, monkeypatch):
     st = chat.get(f"/conversations/{conv}/session", headers=H(u)).json()
     assert st["rate_paise"] == 2000 and not st["active"] and st["minutes_left"] == 2
     assert chat.post(f"/conversations/{conv}/messages", json={"body": "hi"}, headers=H(u)).status_code == 402
+    # she is offline (switch off): no chat request can be sent
+    online = set()
+    monkeypatch.setattr(cm, "is_connected", lambda uid: str(uid) in online)
+    r = chat.post(f"/conversations/{conv}/session/start", headers=H(u))
+    assert r.status_code == 409 and "offline" in r.json()["detail"]
+    assert chat.put("/chat/availability", json={"online": True}, headers=H(comp)).json()["status"] == "offline"   # app not open
+    online |= {comp["user"]["user_id"], u["user"]["user_id"]}
+    assert chat.post("/chat/presence", json={"user_ids": [comp["user"]["user_id"]]}).json()["statuses"][comp["user"]["user_id"]] == "online"
+    # request: nothing charged until she accepts, and she shows as busy
     st = chat.post(f"/conversations/{conv}/session/start", headers=H(u)).json()
+    assert st["state"] == "requested" and not st["active"] and st["available_paise"] == 5000
+    assert chat.post("/chat/presence", json={"user_ids": [comp["user"]["user_id"]]}).json()["statuses"][comp["user"]["user_id"]] == "busy"
+    assert chat.post(f"/conversations/{conv}/messages", json={"body": "hi"}, headers=H(u)).status_code == 402
+    assert [x["conversation_id"] for x in chat.get("/chat/requests", headers=H(comp)).json()] == [conv]
+    st = chat.post(f"/conversations/{conv}/session/accept", headers=H(comp)).json()
+    st = chat.get(f"/conversations/{conv}/session", headers=H(u)).json()
     assert st["active"] and st["minutes_billed"] == 1 and st["available_paise"] == 3000
     assert chat.post(f"/conversations/{conv}/messages", json={"body": "hi"}, headers=H(u)).status_code == 200
     # the meter: a minute later the next minute is taken
@@ -199,3 +214,52 @@ def test_emails_are_html_with_text_copy(monkeypatch):
     assert "123456" in msg.get_body(("plain",)).get_content()
     html = msg.get_body(("html",)).get_content()
     assert "<html" in html and "123456" in html
+
+
+def test_chat_request_missed_declined_and_companion_leaving(clients, monkeypatch):
+    chat, pay = clients["chat_service"], clients["payment_service"]
+    from chat_service import main as cm
+    comp = _companion(clients, "walc6@test.in", "Isha", 50000, chat_rate=1000)
+    u, plan = _plan_buyer(clients, "wal7@test.in")
+    online = {comp["user"]["user_id"], u["user"]["user_id"]}
+    monkeypatch.setattr(cm, "is_connected", lambda uid: str(uid) in online)
+    chat.put("/chat/availability", json={"online": True}, headers=H(comp))
+    conv = chat.post("/conversations/direct", json={"user_id": comp["user"]["user_id"]}, headers=H(u)).json()["conversation_id"]
+    before = pay.get("/wallet/me", headers=H(u)).json()["available_paise"]
+    real_now = cm.now
+    # she declines: nothing charged
+    chat.post(f"/conversations/{conv}/session/start", headers=H(u))
+    chat.post(f"/conversations/{conv}/session/decline", headers=H(comp))
+    assert chat.get(f"/conversations/{conv}/session", headers=H(u)).json()["state"] == "none"
+    # three requests she doesn't answer in a minute: each is missed, then she is switched offline
+    for i in range(3):
+        assert chat.post(f"/conversations/{conv}/session/start", headers=H(u)).json()["state"] == "requested"
+        monkeypatch.setattr(cm, "now", lambda: real_now() + dt.timedelta(seconds=61))
+        cm.bill_sessions_once()
+        monkeypatch.setattr(cm, "now", real_now)
+    assert pay.get("/wallet/me", headers=H(u)).json()["available_paise"] == before
+    kinds = [n["kind"] for n in chat.get("/notifications", headers=H(u)).json()]
+    assert "chat_declined" in kinds and "chat_missed" in kinds
+    assert not chat.get("/chat/availability", headers=H(comp)).json()["online"]
+    assert "chat_auto_offline" in [n["kind"] for n in chat.get("/notifications", headers=H(comp)).json()]
+    # people who book have the switch too: on by default, and they can hide
+    pres = lambda: chat.post("/chat/presence", json={"user_ids": [u["user"]["user_id"]]}).json()["statuses"][u["user"]["user_id"]]
+    assert chat.get("/chat/availability", headers=H(u)).json()["online"] and pres() == "online"
+    chat.put("/chat/availability", json={"online": False}, headers=H(u))
+    assert pres() == "offline"
+    assert chat.get("/conversations", headers=H(comp)).json()[0]["status"] == "offline"
+    chat.put("/chat/availability", json={"online": True}, headers=H(u))
+    # online again, accepted, then she closes the app: after 30 seconds the chat ends and the minute comes back
+    chat.put("/chat/availability", json={"online": True}, headers=H(comp))
+    chat.post(f"/conversations/{conv}/session/start", headers=H(u))
+    chat.post(f"/conversations/{conv}/session/accept", headers=H(comp))
+    assert pay.get("/wallet/me", headers=H(u)).json()["available_paise"] == before - 1000
+    online.discard(comp["user"]["user_id"])
+    cm.bill_sessions_once()                                   # gone: the clock starts
+    assert chat.get(f"/conversations/{conv}/session", headers=H(u)).json()["active"]
+    monkeypatch.setattr(cm, "now", lambda: real_now() + dt.timedelta(seconds=31))
+    cm.bill_sessions_once()
+    assert not chat.get(f"/conversations/{conv}/session", headers=H(u)).json()["active"]
+    assert pay.get("/wallet/me", headers=H(u)).json()["available_paise"] == before
+    assert "chat_ended_left" in [n["kind"] for n in chat.get("/notifications", headers=H(u)).json()]
+    assert pay.get("/wallet/me", headers=H(comp)).json()["balance_paise"] == 0     # her share was taken back

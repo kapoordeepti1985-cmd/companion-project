@@ -150,6 +150,7 @@ FOREIGN_KEYS = [
     ("chat_sessions", ("seeker_id",), *U, "CASCADE"),
     ("chat_sessions", ("companion_id",), *U, "CASCADE"),
     ("chat_sessions_active", ("session_id",), "chat_sessions", ("session_id",), "CASCADE"),
+    ("chat_availability", ("user_id",), *U, "CASCADE"),
     # AI Saathi
     ("ai_settings", ("updated_by",), *U, "SET NULL"),
     ("ai_chats_by_user", ("user_id",), *U, "CASCADE"),
@@ -191,7 +192,8 @@ CHECKS = [
     ("wallets", "wallets_ck", "balance_paise >= 0 AND held_paise >= 0 AND held_paise <= balance_paise"),
     ("wallet_holds", "wallet_holds_ck", "amount_paise > 0 AND status IN ('held','charged','released')"),
     ("wallet_recharges", "wallet_recharges_ck", "amount_paise > 0 AND status IN ('created','paid','failed')"),
-    ("chat_sessions", "chat_sessions_ck", "rate_paise > 0 AND minutes_billed >= 0 AND status IN ('active','ended')"),
+    ("chat_sessions", "chat_sessions_ck2", "rate_paise > 0 AND minutes_billed >= 0 AND status IN ('requested','active','ended')"),
+    ("chat_availability", "chat_availability_ck", "missed >= 0"),
     ("companion_profiles", "companion_chat_rate_ck", "chat_rate_paise IS NULL OR chat_rate_paise > 0"),
     ("ai_personas", "ai_personas_age_ck", "age BETWEEN 21 AND 70"),
     ("ai_personas", "ai_personas_gender_ck", "gender IN ('female','male')"),
@@ -259,6 +261,10 @@ def table_sql(td: TableDef) -> list[str]:
     return out
 
 
+# Old check rules that were replaced (a changed rule gets a new name, and the old one is removed here).
+DROPPED_CHECKS = [("chat_sessions", "chat_sessions_ck")]
+
+
 def _guard(name: str, sql: str) -> str:
     """ADD CONSTRAINT has no IF NOT EXISTS, so skip it when it is already there."""
     return (f"DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '{name}') THEN "
@@ -285,6 +291,8 @@ def schema_sql(schema: dict[str, TableDef] | None = None) -> str:
                                   f"REFERENCES {parent} ({', '.join(pcols)}) ON DELETE {on_delete}"))
         parts.append(f"CREATE INDEX IF NOT EXISTS {name}_idx ON {child} ({', '.join(ccols)});")
     parts.append("\n-- check constraints")
+    for t, name in DROPPED_CHECKS:   # replaced by a newer rule
+        parts.append(f"ALTER TABLE IF EXISTS {t} DROP CONSTRAINT IF EXISTS {name};")
     for t, name, expr in CHECKS:
         parts.append(_guard(name, f"ALTER TABLE {t} ADD CONSTRAINT {name} CHECK ({expr})"))
     parts.append("\n-- indexes for admin screens and lookups")

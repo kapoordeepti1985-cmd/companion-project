@@ -3,7 +3,7 @@ from common.store import load_schema
 
 def test_schema_parses_every_table():
     schema = load_schema()
-    assert len(schema) == 93
+    assert len(schema) == 94
     assert schema["slot_locks"].partition == ["companion_id", "day"]
     assert schema["slot_locks"].clustering == ["slot_start"]
     assert schema["messages"].desc == {"message_id"}

@@ -1664,11 +1664,13 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
   seeker_id uuid,
   companion_id uuid,
   rate_paise bigint,
+  requested_at timestamptz,
   started_at timestamptz,
   minutes_billed integer,
   last_activity_at timestamptz,
   ended_at timestamptz,
   end_reason text,
+  refunded_paise bigint,
   status text,
   _expires_at timestamptz,
   CONSTRAINT chat_sessions_pkey PRIMARY KEY (session_id)
@@ -1677,13 +1679,28 @@ ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS conversation_id uuid;
 ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS seeker_id uuid;
 ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS companion_id uuid;
 ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS rate_paise bigint;
+ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS requested_at timestamptz;
 ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS started_at timestamptz;
 ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS minutes_billed integer;
 ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS last_activity_at timestamptz;
 ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS ended_at timestamptz;
 ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS end_reason text;
+ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS refunded_paise bigint;
 ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS status text;
 ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS chat_availability (
+  user_id uuid NOT NULL,
+  online boolean,
+  missed integer,
+  updated_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT chat_availability_pkey PRIMARY KEY (user_id)
+);
+ALTER TABLE chat_availability ADD COLUMN IF NOT EXISTS online boolean;
+ALTER TABLE chat_availability ADD COLUMN IF NOT EXISTS missed integer;
+ALTER TABLE chat_availability ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+ALTER TABLE chat_availability ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS chat_sessions_active (
   conversation_id uuid NOT NULL,
@@ -1899,6 +1916,8 @@ DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_chat_
 CREATE INDEX IF NOT EXISTS fk_chat_sessions_companion_id_idx ON chat_sessions (companion_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_chat_sessions_active_session_id') THEN ALTER TABLE chat_sessions_active ADD CONSTRAINT fk_chat_sessions_active_session_id FOREIGN KEY (session_id) REFERENCES chat_sessions (session_id) ON DELETE CASCADE; END IF; END $$;
 CREATE INDEX IF NOT EXISTS fk_chat_sessions_active_session_id_idx ON chat_sessions_active (session_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_chat_availability_user_id') THEN ALTER TABLE chat_availability ADD CONSTRAINT fk_chat_availability_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_chat_availability_user_id_idx ON chat_availability (user_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_ai_settings_updated_by') THEN ALTER TABLE ai_settings ADD CONSTRAINT fk_ai_settings_updated_by FOREIGN KEY (updated_by) REFERENCES users (user_id) ON DELETE SET NULL; END IF; END $$;
 CREATE INDEX IF NOT EXISTS fk_ai_settings_updated_by_idx ON ai_settings (updated_by);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_ai_chats_by_user_user_id') THEN ALTER TABLE ai_chats_by_user ADD CONSTRAINT fk_ai_chats_by_user_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
@@ -1913,6 +1932,7 @@ DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_ai_us
 CREATE INDEX IF NOT EXISTS fk_ai_usage_user_id_idx ON ai_usage (user_id);
 
 -- check constraints
+ALTER TABLE IF EXISTS chat_sessions DROP CONSTRAINT IF EXISTS chat_sessions_ck;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_role_ck') THEN ALTER TABLE users ADD CONSTRAINT users_role_ck CHECK (role IN ('member','seeker','companion','admin')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_status_ck') THEN ALTER TABLE users ADD CONSTRAINT users_status_ck CHECK (status IN ('active','paused','suspended','banned','deleted')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_prefers_ck') THEN ALTER TABLE users ADD CONSTRAINT users_prefers_ck CHECK (prefers IS NULL OR prefers IN ('women','men','anyone')); END IF; END $$;
@@ -1940,7 +1960,8 @@ DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'bookings
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'wallets_ck') THEN ALTER TABLE wallets ADD CONSTRAINT wallets_ck CHECK (balance_paise >= 0 AND held_paise >= 0 AND held_paise <= balance_paise); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'wallet_holds_ck') THEN ALTER TABLE wallet_holds ADD CONSTRAINT wallet_holds_ck CHECK (amount_paise > 0 AND status IN ('held','charged','released')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'wallet_recharges_ck') THEN ALTER TABLE wallet_recharges ADD CONSTRAINT wallet_recharges_ck CHECK (amount_paise > 0 AND status IN ('created','paid','failed')); END IF; END $$;
-DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chat_sessions_ck') THEN ALTER TABLE chat_sessions ADD CONSTRAINT chat_sessions_ck CHECK (rate_paise > 0 AND minutes_billed >= 0 AND status IN ('active','ended')); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chat_sessions_ck2') THEN ALTER TABLE chat_sessions ADD CONSTRAINT chat_sessions_ck2 CHECK (rate_paise > 0 AND minutes_billed >= 0 AND status IN ('requested','active','ended')); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chat_availability_ck') THEN ALTER TABLE chat_availability ADD CONSTRAINT chat_availability_ck CHECK (missed >= 0); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'companion_chat_rate_ck') THEN ALTER TABLE companion_profiles ADD CONSTRAINT companion_chat_rate_ck CHECK (chat_rate_paise IS NULL OR chat_rate_paise > 0); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_personas_age_ck') THEN ALTER TABLE ai_personas ADD CONSTRAINT ai_personas_age_ck CHECK (age BETWEEN 21 AND 70); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_personas_gender_ck') THEN ALTER TABLE ai_personas ADD CONSTRAINT ai_personas_gender_ck CHECK (gender IN ('female','male')); END IF; END $$;
