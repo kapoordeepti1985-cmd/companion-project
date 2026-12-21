@@ -10,6 +10,7 @@ import { PincodeInput } from './pincode.jsx'
 export default function AdminPage({ groups = {}, UserExtra = null }) {
   const sections = [
     ['People', [['users', 'Users', () => <Users Extra={UserExtra} />],
+      ['visits', 'Website visits', SiteVisitsAdmin],
       ['clicks', 'Profile views', ProfileClicksAdmin],
       ['verify', 'Selfie checks', Verifications, '/admin/verifications'],
       ['reports', 'Reports', Reports, '/admin/reports'], ...(groups.people || [])]],
@@ -236,8 +237,99 @@ function SiteSettings() {
   )
 }
 
+const VISIT_RANGES = [['today', 'Today'], ['yesterday', 'Yesterday'], ['month', '1 month'], ['all', 'All time']]
+
+function SiteVisitsAdmin() {
+  const [range, setRange] = useState('today')
+  const [data, err] = useLoad(() => get(`/admin/site-visits?range=${range}`), [range])
+  if (err) return <Err>{err}</Err>
+  return (
+    <div className="stack">
+      <div className="card spread">
+        <div>
+          <h2 style={{ margin: 0 }}>Website visits</h2>
+          <p className="muted small" style={{ margin: '.2rem 0 0' }}>How many times the website has been opened (signed-in and anonymous).</p>
+        </div>
+        <div className="row" style={{ gap: '.35rem' }}>
+          {VISIT_RANGES.map(([v, l]) => (
+            <button key={v} type="button" className={range === v ? 'small' : 'ghost small'} onClick={() => setRange(v)}>{l}</button>
+          ))}
+        </div>
+      </div>
+      {!data ? <Loading /> : (
+        <>
+          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
+            <div className="card">
+              <div className="muted small">Total opens</div>
+              <div style={{ fontSize: '1.8rem', fontWeight: 700 }}>{data.total_visits}</div>
+            </div>
+            <div className="card">
+              <div className="muted small">Anonymous</div>
+              <div style={{ fontSize: '1.8rem', fontWeight: 700 }}>{data.anonymous_visits}</div>
+            </div>
+            <div className="card">
+              <div className="muted small">Signed in</div>
+              <div style={{ fontSize: '1.8rem', fontWeight: 700 }}>{data.signed_in_visits}</div>
+            </div>
+          </div>
+          <div className="card">
+            <div className="spread" style={{ flexWrap: 'wrap', gap: '.75rem' }}>
+              <span>Today: <b>{data.today}</b></span>
+              <span>Yesterday: <b>{data.yesterday}</b></span>
+              <span>Last 30 days: <b>{data.month}</b></span>
+              <span>All time: <b>{data.all}</b></span>
+            </div>
+          </div>
+          {(data.recent || []).length > 0 && (
+            <div className="card">
+              <h3 style={{ marginTop: 0 }}>Recent visits (latest {data.recent.length})</h3>
+              <div style={{ overflowX: 'auto' }}>
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Date &amp; time</th>
+                      <th>Visitor</th>
+                      <th>IP</th>
+                      <th>Location / TZ</th>
+                      <th>Device / Browser / OS</th>
+                      <th>Page</th>
+                      <th>Referrer</th>
+                      <th>Screen</th>
+                      <th>Lang</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.recent.map((v) => {
+                      const geo = [v.city, v.region, v.country].filter(Boolean).join(', ')
+                      const locText = geo ? (v.timezone ? `${geo} (${v.timezone})` : geo) : (v.timezone || '—')
+                      return (
+                        <tr key={v.visit_id}>
+                          <td className="small muted">{v.created_at ? when(v.created_at) : '—'}</td>
+                          <td><b>{v.viewer_name}</b></td>
+                          <td className="small"><code>{v.ip_address || '—'}</code></td>
+                          <td className="small">{locText}</td>
+                          <td className="small">{[v.device_type, v.browser, v.os_name].filter(Boolean).join(' · ') || '—'}</td>
+                          <td className="small">{v.path || '/'}</td>
+                          <td className="small muted">{v.referrer || 'Direct'}</td>
+                          <td className="small muted">{v.screen || '—'}{v.viewport ? ` (${v.viewport})` : ''}</td>
+                          <td className="small muted">{v.language || '—'}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
 function ProfileClicksAdmin() {
-  const [data, err] = useLoad(() => get('/admin/profile-clicks'))
+  const [range, setRange] = useState('all')
+  const [data, err] = useLoad(() => get(`/admin/profile-clicks?range=${range}`), [range])
   const [openKey, setOpenKey] = useState(null)
   const [detail, setDetail] = useState(null)
   const [detailErr, setDetailErr] = useState('')
@@ -247,8 +339,7 @@ function ProfileClicksAdmin() {
     try { setDetail(await get(`/admin/profile-clicks/${encodeURIComponent(key)}`)) } catch (e) { setDetailErr(e.message) }
   }
   if (err) return <Err>{err}</Err>
-  if (!data) return <Loading />
-  const rows = data.profiles || []
+  const rows = data?.profiles || []
   return (
     <div className="stack">
       <div className="card spread">
@@ -256,28 +347,37 @@ function ProfileClicksAdmin() {
           <h2 style={{ margin: 0 }}>Profile views &amp; clicks</h2>
           <p className="muted small" style={{ margin: '.2rem 0 0' }}>Ranked by total clicks so you can highlight most viewed or top star profiles.</p>
         </div>
-        <span className="tag">{data.total_clicks || 0} total clicks</span>
-      </div>
-      {rows.length === 0 ? (
-        <p className="muted">No profile clicks recorded yet.</p>
-      ) : (
-        <div style={{ overflowX: 'auto' }}>
-          <table className="admin-table">
-            <thead><tr><th>Rank</th><th>Profile</th><th>Total clicks</th><th>Unique viewers</th><th>Last viewed</th><th>Details</th></tr></thead>
-            <tbody>
-              {rows.map((p, i) => (
-                <tr key={p.profile_key}>
-                  <td><b>{i < 3 ? `⭐ #${i + 1}` : `#${i + 1}`}</b></td>
-                  <td><b>{p.profile_name}</b></td>
-                  <td>{p.total_clicks}</td>
-                  <td>{p.unique_viewers}</td>
-                  <td className="small muted">{p.last_clicked_at ? when(p.last_clicked_at) : '—'}</td>
-                  <td><button type="button" className="ghost small" onClick={() => toggle(p.profile_key)}>{openKey === p.profile_key ? 'Hide' : 'View clickers'}</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="row" style={{ gap: '.35rem' }}>
+          {VISIT_RANGES.map(([v, l]) => (
+            <button key={v} type="button" className={range === v ? 'small' : 'ghost small'} onClick={() => setRange(v)}>{l}</button>
+          ))}
         </div>
+      </div>
+      {!data ? <Loading /> : (
+        <>
+          <div className="muted small">{data.total_clicks || 0} total clicks in this period</div>
+          {rows.length === 0 ? (
+            <p className="muted">No profile clicks recorded yet.</p>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table className="admin-table">
+                <thead><tr><th>Rank</th><th>Profile</th><th>Total clicks</th><th>Unique viewers</th><th>Last viewed</th><th>Details</th></tr></thead>
+                <tbody>
+                  {rows.map((p, i) => (
+                    <tr key={p.profile_key}>
+                      <td><b>{i < 3 ? `⭐ #${i + 1}` : `#${i + 1}`}</b></td>
+                      <td><b>{p.profile_name}</b></td>
+                      <td>{p.total_clicks}</td>
+                      <td>{p.unique_viewers}</td>
+                      <td className="small muted">{p.last_clicked_at ? when(p.last_clicked_at) : '—'}</td>
+                      <td><button type="button" className="ghost small" onClick={() => toggle(p.profile_key)}>{openKey === p.profile_key ? 'Hide' : 'View clickers'}</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       )}
       {openKey && (
         <div className="card">
@@ -290,7 +390,7 @@ function ProfileClicksAdmin() {
             <div className="stack" style={{ marginTop: '.75rem', gap: '.4rem' }}>
               <p className="muted small" style={{ margin: 0 }}>{detail.total_clicks} clicks from {detail.unique_viewers} unique viewer{detail.unique_viewers === 1 ? '' : 's'}.</p>
               {(detail.viewers || []).map((v, idx) => (
-                <div key={v.viewer_user_id || `guest-${idx}`} className="spread" style={{ borderBottom: '1px solid var(--line)', padding: '.4rem 0' }}>
+                <div key={v.viewer_user_id || `anon-${idx}`} className="spread" style={{ borderBottom: '1px solid var(--line)', padding: '.4rem 0' }}>
                   <span><b>{v.viewer_name}</b>{!v.viewer_user_id && <span className="muted small"> (signed out)</span>}</span>
                   <span className="small"><b>{v.clicks}</b> {v.clicks === 1 ? 'click' : 'clicks'} · <span className="muted">{when(v.last_clicked_at)}</span></span>
                 </div>

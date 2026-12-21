@@ -261,7 +261,7 @@ def table_sql(td: TableDef) -> list[str]:
     return out
 
 
-# Profile views (who opened which profile): an append-only log written with plain SQL by the profile service.
+# Profile views and site visits: append-only logs written with plain SQL by the profile service.
 EXTRA_SQL = """
 CREATE TABLE IF NOT EXISTS profile_clicks (
   click_id bigserial PRIMARY KEY,
@@ -275,6 +275,29 @@ CREATE TABLE IF NOT EXISTS profile_clicks (
 );
 CREATE INDEX IF NOT EXISTS idx_profile_clicks_app_key ON profile_clicks (app, profile_key);
 CREATE INDEX IF NOT EXISTS idx_profile_clicks_viewer ON profile_clicks (viewer_user_id);
+
+CREATE TABLE IF NOT EXISTS site_visits (
+  visit_id bigserial PRIMARY KEY,
+  app text NOT NULL DEFAULT 'companion',
+  viewer_user_id uuid,
+  viewer_name text,
+  path text,
+  referrer text,
+  ip_address text,
+  country text,
+  region text,
+  city text,
+  timezone text,
+  language text,
+  user_agent text,
+  device_type text,
+  browser text,
+  os_name text,
+  screen text,
+  viewport text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_site_visits_app_created ON site_visits (app, created_at);
 """
 
 # Old check rules that were replaced (a changed rule gets a new name, and the old one is removed here).

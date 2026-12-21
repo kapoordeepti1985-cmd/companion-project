@@ -20,6 +20,7 @@ PUBLIC = {
     ("POST", "/chat/presence"),
     ("POST", "/profiles/{profile_key}/click"),   # profile view counter: anyone can open a profile
     ("GET", "/site/profile-clicks"),             # view counts only, no viewer details
+    ("POST", "/site/visit"),                     # website visit counter: anyone opening the site
 }
 
 

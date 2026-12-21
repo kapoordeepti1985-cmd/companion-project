@@ -42,7 +42,7 @@ def test_real_tables_keys_and_constraints(pg):
         kinds = {r["contype"]: r["n"] for r in c.execute(
             "select contype, count(*) n from pg_constraint join pg_namespace s on s.oid = connamespace "
             "where nspname='public' group by contype").fetchall()}
-    assert n_tables == len(load_schema()) + 2  # + _schema_version + profile_clicks (plain SQL)
+    assert n_tables == len(load_schema()) + 3  # + _schema_version + profile_clicks + site_visits (plain SQL)
     assert kinds["p"] >= n_tables and kinds["f"] >= 80 and kinds["c"] >= 20
 
 

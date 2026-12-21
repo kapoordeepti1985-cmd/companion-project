@@ -352,3 +352,14 @@ Not tested:
 - Photos are stored on the server's disk, not in a cloud bucket.
 - There is no push notification to phones; notifications show while the app is open.
 - Booking expiry happens when a booking is next read, not on a timer. A slot held by an expired booking frees itself on the next booking attempt.
+
+### Backing up the database
+
+`db/postgres-schema.sql` is the full structure (every table). To save the data too, with Docker running:
+
+```
+powershell -ExecutionPolicy Bypass -File db\export-data.ps1            # writes db\backup.sql
+powershell -ExecutionPolicy Bypass -File db\export-data.ps1 -Restore   # loads it back
+```
+
+The backup contains personal data (emails, chats, bookings, payments). Keep it off GitHub once real people use the site.

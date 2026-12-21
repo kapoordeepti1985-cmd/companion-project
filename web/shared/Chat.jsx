@@ -4,32 +4,95 @@ import { get, post } from './api.js'
 import { useAuth } from './auth.jsx'
 import { timeOnly, when } from './format.js'
 import { SafetyButton } from './Safety.jsx'
+import { useMyCity } from './site/location.js'
 import * as ws from './ws.js'
 import { Avatar, Err, Loading, useAction, useLoad } from './ui.jsx'
 
 // Chat list on the left, the open conversation on the right.
 // headerExtra(conv) lets each app add buttons (video call, booking link).
+const GENDER_OF_PREF = { women: 'woman', men: 'man' }
+
 export default function Chats({ headerExtra, emptyText, Paywall }) {
   const { id } = useParams()
+  const { user } = useAuth()
+  const loc = useMyCity()
   const [list, err, reload] = useLoad(() => get('/conversations'))
-  useEffect(() => ws.subscribe((ev) => { if (ev.type === 'message' || ev.type === 'notify') reload() }), [reload])
+  const [aiList, , reloadAi] = useLoad(() => get('/ai/chats').catch(() => []))
+  const [personasData] = useLoad(() => get('/ai/personas').catch(() => ({ personas: [] })))
+  const [clicksData] = useLoad(() => get('/site/profile-clicks?app=companion').catch(() => ({})))
+  useEffect(() => ws.subscribe((ev) => { if (ev.type === 'message' || ev.type === 'notify') { reload(); reloadAi() } }), [reload, reloadAi])
   if (err) return <Err>{err}</Err>
   if (!list) return <Loading />
+  const items = [
+    ...list.map((c) => ({
+      kind: 'real',
+      key: `r-${c.conversation_id}`,
+      to: `/chats/${c.conversation_id}`,
+      name: c.other_name,
+      preview: c.closed ? 'Chat closed' : c.preview || 'Say hello',
+      online: c.online,
+      unread: c.unread_count,
+      active: c.conversation_id === id,
+      ts: Date.parse(c.last_message_at || '') || 0,
+    })),
+    ...(aiList || []).map((c) => ({
+      kind: 'ai',
+      key: `a-${c.persona_id}`,
+      to: `/saathi-chat/${c.persona_id}`,
+      name: c.persona?.name || 'AI',
+      preview: c.preview || 'Say hello',
+      online: false,
+      unread: 0,
+      active: false,
+      ts: Date.parse(c.last_message_at || '') || 0,
+    })),
+  ].sort((a, b) => b.ts - a.ts)
+
+  const seenPersonas = new Set((aiList || []).map((c) => c.persona_id))
+  const seenUsers = new Set(list.map((c) => c.other_user_id).filter(Boolean))
+  const wantGender = GENDER_OF_PREF[user?.prefers]
+  const viewCount = (p) => Number((clicksData || {})[p.source_profile_id || p.persona_id] || 0)
+  const related = (personasData?.personas || [])
+    .filter((p) => !seenPersonas.has(p.persona_id))
+    .filter((p) => !p.source_profile_id || (p.source_profile_id !== user?.user_id && !seenUsers.has(p.source_profile_id)))
+    .filter((p) => !wantGender || !p.gender || p.gender === wantGender)
+    .sort((a, b) => {
+      const ca = loc.city && a.city === loc.city ? 1 : 0
+      const cb = loc.city && b.city === loc.city ? 1 : 0
+      if (cb !== ca) return cb - ca
+      return viewCount(b) - viewCount(a)
+    })
+    .slice(0, 6)
+
   return (
     <div className={id ? 'chat has-room' : 'chat'}>
       <div className="chat-list card">
         <h2>Chats</h2>
-        {list.length === 0 && <p className="muted">{emptyText || 'No chats yet.'}</p>}
-        {list.map((c) => (
-          <Link key={c.conversation_id} to={`/chats/${c.conversation_id}`} className={c.conversation_id === id ? 'active' : ''}>
-            <Avatar name={c.other_name} size={40} />
+        {items.length === 0 && related.length === 0 && <p className="muted">{emptyText || 'No chats yet.'}</p>}
+        {items.map((c) => (
+          <Link key={c.key} to={c.to} className={c.active ? 'active' : ''}>
+            <Avatar name={c.name} size={40} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="spread"><b>{c.other_name}</b>{c.online && <span className="dot" title="Online" />}</div>
+              <div className="spread"><b>{c.name}</b>{c.online && <span className="dot" title="Online" />}</div>
               <div className="muted small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {c.closed ? 'Chat closed' : c.preview || 'Say hello'}
+                {c.preview}
               </div>
             </div>
-            {c.unread_count > 0 && <span className="badge">{c.unread_count}</span>}
+            {c.unread > 0 && <span className="badge">{c.unread}</span>}
+          </Link>
+        ))}
+        {related.length > 0 && (
+          <div className="muted small" style={{ margin: '.6rem .4rem .2rem', fontWeight: 600 }}>Related profiles</div>
+        )}
+        {related.map((p) => (
+          <Link key={p.persona_id} to={`/saathi-chat/${p.persona_id}`}>
+            <Avatar name={p.name} size={40} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="spread"><b>{p.name}</b></div>
+              <div className="muted small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {p.city ? `📍 ${p.city}` : 'Say hello'}
+              </div>
+            </div>
           </Link>
         ))}
       </div>

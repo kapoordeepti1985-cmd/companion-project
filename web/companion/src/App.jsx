@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AfterSignIn, AuthProvider, SignIn, useAuth } from '@shared/auth.jsx'
 import Chats from '@shared/Chat.jsx'
@@ -27,6 +28,24 @@ export default function App() {
 
 // Public website pages work signed in or out; everything else is the app.
 function Site() {
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem('saathi.visited')) return
+      sessionStorage.setItem('saathi.visited', '1')
+    } catch { /* ignore */ }
+    const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || '' } catch { return '' } })()
+    const scr = typeof window !== 'undefined' && window.screen ? `${window.screen.width}x${window.screen.height}` : ''
+    const vp = typeof window !== 'undefined' ? `${window.innerWidth}x${window.innerHeight}` : ''
+    post('/site/visit', {
+      app: 'companion',
+      path: window.location.pathname,
+      referrer: document.referrer || '',
+      timezone: tz,
+      language: navigator.language || '',
+      screen: scr,
+      viewport: vp,
+    }).catch(() => {})
+  }, [])
   return (
     <Routes>
       {siteRoutes(site)}

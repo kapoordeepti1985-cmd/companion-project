@@ -6,6 +6,7 @@ import { useAuth } from '@shared/auth.jsx'
 import { PageHead, useMeta } from '@shared/site/Layout.jsx'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
 import { DEMO_PROFILES } from '@shared/site/demo-profiles.js'
+import { useMyCity } from '@shared/site/location.js'
 import { img } from '@shared/site/pages.jsx'
 import './ai.css'
 
@@ -61,15 +62,75 @@ export function AiList({ site }) {
 
 // ---------------- shared split-pane sidebar (matches /chats layout) ----------------
 
+const INTEREST_TOKENS = (s) => new Set(String(s || '').toLowerCase().split(/[,/&|]+/).map((x) => x.trim()).filter(Boolean))
+const GENDER_OF_PREF = { women: 'woman', men: 'man' }
+
 function AiSidebar({ activeId, currentPersona, refreshKey }) {
+  const { user } = useAuth()
+  const loc = useMyCity()
   const [chats, , reloadChats] = useLoad(() => get('/ai/chats'), [refreshKey])
+  const [realChats, , reloadReal] = useLoad(() => get('/conversations').catch(() => []), [refreshKey])
   const [personasData] = useLoad(() => get('/ai/personas'))
-  useEffect(() => { reloadChats() }, [activeId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [clicksData] = useLoad(() => get('/site/profile-clicks?app=companion').catch(() => ({})))
+  useEffect(() => { reloadChats(); reloadReal() }, [activeId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const activeChats = chats || []
+  const pastItems = [
+    ...activeChats.map((c) => ({
+      kind: 'ai',
+      key: `a-${c.persona_id}`,
+      to: `/saathi-chat/${c.persona_id}`,
+      persona: c.persona,
+      name: c.persona?.name || 'AI',
+      preview: c.preview || 'Say hello',
+      online: false,
+      unread: 0,
+      active: c.persona_id === activeId,
+      ts: Date.parse(c.last_message_at || '') || 0,
+    })),
+    ...(realChats || []).map((c) => ({
+      kind: 'real',
+      key: `r-${c.conversation_id}`,
+      to: `/chats/${c.conversation_id}`,
+      name: c.other_name,
+      preview: c.closed ? 'Chat closed' : c.preview || 'Say hello',
+      online: c.online,
+      unread: c.unread_count,
+      active: false,
+      ts: Date.parse(c.last_message_at || '') || 0,
+    })),
+  ].sort((a, b) => b.ts - a.ts)
+
   const seen = new Set(activeChats.map((c) => c.persona_id))
-  const extraPersonas = (personasData?.personas || []).filter((p) => !seen.has(p.persona_id))
-  const currentInList = !activeId || seen.has(activeId) || extraPersonas.some((p) => p.persona_id === activeId)
+  const seenUsers = new Set((realChats || []).map((c) => c.other_user_id).filter(Boolean))
+  const wantGender = GENDER_OF_PREF[user?.prefers]
+  const targetCity = currentPersona?.city || loc.city || ''
+  const targetStyle = currentPersona?.style || ''
+  const targetInterests = INTEREST_TOKENS(currentPersona?.interests)
+  const viewCount = (p) => Number((clicksData || {})[p.source_profile_id || p.persona_id] || 0)
+  const sharedInterests = (p) => {
+    if (!targetInterests.size) return 0
+    let n = 0
+    for (const tok of INTEREST_TOKENS(p.interests)) if (targetInterests.has(tok)) n++
+    return n
+  }
+
+  const relatedPersonas = (personasData?.personas || [])
+    .filter((p) => !seen.has(p.persona_id) && p.persona_id !== activeId)
+    .filter((p) => !p.source_profile_id || (p.source_profile_id !== user?.user_id && !seenUsers.has(p.source_profile_id)))
+    .filter((p) => !wantGender || !p.gender || p.gender === wantGender)
+    .sort((a, b) => {
+      const ca = targetCity && a.city === targetCity ? 1 : 0
+      const cb = targetCity && b.city === targetCity ? 1 : 0
+      if (cb !== ca) return cb - ca
+      const sa = (targetStyle && a.style === targetStyle ? 1 : 0) + sharedInterests(a)
+      const sb = (targetStyle && b.style === targetStyle ? 1 : 0) + sharedInterests(b)
+      if (sb !== sa) return sb - sa
+      return viewCount(b) - viewCount(a)
+    })
+    .slice(0, 6)
+
+  const currentInList = !activeId || seen.has(activeId) || relatedPersonas.some((p) => p.persona_id === activeId)
 
   return (
     <div className="chat-list card ai-chat-list">
@@ -87,32 +148,33 @@ function AiSidebar({ activeId, currentPersona, refreshKey }) {
           </div>
         </Link>
       )}
-      {activeChats.map((c) => (
-        <Link key={c.persona_id} to={`/saathi-chat/${c.persona_id}`} className={c.persona_id === activeId ? 'active' : ''}>
-          <AiAvatar p={c.persona} size={40} />
+      {pastItems.map((c) => (
+        <Link key={c.key} to={c.to} className={c.active ? 'active' : ''}>
+          {c.kind === 'ai' ? <AiAvatar p={c.persona} size={40} /> : <AiAvatar p={{ name: c.name }} size={40} />}
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div className="spread"><b>{c.persona.name}</b></div>
+            <div className="spread"><b>{c.name}</b>{c.online && <span className="dot" title="Online" />}</div>
             <div className="muted small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {c.preview || 'Say hello'}
+              {c.preview}
             </div>
           </div>
+          {c.unread > 0 && <span className="badge">{c.unread}</span>}
         </Link>
       ))}
-      {extraPersonas.length > 0 && activeChats.length > 0 && (
-        <div className="muted small" style={{ margin: '.6rem .4rem .2rem', fontWeight: 600 }}>More AI profiles</div>
+      {relatedPersonas.length > 0 && (
+        <div className="muted small" style={{ margin: '.6rem .4rem .2rem', fontWeight: 600 }}>Related profiles</div>
       )}
-      {extraPersonas.map((p) => (
+      {relatedPersonas.map((p) => (
         <Link key={p.persona_id} to={`/saathi-chat/${p.persona_id}`} className={p.persona_id === activeId ? 'active' : ''}>
           <AiAvatar p={p} size={40} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="spread"><b>{p.name}</b></div>
             <div className="muted small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {p.city || STYLE_LABEL[p.style] || p.style}
+              {p.city ? `📍 ${p.city}` : (STYLE_LABEL[p.style] || p.style)}
             </div>
           </div>
         </Link>
       ))}
-      {activeChats.length === 0 && extraPersonas.length === 0 && !currentPersona && (
+      {pastItems.length === 0 && relatedPersonas.length === 0 && !currentPersona && (
         <p className="muted small">Pick a profile from Discover to start chatting.</p>
       )}
     </div>
@@ -129,15 +191,10 @@ export function AiChat() {
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
-  const [slow, setSlow] = useState(false)
+  const [safetyNotice, setSafetyNotice] = useState('')
   const [listTick, setListTick] = useState(0)
   const end = useRef(null)
 
-  useEffect(() => {  // a slow model: after a few seconds say so, so it doesn't look stuck
-    if (!sending) { setSlow(false); return undefined }
-    const t = setTimeout(() => setSlow(true), 6000)
-    return () => clearTimeout(t)
-  }, [sending])
   useEffect(() => { if (data) setMsgs(data.messages); else setMsgs([]) }, [data, id])
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }) }, [msgs, sending])
 
@@ -146,12 +203,13 @@ export function AiChat() {
     e.preventDefault()
     const t = text.trim()
     if (!t || sending) return
-    setSending(true); setError('')
+    setSending(true); setError(''); setSafetyNotice('')
     const temp = { message_id: `tmp-${Date.now()}`, role: 'user', body: t, pending: true }
     setMsgs((m) => [...m, temp]); setText('')
     try {
       const r = await post(`/ai/chats/${id}/messages`, { text: t })
       setMsgs((m) => [...m.filter((x) => x !== temp), ...r.messages])
+      setSafetyNotice(r.safety_notice || '')
       reloadStatus()
       setListTick((n) => n + 1)
     } catch (ex) {
@@ -160,7 +218,7 @@ export function AiChat() {
   }
   const clear = async () => {
     if (!p || !window.confirm(`Delete your whole chat with ${p.name}?`)) return
-    await del(`/ai/chats/${id}`); setMsgs([]); reload(); setListTick((n) => n + 1)
+    await del(`/ai/chats/${id}`); setMsgs([]); setSafetyNotice(''); reload(); setListTick((n) => n + 1)
   }
   const left = status ? Math.max(0, status.daily_messages - status.used_today) : null
 
@@ -188,8 +246,8 @@ export function AiChat() {
           </div>
           <div className="ai-disclose" role="note">
             <div>🤖 Aap AI se baat kar rahe hain. {p.source_profile_id ? `This is an AI simulation inspired by ${p.name}’s profile, not ${p.name}.` : `${p.name} ek AI character hai, asli insaan nahi.`}</div>
-            <div style={{ marginTop: '.4rem' }}><strong>Safety notice:</strong> This is an 18+ platonic chat. Phone numbers, emails, and social handles may be masked. Messages may be checked for age concerns, self-harm, and unsafe content, and may be stopped or get a support response. Don’t share your address, passwords, photos, or payment details. AI replies can be wrong and are not professional advice. This AI cannot call or meet you.</div>
           </div>
+          {safetyNotice && <div className="ai-disclose" role="alert"><strong>Safety warning:</strong> {safetyNotice}</div>}
           <div className="msgs" aria-live="polite">
             {msgs.map((m) => (
               <div key={m.message_id} className={`msg${m.role === 'user' ? ' me' : ''}${m.pending ? ' pending' : ''}`}>
@@ -199,7 +257,7 @@ export function AiChat() {
             {sending && (
               <div className="ai-typing-wrap" aria-label={`${p.name} is typing`}>
                 <div className="msg typing"><span /><span /><span /></div>
-                <div className="muted small ai-typing-note">{p.name} typing…{slow && ` ${p.gender === 'male' ? 'soch raha hai' : 'soch rahi hai'}, bas thoda sa intezaar`}</div>
+                <div className="muted small ai-typing-note">{p.name} typing…</div>
               </div>
             )}
             <div ref={end} />
@@ -241,11 +299,22 @@ export function AdminAi() {
   const [form, setForm] = useState(null)
   const [test, setTest] = useState(null)
   const act = useAction()
-  useEffect(() => { if (st) setForm({ enabled: st.enabled, daily_messages: st.daily_messages }) }, [st])
+  useEffect(() => { if (st) setForm({ enabled: st.enabled, daily_messages: st.daily_messages, hide_ai_chat: !!st.hide_ai_chat, hide_ai_profiles: !!st.hide_ai_profiles }) }, [st])
   if (err || err2) return <Err>{err || err2}</Err>
   if (!st || !list || !form) return <Loading />
   const m = st.model
-  const saveSettings = (e) => { e.preventDefault(); act.run(async () => { await put('/admin/ai/settings', { enabled: form.enabled, daily_messages: Number(form.daily_messages) }); reloadSt() }) }
+  const saveSettings = (e) => {
+    e.preventDefault()
+    act.run(async () => {
+      await put('/admin/ai/settings', {
+        enabled: form.enabled,
+        daily_messages: Number(form.daily_messages),
+        hide_ai_chat: !!form.hide_ai_chat,
+        hide_ai_profiles: !!form.hide_ai_profiles,
+      })
+      reloadSt()
+    })
+  }
   const runTest = () => act.run(async () => { setTest(null); setTest(await post('/admin/ai/test')) })
   const save = (e) => {
     e.preventDefault()
@@ -264,6 +333,8 @@ export function AdminAi() {
         <h3>Settings</h3>
         <form className="stack" onSubmit={saveSettings}>
           <label style={{ fontWeight: 400 }}><input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} /> AI Saathi is on</label>
+          <label style={{ fontWeight: 400 }}><input type="checkbox" checked={form.hide_ai_chat} onChange={(e) => setForm({ ...form, hide_ai_chat: e.target.checked })} /> Hide AI chat</label>
+          <label style={{ fontWeight: 400 }}><input type="checkbox" checked={form.hide_ai_profiles} onChange={(e) => setForm({ ...form, hide_ai_profiles: e.target.checked })} /> Hide AI profiles</label>
           <label>Free messages per user per day<input type="number" min={0} max={10000} value={form.daily_messages} onChange={(e) => setForm({ ...form, daily_messages: e.target.value })} style={{ maxWidth: 140 }} /></label>
           <button disabled={act.busy} style={{ alignSelf: 'flex-start' }}>Save settings</button>
         </form>

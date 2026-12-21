@@ -43,6 +43,8 @@ export default function Explore() {
   })) : Promise.resolve([])), [cityId, filters.activity, filters.max_rupees])
 
   const [clicksData] = useLoad(() => get('/site/profile-clicks?app=companion').catch(() => ({})))
+  const [aiMeta] = useLoad(() => get('/ai/personas').catch(() => ({})))
+  const hideAiProfiles = Boolean(aiMeta?.hide_ai_profiles)
   const viewCount = (key) => Number((clicksData || {})[key] || 0)
   const joinedTs = (item) => {
     const raw = item?.created_at || item?.joined_at || item?.joined || ''
@@ -136,30 +138,39 @@ export default function Explore() {
         <>
           <h2>Bookable now</h2>
           <div className="grid">
-            {filteredReal.map((c) => (
-              <Link key={c.user_id} to={`/c/${c.user_id}`} className="card" style={{ textDecoration: 'none', color: 'inherit' }}>
-                {c.cover_photo ? <img src={c.cover_photo} alt={c.display_name} style={{ width: '100%', aspectRatio: '3/4', objectFit: 'cover', borderRadius: 10 }} />
-                  : <Avatar name={c.display_name} size={80} />}
-                <div className="spread" style={{ marginTop: '.5rem' }}>
-                  <b>{c.display_name} {c.is_verified && <span title="Verified">✓</span>}</b>
-                  <span>{rupees(c.hourly_rate_paise)}/hr</span>
-                </div>
-                <div className="spread" style={{ marginTop: '.2rem' }}>
-                  <StatusDot status={statusOf(c.user_id)} label />
-                  <span className="small muted">👁 {viewCount(c.user_id)}</span>
-                </div>
-              </Link>
-            ))}
+            {filteredReal.map((c) => {
+              const cityName = c.city || cities?.find((x) => x.city_id === c.city_id)?.name || loc.city
+              return (
+                <Link key={c.user_id} to={`/c/${c.user_id}`} className="card" style={{ textDecoration: 'none', color: 'inherit' }}>
+                  {c.cover_photo ? <img src={c.cover_photo} alt={c.display_name} style={{ width: '100%', aspectRatio: '3/4', objectFit: 'cover', borderRadius: 10 }} />
+                    : <Avatar name={c.display_name} size={80} />}
+                  <div className="spread" style={{ marginTop: '.5rem' }}>
+                    <b>{c.display_name} {c.is_verified && <span title="Verified">✓</span>}</b>
+                  </div>
+                  <div className="spread" style={{ marginTop: '.2rem' }}>
+                    <span className="small muted">{cityName ? `📍 ${cityName}` : ''}</span>
+                    <span className="small muted">👁 {viewCount(c.user_id)}</span>
+                  </div>
+                  <div className="spread" style={{ marginTop: '.2rem' }}>
+                    <StatusDot status={statusOf(c.user_id)} label />
+                  </div>
+                </Link>
+              )
+            })}
           </div>
         </>
       )}
 
-      <p className="muted" style={{ margin: '1rem 0' }}>{sample.length} companions{loc.city ? ` near ${loc.city}` : ''}</p>
-      <div className="lp-pgrid">
-        {sample.slice(0, shown).map((p) => <ProfileCard key={p.id} p={p} to={p.uid ? `/c/${p.uid}` : `/discover/${p.id}`} note={loc.city ? 'near you' : null} badge={p.uid ? null : 'AI Preview'} views={viewCount(p.uid || p.id)} />)}
-      </div>
-      {shown < sample.length && <div className="lp-center"><button className="lp-btn lp-btn-ghost" onClick={() => setShown(shown + 24)}>Show more</button></div>}
-      <p className="small muted" style={{ marginTop: '1.5rem' }}>AI Preview profiles let you try chatting instantly. Every real booking is for platonic company in a public place.</p>
+      {!hideAiProfiles && (
+        <>
+          <p className="muted" style={{ margin: '1rem 0' }}>{sample.length} companions{loc.city ? ` near ${loc.city}` : ''}</p>
+          <div className="lp-pgrid">
+            {sample.slice(0, shown).map((p) => <ProfileCard key={p.id} p={p} to={p.uid ? `/c/${p.uid}` : `/discover/${p.id}`} note={loc.city ? 'near you' : null} badge={p.uid ? null : 'AI Preview'} views={viewCount(p.uid || p.id)} />)}
+          </div>
+          {shown < sample.length && <div className="lp-center"><button className="lp-btn lp-btn-ghost" onClick={() => setShown(shown + 24)}>Show more</button></div>}
+          <p className="small muted" style={{ marginTop: '1.5rem' }}>AI Preview profiles let you try chatting instantly. Every real booking is for platonic company in a public place.</p>
+        </>
+      )}
     </div>
   )
 }

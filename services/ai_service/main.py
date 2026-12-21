@@ -40,13 +40,17 @@ DEFAULT_DAILY = 50
 def ai_settings() -> dict:
     r = get_store().get("ai_settings", {"app": APP}) or {}
     return {"enabled": True if r.get("enabled") is None else bool(r["enabled"]),
-            "daily_messages": DEFAULT_DAILY if r.get("daily_messages") is None else int(r["daily_messages"])}
+            "daily_messages": DEFAULT_DAILY if r.get("daily_messages") is None else int(r["daily_messages"]),
+            "hide_ai_chat": bool(r.get("hide_ai_chat")),
+            "hide_ai_profiles": bool(r.get("hide_ai_profiles"))}
 
 
 def ai_settings_for(app_name: str) -> dict:
     r = get_store().get("ai_settings", {"app": app_name}) or {}
     return {"enabled": True if r.get("enabled") is None else bool(r["enabled"]),
-            "daily_messages": DEFAULT_DAILY if r.get("daily_messages") is None else int(r["daily_messages"])}
+            "daily_messages": DEFAULT_DAILY if r.get("daily_messages") is None else int(r["daily_messages"]),
+            "hide_ai_chat": bool(r.get("hide_ai_chat")),
+            "hide_ai_profiles": bool(r.get("hide_ai_profiles"))}
 
 
 def _brand() -> str:
@@ -304,8 +308,11 @@ def _pick_scored_reply(raw: str, count: int) -> int:
 def list_personas():
     st = ai_settings()
     _ensure_seeded()
-    return {"enabled": st["enabled"] and llm.describe()["available"],
-            "personas": [_public(p) for p in _all_personas() if p.get("active")]}
+    personas = [] if st["hide_ai_profiles"] else [_public(p) for p in _all_personas() if p.get("active")]
+    return {"enabled": st["enabled"] and not st["hide_ai_chat"] and llm.describe()["available"],
+            "hide_ai_chat": st["hide_ai_chat"],
+            "hide_ai_profiles": st["hide_ai_profiles"],
+            "personas": personas}
 
 
 @app.get("/ai/personas/{persona_id}")
@@ -384,13 +391,18 @@ def _check_user(user: CurrentUser):
 def status(user: CurrentUser = Depends(current_user)):
     _check_user(user)
     st = ai_settings_for(user.app)
-    return {"enabled": st["enabled"] and llm.describe()["available"], "used_today": used_today(user.user_id),
-            "daily_messages": st["daily_messages"]}
+    return {"enabled": st["enabled"] and not st["hide_ai_chat"] and llm.describe()["available"],
+            "used_today": used_today(user.user_id),
+            "daily_messages": st["daily_messages"],
+            "hide_ai_chat": st["hide_ai_chat"],
+            "hide_ai_profiles": st["hide_ai_profiles"]}
 
 
 @app.get("/ai/chats")
 def my_chats(user: CurrentUser = Depends(current_user)):
     _check_user(user)
+    if ai_settings_for(user.app)["hide_ai_chat"]:
+        return []
     s = get_store()
     out = []
     for c in s.select("ai_chats_by_user", {"user_id": user.user_id}):
@@ -425,14 +437,21 @@ async def send(persona_id: uuid.UUID, body: SendIn, user: CurrentUser = Depends(
     if not text:
         raise HTTPException(422, "Message is empty")
     used = await run_in_threadpool(_take_one, user.user_id, st["daily_messages"])
+    safety_notice = None
     try:
         if safety.is_minor(text):
             reply, flagged, model = safety.minor_reply(p.get("gender")), True, "rule"
+            safety_notice = "This service is for adults 18+. The chat was stopped."
         elif safety.is_crisis(text):
             reply, flagged, model = safety.crisis_reply(p.get("gender")), True, "rule"
+            safety_notice = "If you may be in immediate danger, call 112. For mental health support in India, call Tele-MANAS at 14416."
         else:
             rows = await run_in_threadpool(_history, user.user_id, persona_id, settings.ai_history_messages)
             reply, flagged, model = await write_reply(p, rows, text)
+            if masked:
+                safety_notice = "Contact details were masked in your message to help protect your privacy."
+            elif flagged:
+                safety_notice = "The AI reply was adjusted to follow chat safety rules."
     except llm.AIUnavailable as e:
         log.warning('{"ai_unavailable":"%s","provider":"%s","model":"%s"}', e, settings.ai_provider, settings.ai_model)
         await run_in_threadpool(errorlog.record, "server", "ai-service", f"AI model gave no reply: {e}", None, "warning",
@@ -445,7 +464,8 @@ async def send(persona_id: uuid.UUID, body: SendIn, user: CurrentUser = Depends(
         raise
     msgs = await run_in_threadpool(_save, user.user_id, persona_id, text, masked or safety.is_minor(text)
                                    or safety.is_crisis(text), reply, flagged, model, user.app)
-    return {"messages": msgs, "used_today": used, "daily_messages": st["daily_messages"]}
+    return {"messages": msgs, "used_today": used, "daily_messages": st["daily_messages"],
+            "safety_notice": safety_notice}
 
 
 @app.delete("/ai/chats/{persona_id}")
@@ -473,6 +493,8 @@ def admin_settings(admin: CurrentUser = Depends(require_admin)):
 class SettingsIn(BaseModel):
     enabled: bool
     daily_messages: int = Field(ge=0, le=10000)
+    hide_ai_chat: bool = False
+    hide_ai_profiles: bool = False
 
 
 @app.put("/admin/ai/settings")

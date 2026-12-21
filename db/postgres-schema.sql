@@ -1481,6 +1481,8 @@ CREATE TABLE IF NOT EXISTS ai_settings (
   app text NOT NULL,
   enabled boolean,
   daily_messages integer,
+  hide_ai_chat boolean,
+  hide_ai_profiles boolean,
   updated_at timestamptz,
   updated_by uuid,
   _expires_at timestamptz,
@@ -1488,6 +1490,8 @@ CREATE TABLE IF NOT EXISTS ai_settings (
 );
 ALTER TABLE ai_settings ADD COLUMN IF NOT EXISTS enabled boolean;
 ALTER TABLE ai_settings ADD COLUMN IF NOT EXISTS daily_messages integer;
+ALTER TABLE ai_settings ADD COLUMN IF NOT EXISTS hide_ai_chat boolean;
+ALTER TABLE ai_settings ADD COLUMN IF NOT EXISTS hide_ai_profiles boolean;
 ALTER TABLE ai_settings ADD COLUMN IF NOT EXISTS updated_at timestamptz;
 ALTER TABLE ai_settings ADD COLUMN IF NOT EXISTS updated_by uuid;
 ALTER TABLE ai_settings ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
@@ -1999,4 +2003,27 @@ CREATE TABLE IF NOT EXISTS profile_clicks (
 );
 CREATE INDEX IF NOT EXISTS idx_profile_clicks_app_key ON profile_clicks (app, profile_key);
 CREATE INDEX IF NOT EXISTS idx_profile_clicks_viewer ON profile_clicks (viewer_user_id);
+
+CREATE TABLE IF NOT EXISTS site_visits (
+  visit_id bigserial PRIMARY KEY,
+  app text NOT NULL DEFAULT 'companion',
+  viewer_user_id uuid,
+  viewer_name text,
+  path text,
+  referrer text,
+  ip_address text,
+  country text,
+  region text,
+  city text,
+  timezone text,
+  language text,
+  user_agent text,
+  device_type text,
+  browser text,
+  os_name text,
+  screen text,
+  viewport text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_site_visits_app_created ON site_visits (app, created_at);
 

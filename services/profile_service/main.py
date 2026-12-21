@@ -26,15 +26,17 @@ ALLOWED_IMAGE = {b"\xff\xd8\xff": "jpg", b"\x89PNG": "png", b"RIFF": "webp"}
 MAX_PHOTO_BYTES = 6 * 1024 * 1024
 
 
-@app.on_event("startup")
-def seed():
-    s = get_store()
-    for cid, name, state, lat, lon in CITIES:
-        s.insert("cities", {"city_id": cid, "name": name, "state": state, "lat": lat, "lon": lon,
-                            "geohash5": geo.encode(lat, lon, 5)})
-    for item in catalogue.load():
-        s.insert("activities", {"slug": item["slug"], "name": item["name"], "apps": set(item["apps"])})
-    if hasattr(s, "pool"):
+import logging
+
+log = logging.getLogger("profile")
+_clicks_ready = False
+
+
+def _ensure_clicks_table(s) -> None:
+    global _clicks_ready
+    if _clicks_ready or not hasattr(s, "pool"):
+        return
+    try:
         with s.pool.connection() as c, c.transaction():
             c.execute("""
                 CREATE TABLE IF NOT EXISTS profile_clicks (
@@ -50,6 +52,56 @@ def seed():
             """)
             c.execute("CREATE INDEX IF NOT EXISTS idx_profile_clicks_app_key ON profile_clicks (app, profile_key)")
             c.execute("CREATE INDEX IF NOT EXISTS idx_profile_clicks_viewer ON profile_clicks (viewer_user_id)")
+            c.execute("""
+                CREATE TABLE IF NOT EXISTS site_visits (
+                  visit_id bigserial PRIMARY KEY,
+                  app text NOT NULL DEFAULT 'companion',
+                  viewer_user_id uuid,
+                  viewer_name text,
+                  path text,
+                  referrer text,
+                  ip_address text,
+                  country text,
+                  region text,
+                  city text,
+                  timezone text,
+                  language text,
+                  user_agent text,
+                  device_type text,
+                  browser text,
+                  os_name text,
+                  screen text,
+                  viewport text,
+                  created_at timestamptz NOT NULL DEFAULT now()
+                )
+            """)
+            for col in (
+                "viewer_name text", "referrer text", "ip_address text",
+                "country text", "region text", "city text", "timezone text",
+                "language text", "user_agent text", "device_type text",
+                "browser text", "os_name text", "screen text", "viewport text",
+            ):
+                c.execute(f"ALTER TABLE site_visits ADD COLUMN IF NOT EXISTS {col}")
+            c.execute("CREATE INDEX IF NOT EXISTS idx_site_visits_app_created ON site_visits (app, created_at)")
+        _clicks_ready = True
+        log.info("profile_clicks and site_visits tables ready")
+    except Exception:
+        log.exception("Failed to ensure profile_clicks table")
+        raise
+
+
+@app.on_event("startup")
+def seed():
+    s = get_store()
+    for cid, name, state, lat, lon in CITIES:
+        s.insert("cities", {"city_id": cid, "name": name, "state": state, "lat": lat, "lon": lon,
+                            "geohash5": geo.encode(lat, lon, 5)})
+    for item in catalogue.load():
+        s.insert("activities", {"slug": item["slug"], "name": item["name"], "apps": set(item["apps"])})
+    try:
+        _ensure_clicks_table(s)
+    except Exception:
+        log.warning("profile_clicks table creation deferred to first request")
 
 
 def _city(city_id: int | None):
@@ -844,7 +896,7 @@ def _optional_user(request: Request) -> CurrentUser | None:
 
 def _viewer_display_name(s, user: CurrentUser | None) -> str:
     if not user:
-        return "Guest"
+        return "Anonymous"
     p = s.get("profiles", {"user_id": user.user_id}) or {}
     if p.get("display_name"):
         return p["display_name"]
@@ -874,6 +926,7 @@ def record_profile_click(profile_key: str, request: Request, body: ProfileClickI
     s = get_store()
     viewer = _optional_user(request)
     if viewer and str(viewer.user_id) == key:
+        log.info("profile_click ignored self-view key=%s user=%s", key, viewer.user_id)
         return {"recorded": False, "reason": "self"}
     app_name = (body.app if body else None) or (viewer.app if viewer else "companion")
     if app_name not in APPS:
@@ -882,6 +935,7 @@ def record_profile_click(profile_key: str, request: Request, body: ProfileClickI
     vname = _viewer_display_name(s, viewer)
     source = ((body.source if body else "profile") or "profile")[:32]
     if hasattr(s, "pool"):
+        _ensure_clicks_table(s)
         with s.pool.connection() as c, c.transaction():
             c.execute(
                 """INSERT INTO profile_clicks (app, profile_key, profile_name, viewer_user_id, viewer_name, source)
@@ -894,20 +948,22 @@ def record_profile_click(profile_key: str, request: Request, body: ProfileClickI
             "viewer_user_id": str(viewer.user_id) if viewer else None,
             "viewer_name": vname, "source": source, "created_at": now(),
         })
+    log.info("profile_click recorded app=%s key=%s viewer=%s source=%s", app_name, key, viewer.user_id if viewer else "anonymous", source)
     return {"recorded": True}
 
 
 def _clicks_for_profile(s, app_name: str, profile_key: str) -> dict:
     if hasattr(s, "pool"):
+        _ensure_clicks_table(s)
         with s.pool.connection() as c:
             row = c.execute(
-                """SELECT COUNT(*)::int, COUNT(DISTINCT COALESCE(viewer_user_id::text, 'guest'))::int
+                """SELECT COUNT(*)::int, COUNT(DISTINCT COALESCE(viewer_user_id::text, 'anonymous'))::int
                    FROM profile_clicks WHERE app = %s AND profile_key = %s""",
                 (app_name, profile_key),
             ).fetchone()
             total, unique = (row[0] or 0, row[1] or 0) if row else (0, 0)
             rows = c.execute(
-                """SELECT viewer_user_id, COALESCE(MAX(viewer_name), 'Guest'), COUNT(*)::int AS clicks, MAX(created_at) AS last_at
+                """SELECT viewer_user_id, COALESCE(MAX(viewer_name), 'Anonymous'), COUNT(*)::int AS clicks, MAX(created_at) AS last_at
                    FROM profile_clicks
                    WHERE app = %s AND profile_key = %s
                    GROUP BY viewer_user_id
@@ -917,7 +973,7 @@ def _clicks_for_profile(s, app_name: str, profile_key: str) -> dict:
             ).fetchall()
             viewers = [{
                 "viewer_user_id": str(r[0]) if r[0] else None,
-                "viewer_name": r[1] or "Guest",
+                "viewer_name": r[1] or "Anonymous",
                 "clicks": r[2],
                 "last_clicked_at": jsonable(r[3]),
             } for r in rows]
@@ -925,7 +981,7 @@ def _clicks_for_profile(s, app_name: str, profile_key: str) -> dict:
     items = [x for x in _MEM_CLICKS if x["app"] == app_name and x["profile_key"] == profile_key]
     grouped: dict = {}
     for x in items:
-        k = x["viewer_user_id"] or "guest"
+        k = x["viewer_user_id"] or "anonymous"
         g = grouped.setdefault(k, {"viewer_user_id": x["viewer_user_id"], "viewer_name": x["viewer_name"], "clicks": 0, "last_clicked_at": x["created_at"]})
         g["clicks"] += 1
         if x["created_at"] > g["last_clicked_at"]:
@@ -939,26 +995,120 @@ def _clicks_for_profile(s, app_name: str, profile_key: str) -> dict:
 @app.get("/profiles/me/clicks")
 def my_profile_clicks(user: CurrentUser = Depends(current_user)):
     """Authenticated profile owner: see total views and who clicked how many times."""
+    log.info("profile_clicks read owner app=%s user=%s", user.app, user.user_id)
     return _clicks_for_profile(get_store(), user.app, str(user.user_id))
 
 
+_MEM_VISITS: list[dict] = []
+
+
+class SiteVisitIn(BaseModel):
+    app: str = Field("companion", max_length=20)
+    path: str = Field("/", max_length=200)
+    referrer: str = Field("", max_length=300)
+    timezone: str = Field("", max_length=64)
+    language: str = Field("", max_length=32)
+    screen: str = Field("", max_length=32)
+    viewport: str = Field("", max_length=32)
+
+
+def _client_ip(request: Request) -> str:
+    xff = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    if xff:
+        return xff[:64]
+    xri = (request.headers.get("x-real-ip") or "").strip()
+    if xri:
+        return xri[:64]
+    return (request.client.host if request.client else "")[:64]
+
+
+def _parse_ua(ua: str) -> tuple[str, str, str]:
+    u = (ua or "").lower()
+    if any(k in u for k in ("ipad", "tablet")):
+        device = "Tablet"
+    elif any(k in u for k in ("mobi", "android", "iphone", "ipod")):
+        device = "Mobile"
+    else:
+        device = "Desktop"
+    if "edg/" in u:
+        browser = "Edge"
+    elif "opr/" in u or "opera" in u:
+        browser = "Opera"
+    elif "firefox/" in u:
+        browser = "Firefox"
+    elif "chrome/" in u and "chromium" not in u:
+        browser = "Chrome"
+    elif "safari/" in u and "chrome/" not in u:
+        browser = "Safari"
+    else:
+        browser = "Other"
+    if "windows" in u:
+        os_name = "Windows"
+    elif "android" in u:
+        os_name = "Android"
+    elif "iphone" in u or "ipad" in u or "ipod" in u:
+        os_name = "iOS"
+    elif "mac os" in u or "macintosh" in u:
+        os_name = "macOS"
+    elif "linux" in u:
+        os_name = "Linux"
+    else:
+        os_name = "Other"
+    return device, browser, os_name
+
+
+def _range_bounds(range_key: str) -> tuple[dt.datetime | None, dt.datetime | None]:
+    """Returns (start_utc, end_utc) for 'today', 'yesterday', 'month' (30d), or 'all'."""
+    from zoneinfo import ZoneInfo
+    tz = ZoneInfo(settings.app_tz)
+    now_local = dt.datetime.now(tz)
+    start_today = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
+    if range_key == "today":
+        return start_today.astimezone(dt.timezone.utc), None
+    if range_key == "yesterday":
+        return (start_today - dt.timedelta(days=1)).astimezone(dt.timezone.utc), start_today.astimezone(dt.timezone.utc)
+    if range_key == "month":
+        return (start_today - dt.timedelta(days=30)).astimezone(dt.timezone.utc), None
+    return None, None
+
+
+def _in_range(ts, start, end) -> bool:
+    if ts is None:
+        return start is None
+    if start is not None and ts < start:
+        return False
+    if end is not None and ts >= end:
+        return False
+    return True
+
+
 @app.get("/admin/profile-clicks")
-def admin_profile_clicks(admin: CurrentUser = Depends(require_admin)):
-    """Admin: all profiles ranked by total clicks (Most viewed / Top star)."""
+def admin_profile_clicks(range: str = "all", admin: CurrentUser = Depends(require_admin)):
+    """Admin: all profiles ranked by total clicks (Most viewed / Top star), filterable by date range."""
+    rkey = range if range in ("today", "yesterday", "month", "all") else "all"
+    start, end = _range_bounds(rkey)
     s = get_store()
+    log.info("profile_clicks read admin app=%s range=%s admin=%s", admin.app, rkey, admin.user_id)
     if hasattr(s, "pool"):
+        _ensure_clicks_table(s)
+        clauses, params = ["app = %s"], [admin.app]
+        if start is not None:
+            clauses.append("created_at >= %s"); params.append(start)
+        if end is not None:
+            clauses.append("created_at < %s"); params.append(end)
+        where = " AND ".join(clauses)
         with s.pool.connection() as c:
             rows = c.execute(
-                """SELECT profile_key, COALESCE(MAX(NULLIF(profile_name, '')), profile_key) AS pname,
-                          COUNT(*)::int AS total_clicks,
-                          COUNT(DISTINCT COALESCE(viewer_user_id::text, 'guest'))::int AS unique_viewers,
-                          MAX(created_at) AS last_at
-                   FROM profile_clicks
-                   WHERE app = %s
-                   GROUP BY profile_key
-                   ORDER BY total_clicks DESC, last_at DESC
-                   LIMIT 300""",
-                (admin.app,),
+                f"""SELECT profile_key, COALESCE(MAX(NULLIF(profile_name, '')), profile_key) AS pname,
+                           COUNT(*)::int AS total_clicks,
+                           COUNT(DISTINCT COALESCE(viewer_user_id::text, 'anonymous'))::int AS unique_viewers,
+                           MAX(created_at) AS last_at
+                    FROM profile_clicks
+                    WHERE {where}
+                    GROUP BY profile_key
+                    ORDER BY total_clicks DESC, last_at DESC
+                    LIMIT 300""",
+                tuple(params),
             ).fetchall()
             profiles = [{
                 "profile_key": r[0],
@@ -967,14 +1117,14 @@ def admin_profile_clicks(admin: CurrentUser = Depends(require_admin)):
                 "unique_viewers": r[3],
                 "last_clicked_at": jsonable(r[4]),
             } for r in rows]
-            return {"total_clicks": sum(p["total_clicks"] for p in profiles), "profiles": profiles}
-    items = [x for x in _MEM_CLICKS if x["app"] == admin.app]
+            return {"range": rkey, "total_clicks": sum(p["total_clicks"] for p in profiles), "profiles": profiles}
+    items = [x for x in _MEM_CLICKS if x["app"] == admin.app and _in_range(x["created_at"], start, end)]
     grouped: dict = {}
     for x in items:
         k = x["profile_key"]
         g = grouped.setdefault(k, {"profile_key": k, "profile_name": x["profile_name"] or k, "total_clicks": 0, "viewers": set(), "last_clicked_at": x["created_at"]})
         g["total_clicks"] += 1
-        g["viewers"].add(x["viewer_user_id"] or "guest")
+        g["viewers"].add(x["viewer_user_id"] or "anonymous")
         if x["created_at"] > g["last_clicked_at"]:
             g["last_clicked_at"] = x["created_at"]
     profiles = [{
@@ -982,7 +1132,152 @@ def admin_profile_clicks(admin: CurrentUser = Depends(require_admin)):
         "total_clicks": g["total_clicks"], "unique_viewers": len(g["viewers"]),
         "last_clicked_at": jsonable(g["last_clicked_at"]),
     } for g in sorted(grouped.values(), key=lambda z: -z["total_clicks"])]
-    return {"total_clicks": len(items), "profiles": profiles}
+    return {"range": rkey, "total_clicks": len(items), "profiles": profiles}
+
+
+@app.post("/site/visit")
+def record_site_visit(request: Request, body: SiteVisitIn | None = None):
+    """Public: logs a website open with IP, location headers, device/browser/OS, timezone, referrer, and timestamp."""
+    s = get_store()
+    viewer = _optional_user(request)
+    app_name = (body.app if body else None) or (viewer.app if viewer else "companion")
+    if app_name not in APPS:
+        app_name = "companion"
+    path = ((body.path if body else "/") or "/")[:200]
+    referrer = ((body.referrer if body else "") or "")[:300]
+    timezone = ((body.timezone if body else "") or "")[:64]
+    language = ((body.language if body else "") or (request.headers.get("accept-language") or "").split(",")[0])[:32]
+    screen = ((body.screen if body else "") or "")[:32]
+    viewport = ((body.viewport if body else "") or "")[:32]
+    ip_addr = _client_ip(request)
+    ua = (request.headers.get("user-agent") or "")[:400]
+    device, browser, os_name = _parse_ua(ua)
+    country = (request.headers.get("cf-ipcountry") or request.headers.get("x-geo-country") or "")[:64]
+    region = (request.headers.get("x-geo-region") or request.headers.get("cf-region") or "")[:64]
+    city = (request.headers.get("x-geo-city") or request.headers.get("cf-ipcity") or "")[:64]
+    vname = _viewer_display_name(s, viewer)
+    if hasattr(s, "pool"):
+        _ensure_clicks_table(s)
+        with s.pool.connection() as c, c.transaction():
+            c.execute(
+                """INSERT INTO site_visits (
+                       app, viewer_user_id, viewer_name, path, referrer,
+                       ip_address, country, region, city, timezone, language,
+                       user_agent, device_type, browser, os_name, screen, viewport
+                   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                (app_name, viewer.user_id if viewer else None, vname, path, referrer,
+                 ip_addr, country, region, city, timezone, language,
+                 ua, device, browser, os_name, screen, viewport),
+            )
+    else:
+        _MEM_VISITS.append({
+            "app": app_name,
+            "viewer_user_id": str(viewer.user_id) if viewer else None,
+            "viewer_name": vname,
+            "path": path,
+            "referrer": referrer,
+            "ip_address": ip_addr,
+            "country": country,
+            "region": region,
+            "city": city,
+            "timezone": timezone,
+            "language": language,
+            "user_agent": ua,
+            "device_type": device,
+            "browser": browser,
+            "os_name": os_name,
+            "screen": screen,
+            "viewport": viewport,
+            "created_at": now(),
+        })
+    log.info("site_visit recorded app=%s viewer=%s ip=%s device=%s browser=%s path=%s",
+             app_name, viewer.user_id if viewer else "anonymous", ip_addr, device, browser, path)
+    return {"recorded": True}
+
+
+@app.get("/admin/site-visits")
+def admin_site_visits(range: str = "today", admin: CurrentUser = Depends(require_admin)):
+    """Admin: how many times the website has been opened, plus detailed recent visitor logs."""
+    rkey = range if range in ("today", "yesterday", "month", "all") else "today"
+    s_today, _ = _range_bounds("today")
+    s_yest, e_yest = _range_bounds("yesterday")
+    s_month, _ = _range_bounds("month")
+    start, end = _range_bounds(rkey)
+    s = get_store()
+    log.info("site_visits read admin app=%s range=%s admin=%s", admin.app, rkey, admin.user_id)
+    if hasattr(s, "pool"):
+        _ensure_clicks_table(s)
+        with s.pool.connection() as c:
+            def _count(st, en=None):
+                q = "SELECT COUNT(*)::int, COUNT(*) FILTER (WHERE viewer_user_id IS NOT NULL)::int, COUNT(*) FILTER (WHERE viewer_user_id IS NULL)::int FROM site_visits WHERE app = %s"
+                p: list = [admin.app]
+                if st is not None:
+                    q += " AND created_at >= %s"; p.append(st)
+                if en is not None:
+                    q += " AND created_at < %s"; p.append(en)
+                r = c.execute(q, tuple(p)).fetchone()
+                return (r[0] or 0, r[1] or 0, r[2] or 0) if r else (0, 0, 0)
+            total, signed_in, anon = _count(start, end)
+            dq = """SELECT visit_id, viewer_user_id, viewer_name, path, referrer, ip_address,
+                           country, region, city, timezone, language, device_type, browser, os_name,
+                           screen, viewport, created_at
+                    FROM site_visits WHERE app = %s"""
+            dp: list = [admin.app]
+            if start is not None:
+                dq += " AND created_at >= %s"; dp.append(start)
+            if end is not None:
+                dq += " AND created_at < %s"; dp.append(end)
+            dq += " ORDER BY created_at DESC LIMIT 100"
+            rows = c.execute(dq, tuple(dp)).fetchall()
+            recent = [{
+                "visit_id": r[0],
+                "viewer_user_id": str(r[1]) if r[1] else None,
+                "viewer_name": r[2] or ("Member" if r[1] else "Anonymous"),
+                "path": r[3] or "/",
+                "referrer": r[4] or "",
+                "ip_address": r[5] or "",
+                "country": r[6] or "",
+                "region": r[7] or "",
+                "city": r[8] or "",
+                "timezone": r[9] or "",
+                "language": r[10] or "",
+                "device_type": r[11] or "",
+                "browser": r[12] or "",
+                "os_name": r[13] or "",
+                "screen": r[14] or "",
+                "viewport": r[15] or "",
+                "created_at": jsonable(r[16]),
+            } for r in rows]
+            return {
+                "range": rkey,
+                "total_visits": total,
+                "signed_in_visits": signed_in,
+                "anonymous_visits": anon,
+                "today": _count(s_today)[0],
+                "yesterday": _count(s_yest, e_yest)[0],
+                "month": _count(s_month)[0],
+                "all": _count(None)[0],
+                "recent": recent,
+            }
+    all_rows = [x for x in _MEM_VISITS if x["app"] == admin.app]
+    in_r = [x for x in all_rows if _in_range(x["created_at"], start, end)]
+    signed_in = sum(1 for x in in_r if x["viewer_user_id"])
+    recent = [{
+        **{k: v for k, v in x.items() if k != "app" and k != "user_agent"},
+        "visit_id": idx + 1,
+        "created_at": jsonable(x["created_at"]),
+    } for idx, x in enumerate(sorted(in_r, key=lambda r: r["created_at"], reverse=True)[:100])]
+    return {
+        "range": rkey,
+        "total_visits": len(in_r),
+        "signed_in_visits": signed_in,
+        "anonymous_visits": len(in_r) - signed_in,
+        "today": sum(1 for x in all_rows if _in_range(x["created_at"], s_today, None)),
+        "yesterday": sum(1 for x in all_rows if _in_range(x["created_at"], s_yest, e_yest)),
+        "month": sum(1 for x in all_rows if _in_range(x["created_at"], s_month, None)),
+        "all": len(all_rows),
+        "recent": recent,
+    }
 
 
 @app.get("/site/profile-clicks")
@@ -992,20 +1287,24 @@ def public_profile_clicks(app: str = "companion"):
         raise HTTPException(400, "Unknown app")
     s = get_store()
     if hasattr(s, "pool"):
+        _ensure_clicks_table(s)
         with s.pool.connection() as c:
             rows = c.execute(
                 "SELECT profile_key, COUNT(*)::int FROM profile_clicks WHERE app = %s GROUP BY profile_key",
                 (app,),
             ).fetchall()
+            log.info("profile_clicks read public app=%s count=%d", app, len(rows))
             return {r[0]: r[1] for r in rows}
     counts: dict[str, int] = {}
     for x in _MEM_CLICKS:
         if x["app"] == app:
             counts[x["profile_key"]] = counts.get(x["profile_key"], 0) + 1
+    log.info("profile_clicks read public (mem) app=%s count=%d", app, len(counts))
     return counts
 
 
 @app.get("/admin/profile-clicks/{profile_key}")
 def admin_profile_click_detail(profile_key: str, admin: CurrentUser = Depends(require_admin)):
     """Admin: drill down into who clicked a specific profile and how many times."""
+    log.info("profile_clicks detail admin app=%s key=%s admin=%s", admin.app, profile_key, admin.user_id)
     return _clicks_for_profile(get_store(), admin.app, profile_key)

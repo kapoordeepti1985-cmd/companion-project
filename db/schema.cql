@@ -952,6 +952,8 @@ CREATE TABLE IF NOT EXISTS ai_settings (
   app             text PRIMARY KEY,
   enabled         boolean,   -- AI Saathi on or off for the whole site
   daily_messages  int,       -- messages one user can send to AI per day (all personas together)
+  hide_ai_chat     boolean,  -- hide the AI chat pages
+  hide_ai_profiles boolean,  -- hide AI characters from lists
   updated_at      timestamp,
   updated_by      uuid
 );

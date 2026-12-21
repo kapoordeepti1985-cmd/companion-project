@@ -740,7 +740,7 @@ export function ProfileCard({ p, to, dating, note, badge, views }) {
         <span className="lp-pcard-city">📍 {p.city}{note && <em className="lp-near"> · {note}</em>}{typeof views === 'number' && <em className="lp-muted"> · 👁 {views}</em>}</span>
         {dating
           ? <span className="lp-pcard-job">{p.job}</span>
-          : <div className="lp-pcard-row"><span className="lp-rate">₹{p.rate.toLocaleString('en-IN')}<small>/hr</small></span><Stars value={p.rating} /></div>}
+          : <div className="lp-pcard-row"><Stars value={p.rating} /></div>}
         <div className="lp-pcard-tags">{p.activities.slice(0, 2).map((a) => <i key={a}>{a}</i>)}</div>
       </div>
     </Link>
