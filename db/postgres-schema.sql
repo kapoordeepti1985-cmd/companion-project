@@ -703,6 +703,7 @@ CREATE TABLE IF NOT EXISTS companion_profiles (
   activity_slugs text[],
   rating_sum bigint,
   rating_count integer,
+  chat_rate_paise bigint,
   _expires_at timestamptz,
   CONSTRAINT companion_profiles_pkey PRIMARY KEY (user_id)
 );
@@ -716,6 +717,7 @@ ALTER TABLE companion_profiles ADD COLUMN IF NOT EXISTS city_id integer;
 ALTER TABLE companion_profiles ADD COLUMN IF NOT EXISTS activity_slugs text[];
 ALTER TABLE companion_profiles ADD COLUMN IF NOT EXISTS rating_sum bigint;
 ALTER TABLE companion_profiles ADD COLUMN IF NOT EXISTS rating_count integer;
+ALTER TABLE companion_profiles ADD COLUMN IF NOT EXISTS chat_rate_paise bigint;
 ALTER TABLE companion_profiles ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS companions_by_city_activity (
@@ -1219,6 +1221,7 @@ CREATE TABLE IF NOT EXISTS membership_plans (
   price_paise bigint,
   days integer,
   credits integer,
+  wallet_paise bigint,
   requests_per_day integer,
   features text[],
   highlight boolean,
@@ -1232,6 +1235,7 @@ ALTER TABLE membership_plans ADD COLUMN IF NOT EXISTS name text;
 ALTER TABLE membership_plans ADD COLUMN IF NOT EXISTS price_paise bigint;
 ALTER TABLE membership_plans ADD COLUMN IF NOT EXISTS days integer;
 ALTER TABLE membership_plans ADD COLUMN IF NOT EXISTS credits integer;
+ALTER TABLE membership_plans ADD COLUMN IF NOT EXISTS wallet_paise bigint;
 ALTER TABLE membership_plans ADD COLUMN IF NOT EXISTS requests_per_day integer;
 ALTER TABLE membership_plans ADD COLUMN IF NOT EXISTS features text[];
 ALTER TABLE membership_plans ADD COLUMN IF NOT EXISTS highlight boolean;
@@ -1344,6 +1348,9 @@ CREATE TABLE IF NOT EXISTS payment_settings (
   booking_method text,
   credits_per_chat integer,
   test_payments boolean,
+  chat_rate_min_paise bigint,
+  chat_rate_max_paise bigint,
+  chat_rate_default_paise bigint,
   updated_by uuid,
   updated_at timestamptz,
   _expires_at timestamptz,
@@ -1354,6 +1361,9 @@ ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS razorpay_mode text;
 ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS booking_method text;
 ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS credits_per_chat integer;
 ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS test_payments boolean;
+ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS chat_rate_min_paise bigint;
+ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS chat_rate_max_paise bigint;
+ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS chat_rate_default_paise bigint;
 ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS updated_by uuid;
 ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS updated_at timestamptz;
 ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
@@ -1559,6 +1569,131 @@ ALTER TABLE error_log ADD COLUMN IF NOT EXISTS created_at timestamptz;
 ALTER TABLE error_log ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 CREATE INDEX IF NOT EXISTS error_log_expires_idx ON error_log (_expires_at) WHERE _expires_at IS NOT NULL;
 
+CREATE TABLE IF NOT EXISTS wallets (
+  user_id uuid NOT NULL,
+  balance_paise bigint,
+  held_paise bigint,
+  version integer,
+  updated_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT wallets_pkey PRIMARY KEY (user_id)
+);
+ALTER TABLE wallets ADD COLUMN IF NOT EXISTS balance_paise bigint;
+ALTER TABLE wallets ADD COLUMN IF NOT EXISTS held_paise bigint;
+ALTER TABLE wallets ADD COLUMN IF NOT EXISTS version integer;
+ALTER TABLE wallets ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+ALTER TABLE wallets ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS wallet_ledger (
+  user_id uuid NOT NULL,
+  entry_id uuid NOT NULL,
+  entry_id__t bigint,
+  kind text,
+  amount_paise bigint,
+  balance_after bigint,
+  ref text,
+  note text,
+  created_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT wallet_ledger_pkey PRIMARY KEY (user_id, entry_id)
+);
+ALTER TABLE wallet_ledger ADD COLUMN IF NOT EXISTS kind text;
+ALTER TABLE wallet_ledger ADD COLUMN IF NOT EXISTS amount_paise bigint;
+ALTER TABLE wallet_ledger ADD COLUMN IF NOT EXISTS balance_after bigint;
+ALTER TABLE wallet_ledger ADD COLUMN IF NOT EXISTS ref text;
+ALTER TABLE wallet_ledger ADD COLUMN IF NOT EXISTS note text;
+ALTER TABLE wallet_ledger ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE wallet_ledger ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS wallet_holds (
+  ref text NOT NULL,
+  user_id uuid,
+  amount_paise bigint,
+  status text,
+  created_at timestamptz,
+  updated_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT wallet_holds_pkey PRIMARY KEY (ref)
+);
+ALTER TABLE wallet_holds ADD COLUMN IF NOT EXISTS user_id uuid;
+ALTER TABLE wallet_holds ADD COLUMN IF NOT EXISTS amount_paise bigint;
+ALTER TABLE wallet_holds ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE wallet_holds ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE wallet_holds ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+ALTER TABLE wallet_holds ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS wallet_recharges (
+  order_id uuid NOT NULL,
+  user_id uuid,
+  amount_paise bigint,
+  provider text,
+  mode text,
+  provider_order_id text,
+  provider_payment_id text,
+  card_last4 text,
+  status text,
+  created_at timestamptz,
+  paid_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT wallet_recharges_pkey PRIMARY KEY (order_id)
+);
+ALTER TABLE wallet_recharges ADD COLUMN IF NOT EXISTS user_id uuid;
+ALTER TABLE wallet_recharges ADD COLUMN IF NOT EXISTS amount_paise bigint;
+ALTER TABLE wallet_recharges ADD COLUMN IF NOT EXISTS provider text;
+ALTER TABLE wallet_recharges ADD COLUMN IF NOT EXISTS mode text;
+ALTER TABLE wallet_recharges ADD COLUMN IF NOT EXISTS provider_order_id text;
+ALTER TABLE wallet_recharges ADD COLUMN IF NOT EXISTS provider_payment_id text;
+ALTER TABLE wallet_recharges ADD COLUMN IF NOT EXISTS card_last4 text;
+ALTER TABLE wallet_recharges ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE wallet_recharges ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE wallet_recharges ADD COLUMN IF NOT EXISTS paid_at timestamptz;
+ALTER TABLE wallet_recharges ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS wallet_recharges_by_provider_order (
+  provider_order_id text NOT NULL,
+  order_id uuid,
+  _expires_at timestamptz,
+  CONSTRAINT wallet_recharges_by_provider_order_pkey PRIMARY KEY (provider_order_id)
+);
+ALTER TABLE wallet_recharges_by_provider_order ADD COLUMN IF NOT EXISTS order_id uuid;
+ALTER TABLE wallet_recharges_by_provider_order ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS chat_sessions (
+  session_id uuid NOT NULL,
+  conversation_id uuid,
+  seeker_id uuid,
+  companion_id uuid,
+  rate_paise bigint,
+  started_at timestamptz,
+  minutes_billed integer,
+  last_activity_at timestamptz,
+  ended_at timestamptz,
+  end_reason text,
+  status text,
+  _expires_at timestamptz,
+  CONSTRAINT chat_sessions_pkey PRIMARY KEY (session_id)
+);
+ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS conversation_id uuid;
+ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS seeker_id uuid;
+ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS companion_id uuid;
+ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS rate_paise bigint;
+ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS started_at timestamptz;
+ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS minutes_billed integer;
+ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS last_activity_at timestamptz;
+ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS ended_at timestamptz;
+ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS end_reason text;
+ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS chat_sessions_active (
+  conversation_id uuid NOT NULL,
+  session_id uuid,
+  _expires_at timestamptz,
+  CONSTRAINT chat_sessions_active_pkey PRIMARY KEY (conversation_id)
+);
+ALTER TABLE chat_sessions_active ADD COLUMN IF NOT EXISTS session_id uuid;
+ALTER TABLE chat_sessions_active ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
 -- unique keys that foreign keys point at
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'booking_payments_payment_id_uq') THEN ALTER TABLE booking_payments ADD CONSTRAINT booking_payments_payment_id_uq UNIQUE (payment_id); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_personas_persona_id_uq') THEN ALTER TABLE ai_personas ADD CONSTRAINT ai_personas_persona_id_uq UNIQUE (persona_id); END IF; END $$;
@@ -1746,6 +1881,24 @@ DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_conta
 CREATE INDEX IF NOT EXISTS fk_contact_by_status_message_id_idx ON contact_by_status (message_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_admin_audit_admin_id') THEN ALTER TABLE admin_audit ADD CONSTRAINT fk_admin_audit_admin_id FOREIGN KEY (admin_id) REFERENCES users (user_id) ON DELETE RESTRICT; END IF; END $$;
 CREATE INDEX IF NOT EXISTS fk_admin_audit_admin_id_idx ON admin_audit (admin_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_wallets_user_id') THEN ALTER TABLE wallets ADD CONSTRAINT fk_wallets_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_wallets_user_id_idx ON wallets (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_wallet_ledger_user_id') THEN ALTER TABLE wallet_ledger ADD CONSTRAINT fk_wallet_ledger_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_wallet_ledger_user_id_idx ON wallet_ledger (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_wallet_holds_user_id') THEN ALTER TABLE wallet_holds ADD CONSTRAINT fk_wallet_holds_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_wallet_holds_user_id_idx ON wallet_holds (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_wallet_recharges_user_id') THEN ALTER TABLE wallet_recharges ADD CONSTRAINT fk_wallet_recharges_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE RESTRICT; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_wallet_recharges_user_id_idx ON wallet_recharges (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_wallet_recharges_by_provider_order_order_id') THEN ALTER TABLE wallet_recharges_by_provider_order ADD CONSTRAINT fk_wallet_recharges_by_provider_order_order_id FOREIGN KEY (order_id) REFERENCES wallet_recharges (order_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_wallet_recharges_by_provider_order_order_id_idx ON wallet_recharges_by_provider_order (order_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_chat_sessions_conversation_id') THEN ALTER TABLE chat_sessions ADD CONSTRAINT fk_chat_sessions_conversation_id FOREIGN KEY (conversation_id) REFERENCES conversations (conversation_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_chat_sessions_conversation_id_idx ON chat_sessions (conversation_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_chat_sessions_seeker_id') THEN ALTER TABLE chat_sessions ADD CONSTRAINT fk_chat_sessions_seeker_id FOREIGN KEY (seeker_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_chat_sessions_seeker_id_idx ON chat_sessions (seeker_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_chat_sessions_companion_id') THEN ALTER TABLE chat_sessions ADD CONSTRAINT fk_chat_sessions_companion_id FOREIGN KEY (companion_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_chat_sessions_companion_id_idx ON chat_sessions (companion_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_chat_sessions_active_session_id') THEN ALTER TABLE chat_sessions_active ADD CONSTRAINT fk_chat_sessions_active_session_id FOREIGN KEY (session_id) REFERENCES chat_sessions (session_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_chat_sessions_active_session_id_idx ON chat_sessions_active (session_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_ai_settings_updated_by') THEN ALTER TABLE ai_settings ADD CONSTRAINT fk_ai_settings_updated_by FOREIGN KEY (updated_by) REFERENCES users (user_id) ON DELETE SET NULL; END IF; END $$;
 CREATE INDEX IF NOT EXISTS fk_ai_settings_updated_by_idx ON ai_settings (updated_by);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_ai_chats_by_user_user_id') THEN ALTER TABLE ai_chats_by_user ADD CONSTRAINT fk_ai_chats_by_user_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
@@ -1784,6 +1937,11 @@ DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'request_
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'jobs_status_ck') THEN ALTER TABLE jobs ADD CONSTRAINT jobs_status_ck CHECK (status IN ('queued','running','done','failed')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'bookings_pincode_ck') THEN ALTER TABLE bookings ADD CONSTRAINT bookings_pincode_ck CHECK (place_pincode IS NULL OR place_pincode ~ '^[1-9][0-9]{5}$'); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'bookings_latlon_ck') THEN ALTER TABLE bookings ADD CONSTRAINT bookings_latlon_ck CHECK ((place_lat IS NULL OR place_lat BETWEEN -90 AND 90) AND (place_lon IS NULL OR place_lon BETWEEN -180 AND 180)); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'wallets_ck') THEN ALTER TABLE wallets ADD CONSTRAINT wallets_ck CHECK (balance_paise >= 0 AND held_paise >= 0 AND held_paise <= balance_paise); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'wallet_holds_ck') THEN ALTER TABLE wallet_holds ADD CONSTRAINT wallet_holds_ck CHECK (amount_paise > 0 AND status IN ('held','charged','released')); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'wallet_recharges_ck') THEN ALTER TABLE wallet_recharges ADD CONSTRAINT wallet_recharges_ck CHECK (amount_paise > 0 AND status IN ('created','paid','failed')); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chat_sessions_ck') THEN ALTER TABLE chat_sessions ADD CONSTRAINT chat_sessions_ck CHECK (rate_paise > 0 AND minutes_billed >= 0 AND status IN ('active','ended')); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'companion_chat_rate_ck') THEN ALTER TABLE companion_profiles ADD CONSTRAINT companion_chat_rate_ck CHECK (chat_rate_paise IS NULL OR chat_rate_paise > 0); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_personas_age_ck') THEN ALTER TABLE ai_personas ADD CONSTRAINT ai_personas_age_ck CHECK (age BETWEEN 21 AND 70); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_personas_gender_ck') THEN ALTER TABLE ai_personas ADD CONSTRAINT ai_personas_gender_ck CHECK (gender IN ('female','male')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_messages_role_ck') THEN ALTER TABLE ai_messages ADD CONSTRAINT ai_messages_role_ck CHECK (role IN ('user','ai')); END IF; END $$;
@@ -1804,4 +1962,6 @@ CREATE INDEX IF NOT EXISTS messages_sender_id_idx ON messages (sender_id);
 CREATE INDEX IF NOT EXISTS booking_payments_created_at_idx ON booking_payments (created_at);
 CREATE INDEX IF NOT EXISTS admin_audit_target_id_idx ON admin_audit (target_id);
 CREATE INDEX IF NOT EXISTS jobs_status_run_after_idx ON jobs (status, run_after);
+CREATE INDEX IF NOT EXISTS wallet_recharges_user_id_idx ON wallet_recharges (user_id);
+CREATE INDEX IF NOT EXISTS chat_sessions_seeker_id_idx ON chat_sessions (seeker_id);
 

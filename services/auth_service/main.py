@@ -24,6 +24,18 @@ def _send_code_job(p: dict):
     mailer.send_code(p["app"], p["email"], p["code"])
 
 
+@jobs.handler("email.notice")
+def _send_notice_job(p: dict):
+    """Emails for notifications (booking requested, accepted, auto-rejected, money held or returned…)."""
+    from common import notices
+    u = get_store().get("users", {"user_id": uuid.UUID(p["user_id"])})
+    if not u or not u.get("email") or u["email"].endswith(".test") or u.get("status") in ("deleted", "banned"):
+        return
+    msg = notices.render(p["kind"], p.get("payload") or {}, u)
+    if msg:
+        mailer.send(u["email"], *msg)
+
+
 @app.on_event("startup")
 def _start_jobs():
     jobs.start_worker()

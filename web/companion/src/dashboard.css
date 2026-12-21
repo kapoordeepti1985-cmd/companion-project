@@ -76,3 +76,5 @@
   .dash-steps li .dash-btn { margin-left: 42px; }
   .dash-day-times input { width: 120px; }
 }
+.dash-chat-rate { display: flex; flex-direction: column; gap: .3rem; max-width: 520px; }
+.dash-chat-rate input { max-width: 160px; }

@@ -264,6 +264,13 @@ Payments go to your UPI ID with no payment company in between:
 
 `COMMISSION_PERCENT` is the platform's share of each booking (0 by default, so companions get everything until you choose a rate).
 
+### Wallet, paid chat and booking holds (Saathi)
+
+- **Wallet.** Buying a plan adds money to the wallet (the plan's "added to wallet" amount, or its price). People can also recharge from ₹100 on the Wallet page (Razorpay, or the test card when test payments are on). Every rupee in and out is in the wallet log, shown to the person, to the companion (Earnings) and to admins (Admin → Wallets, where admins can also adjust a wallet or record a payout).
+- **Paid chat.** Each companion sets her own per-minute rate inside the admin range (Admin → Payments & Razorpay → Paid chat). The person presses Start; the first minute is taken at once and one more each minute. The timer turns red in the last minute with a Recharge button; when money runs out the chat stops. The companion gets the rate minus `COMMISSION_PERCENT`. Chat about an accepted booking is free.
+- **Bookings.** A request is refused unless the wallet has rate × hours. That amount is **held** (shown on the booking). If the companion accepts it is charged and the booking is paid; if she declines, or does not answer within `BOOKING_ACCEPT_HOURS` (24), the request is turned down automatically and the money returns to the wallet.
+- **Emails.** Every step sends a bell notice and an email (request to accept, held money, accepted, declined, auto-rejected, low balance, recharge, refunds). With `MAIL_MODE=console` emails are only printed in the auth service log; set `MAIL_MODE=smtp` and the SMTP settings to really send them.
+
 A business UPI ID (from your bank or a free merchant app) is better than a personal one once real money flows: personal UPI accounts have daily limits and banks may question many incoming payments.
 
 Set `PAYMENT_PROVIDER=mock` only for testing; it confirms payments without any money.

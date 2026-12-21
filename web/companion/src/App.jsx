@@ -12,6 +12,8 @@ import Bookings, { BookingDetail } from './Bookings.jsx'
 import Dashboard from './Dashboard.jsx'
 import Membership from './Membership.jsx'
 import Transactions from './Transactions.jsx'
+import Wallet from './Wallet.jsx'
+import PaidChatBar from './PaidChat.jsx'
 import { adminGroups, UserActivity } from './AdminTabs.jsx'
 import { AiChat, AiHome, AiList } from './AiSaathi.jsx'
 import SiteLayout from '@shared/site/Layout.jsx'
@@ -48,8 +50,8 @@ function Gate() {
   }
   const isCompanion = user.role === 'companion'
   const links = isCompanion
-    ? [['/', 'Dashboard'], ['/my-bookings', 'Bookings'], ['/chats', 'Chats'], ['/profile', 'Profile']]
-    : [['/', 'Explore'], ['/my-bookings', 'My bookings'], ['/chats', 'Chats'], ['/ai-chats', 'AI Saathi'], ['/membership', 'Membership'], ['/transactions', 'Payments'], ['/profile', 'Profile']]
+    ? [['/', 'Dashboard'], ['/my-bookings', 'Bookings'], ['/chats', 'Chats'], ['/wallet', 'Earnings'], ['/profile', 'Profile']]
+    : [['/', 'Explore'], ['/my-bookings', 'My bookings'], ['/chats', 'Chats'], ['/ai-chats', 'AI Saathi'], ['/membership', 'Membership'], ['/wallet', 'Wallet'], ['/profile', 'Profile']]
   return (
     <Shell title={site.brand} links={links}>
       <Routes>
@@ -62,6 +64,7 @@ function Gate() {
         <Route path="/profile" element={<ProfileEditor />} />
         <Route path="/ai-chats" element={<AiHome />} />
         <Route path="/transactions" element={<Transactions />} />
+        <Route path="/wallet" element={<Wallet />} />
         <Route path="/ai-saathi/:id" element={<AiChat />} />
         <Route path="/signin" element={<AfterSignIn />} />
         {!isCompanion && <Route path="/membership" element={<Membership />} />}
@@ -80,7 +83,7 @@ function AiSignIn() {
 
 function BookingChats() {
   return (
-    <Chats emptyText="Message a companion or send a booking request to start a chat."
+    <Chats Paywall={PaidChatBar} emptyText="Message a companion or send a booking request to start a chat."
       headerExtra={(conv) => <>
         {conv.booking_id && <Link to={`/my-bookings/${conv.booking_id}`}><button className="ghost small">Booking</button></Link>}
         {conv.other_user_id && <ProfileAiButton userId={conv.other_user_id} name={conv.other_name} />}

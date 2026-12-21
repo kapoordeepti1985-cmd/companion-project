@@ -3,6 +3,7 @@ double booking, check-ins and SOS, cancellations, disputes, reviews. Port 8005."
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import re
 import uuid
 from zoneinfo import ZoneInfo
@@ -24,6 +25,36 @@ app = create_app("booking-service")
 def _sample_companions():
     from common import sample_data
     sample_data.seed_in_background()
+
+
+def expire_due_requests() -> int:
+    """Turns down requests nobody answered in time (and returns their held money), even if no one opens them."""
+    n = 0
+    for b in get_store().scan("bookings", limit=200000):
+        if b["status"] in ("requested", "accepted"):
+            if _expire_if_due(b)["status"] == "expired":
+                n += 1
+    return n
+
+
+@app.on_event("startup")
+def _expiry_loop():
+    import os
+    import threading
+    import time as _time
+    if os.environ.get("BOOKING_EXPIRY_LOOP", "1") == "0":
+        return
+
+    def run():
+        while True:
+            _time.sleep(60)
+            try:
+                n = expire_due_requests()
+                if n:
+                    logging.getLogger("booking").info("expired %d unanswered booking requests", n)
+            except Exception:
+                logging.getLogger("booking").exception("expiring booking requests failed")
+    threading.Thread(target=run, daemon=True).start()
 TZ = ZoneInfo(settings.app_tz)
 BLOCK = 30  # minutes per slot block
 TERMINAL = {"completed", "declined", "expired", "cancelled", "no_show"}
@@ -130,6 +161,7 @@ class CompanionIn(BaseModel):
     accepting: bool = True
     city_id: int
     activity_slugs: list[str]
+    chat_rate_paise: int | None = Field(default=None, gt=0)   # her per-minute chat rate, within the admin's range
 
 
 @app.put("/companions/me")
@@ -141,12 +173,18 @@ def put_companion(body: CompanionIn, user: CurrentUser = Depends(_companion_app)
         raise HTTPException(400, "Pick at least one service")
     for slug in body.activity_slugs:
         _service_rules(slug)
+    rates = internal.get(settings.payment_url, "/internal/chat-rates")
+    if body.chat_rate_paise is not None and not rates["chat_rate_min_paise"] <= body.chat_rate_paise <= rates["chat_rate_max_paise"]:
+        raise HTTPException(400, f"Chat rate must be between ₹{rates['chat_rate_min_paise'] / 100:,.0f} and "
+                                 f"₹{rates['chat_rate_max_paise'] / 100:,.0f} a minute")
     s = get_store()
     old = s.get("companion_profiles", {"user_id": user.user_id})
     first = old is None
     row = {"user_id": user.user_id, "hourly_rate_paise": body.hourly_rate_paise, "min_hours": body.min_hours,
            "max_hours": body.max_hours, "accepting": body.accepting, "city_id": body.city_id,
            "activity_slugs": set(body.activity_slugs)}
+    if body.chat_rate_paise is not None:
+        row["chat_rate_paise"] = body.chat_rate_paise
     if first:
         row.update({"kyc_status": "pending", "rating_sum": 0, "rating_count": 0})
         s.insert("companions_by_kyc_status", {"kyc_status": "pending", "user_id": user.user_id, "created_at": now()})
@@ -167,9 +205,10 @@ def get_companion_me(user: CurrentUser = Depends(_companion_app)):
     s = get_store()
     c = s.get("companion_profiles", {"user_id": user.user_id})
     if not c:
-        return {"exists": False}
+        return {"exists": False, "chat_rates": internal.get(settings.payment_url, "/internal/chat-rates")}
     approvals = {r["activity_slug"]: r["status"] for r in s.select("companion_service_approvals", {"companion_id": user.user_id})}
-    return {"exists": True, **jsonable(c), "service_approvals": approvals,
+    rates = internal.get(settings.payment_url, "/internal/chat-rates")
+    return {"exists": True, **jsonable(c), "service_approvals": approvals, "chat_rates": rates,
             "bookable_services": sorted(_approved_services(user.user_id, c["activity_slugs"]))}
 
 
@@ -279,7 +318,8 @@ def companion_detail(companion_id: uuid.UUID, user: CurrentUser = Depends(_compa
         item = catalogue.get(slug)
         services_.append({"slug": slug, "name": item["name"], "note": item.get("rules", {}).get("note"),
                           "rules": item.get("rules", {})})
-    return {"profile": p, "hourly_rate_paise": c["hourly_rate_paise"], "min_hours": c["min_hours"],
+    chat_rate = internal.get(settings.payment_url, f"/internal/wallet/rate/{companion_id}")["rate_paise"]
+    return {"profile": p, "hourly_rate_paise": c["hourly_rate_paise"], "chat_rate_paise": chat_rate, "min_hours": c["min_hours"],
             "max_hours": c["max_hours"], "accepting": c["accepting"], "services": services_,
             "rating_avg": (c["rating_sum"] / c["rating_count"]) if c["rating_count"] else None,
             "rating_count": c["rating_count"],
@@ -309,11 +349,24 @@ def _free_intervals(companion_id, day: dt.date) -> list[tuple[int, int]]:
     return ivs
 
 
+def accept_by(b: dict) -> dt.datetime:
+    """The companion must answer a request within BOOKING_ACCEPT_HOURS (and before it starts)."""
+    return min(b["created_at"] + dt.timedelta(hours=settings.booking_accept_hours), b["starts_at"])
+
+
 def _expire_if_due(b: dict) -> dict:
-    """Bookings that nobody acted on in time expire, which frees their slots."""
+    """Bookings that nobody acted on in time expire, which frees their slots and returns the held money."""
     t = now()
-    if b["status"] == "requested" and b["starts_at"] <= t:
-        return _transition(b, {"requested"}, "expired", None, "Not accepted before the start time")
+    if b["status"] == "requested" and accept_by(b) <= t:
+        try:
+            out = _transition(b, {"requested"}, "expired", None,
+                              f"Not accepted within {settings.booking_accept_hours} hours. The money held was returned to the wallet.")
+        except HTTPException:   # another copy of the service expired it a moment ago
+            return get_store().get("bookings", {"booking_id": b["booking_id"]}) or b
+        payload = {"booking_id": str(b["booking_id"]), "amount_paise": b["amount_paise"]}
+        _notify(b["seeker_id"], "booking_expired", payload)
+        _notify(b["companion_id"], "booking_expired_companion", payload)
+        return out
     if b["status"] == "accepted" and b.get("pay_by") and b["pay_by"] <= t:
         return _transition(b, {"accepted"}, "expired", None, "Not paid in time")
     return b
@@ -369,6 +422,11 @@ def _transition(b: dict, allowed: set, to: str, actor, note: str | None, extra: 
                                 "to_status": to, "actor_id": actor, "note": note})
     if to in TERMINAL - {"completed"}:
         _release_locks(b)
+    if b["status"] == "requested" and to in ("declined", "expired", "cancelled"):
+        try:  # the money held for the request goes back to the wallet
+            internal.post(settings.payment_url, "/internal/wallet/release", {"ref": f"booking:{b['booking_id']}"})
+        except HTTPException:
+            pass
     return s.get("bookings", {"booking_id": b["booking_id"]})
 
 
@@ -445,13 +503,24 @@ def create_booking(body: BookingIn, user: CurrentUser = Depends(_companion_app))
         _locked_blocks(body.companion_id, body.day)  # frees locks of expired bookings
         if not s.insert_all_if_not_exists("slot_locks", locks):
             raise HTTPException(409, "Someone just booked part of that time. Pick another slot.")
-    try:  # needs an active plan; counts towards the plan's daily request limit
+    amount = c["hourly_rate_paise"] * body.hours
+    try:
+        # the wallet must have the whole amount (rate x hours) before the request goes
+        w = internal.get(settings.payment_url, f"/internal/wallet/{user.user_id}")
+        if w["available_paise"] < amount:
+            short = amount - w["available_paise"]
+            raise HTTPException(402, f"This booking costs ₹{amount / 100:,.0f} ({body.hours} hour{'s' if body.hours > 1 else ''} × "
+                                     f"₹{c['hourly_rate_paise'] / 100:,.0f}). Your wallet has ₹{w['available_paise'] / 100:,.0f} available, "
+                                     f"so please recharge at least ₹{short / 100:,.0f}.")
+        # needs an active plan; counts towards the plan's daily request limit
         internal.post(settings.payment_url, f"/internal/membership/{user.user_id}/use-request")
+        # set the money aside until the companion answers
+        internal.post(settings.payment_url, f"/internal/wallet/{user.user_id}/hold",
+                      {"ref": f"booking:{booking_id}", "amount_paise": amount, "note": "Booking request"})
     except HTTPException:
         for lk in locks:
             s.delete("slot_locks", {k: lk[k] for k in ("companion_id", "day", "slot_start")})
         raise
-    amount = c["hourly_rate_paise"] * body.hours
     commission = round(amount * settings.commission_percent / 100)
     t = now()
     row = {"booking_id": booking_id, "seeker_id": user.user_id, "companion_id": body.companion_id,
@@ -479,6 +548,7 @@ def create_booking(body: BookingIn, user: CurrentUser = Depends(_companion_app))
         "members": [{"user_id": str(user.user_id), "name": names.get(str(user.user_id), {}).get("display_name", "")},
                     {"user_id": str(body.companion_id), "name": names.get(str(body.companion_id), {}).get("display_name", "")}]})
     _notify(body.companion_id, "booking_requested", {"booking_id": str(booking_id)})
+    _notify(user.user_id, "booking_request_sent", {"booking_id": str(booking_id), "amount_paise": amount})
     return _booking_out(s.get("bookings", {"booking_id": booking_id}), user)
 
 
@@ -495,6 +565,8 @@ def _booking_out(b: dict, user: CurrentUser | None) -> dict:
     out["activity_name"] = item.get("name", b["activity_slug"])
     out["service_note"] = item.get("rules", {}).get("note")
     out["payout_paise"] = b["amount_paise"] - (b["commission_paise"] or 0)
+    if b["status"] == "requested":
+        out["accept_by"] = accept_by(b).isoformat()
     if user:
         out["my_role"] = "seeker" if user.user_id == b["seeker_id"] else "companion"
         other = b["companion_id"] if out["my_role"] == "seeker" else b["seeker_id"]
@@ -523,7 +595,9 @@ def my_bookings(user: CurrentUser = Depends(_companion_app)):
 def booking_detail(booking_id: uuid.UUID, user: CurrentUser = Depends(_companion_app)):
     b = _mine(booking_id, user)
     out = _booking_out(b, user)
-    out["events"] = [jsonable(e) for e in get_store().select("booking_events", {"booking_id": booking_id})]
+    out["events"] = [{**jsonable(e), "at": dt.datetime.fromtimestamp((e["event_id"].time - 0x01B21DD213814000) / 1e7, dt.timezone.utc).isoformat()}
+                     for e in get_store().select("booking_events", {"booking_id": booking_id})]
+    out["events"].sort(key=lambda e: e["at"])
     out["payment"] = internal.get(settings.payment_url, f"/internal/payments/{booking_id}", ok_404=True)
     return out
 
@@ -543,6 +617,16 @@ def accept(booking_id: uuid.UUID, body: AcceptIn = AcceptIn(), user: CurrentUser
     pay_by = min(now() + dt.timedelta(minutes=settings.payment_window_minutes), b["starts_at"])
     b = _transition(b, {"requested"}, "accepted", user.user_id, None,
                     {"pay_by": pay_by, "filming_ok_companion": body.filming_ok or None})
+    try:  # the amount was held in the wallet when the request was sent: charge it now, the booking is paid
+        internal.post(settings.payment_url, "/internal/payments/wallet",
+                      {"booking_id": str(booking_id), "amount_paise": b["amount_paise"]})
+        b = get_store().get("bookings", {"booking_id": booking_id})
+        _notify(b["seeker_id"], "booking_paid", {"booking_id": str(booking_id)})
+        return _booking_out(b, user)
+    except HTTPException as e:
+        if e.status_code not in (404, 409):
+            raise
+    # older requests sent before the wallet: the person pays online now
     internal.post(settings.payment_url, "/internal/payments", {
         "booking_id": str(booking_id), "seeker_id": str(b["seeker_id"]), "companion_id": str(b["companion_id"]),
         "amount_paise": b["amount_paise"], "commission_paise": b["commission_paise"] or 0})

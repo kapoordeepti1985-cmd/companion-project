@@ -28,11 +28,11 @@ APP = "companion"
 
 SAMPLE_PLANS = [
     {"name": "Starter", "price_paise": 49900, "days": 30, "credits": 10, "requests_per_day": 3, "highlight": False,
-     "features": ["10 chat credits", "3 booking requests a day", "Valid for 30 days"]},
+     "features": ["Full price added to your wallet", "3 booking requests a day", "Valid for 30 days"]},
     {"name": "Popular", "price_paise": 119900, "days": 90, "credits": 40, "requests_per_day": 5, "highlight": True,
-     "features": ["40 chat credits", "5 booking requests a day", "Valid for 90 days"]},
+     "features": ["Full price added to your wallet", "5 booking requests a day", "Valid for 90 days"]},
     {"name": "Premium", "price_paise": 299900, "days": 365, "credits": 150, "requests_per_day": 10, "highlight": False,
-     "features": ["150 chat credits", "10 booking requests a day", "Valid for 1 year"]},
+     "features": ["Full price added to your wallet", "10 booking requests a day", "Valid for 1 year"]},
 ]
 
 
@@ -147,12 +147,14 @@ def requests_today(user_id) -> int:
 
 
 def status_for(user_id) -> dict:
+    from .wallet import balances
     m = active_membership(user_id)
     st = pay_settings(APP)
     return {"active": bool(m), "membership": jsonable(m) if m else None, "credits": balance(user_id),
             "credits_per_chat": st.get("credits_per_chat") or 1,
             "requests_today": requests_today(user_id),
-            "requests_per_day": (m or {}).get("requests_per_day") or 0}
+            "requests_per_day": (m or {}).get("requests_per_day") or 0,
+            **{f"wallet_{k}": v for k, v in balances(user_id).items()}}
 
 
 def activate(user_id, plan: dict, order_id=None, granted_by=None) -> dict:
@@ -211,6 +213,10 @@ def _mark_paid(order: dict, payment_id: str | None) -> dict:
     plan = get_store().get("membership_plans", {"app": order["app"], "plan_id": order["plan_id"]})
     if not plan:  # plan deleted after the order: use what was bought
         plan = {"plan_id": order["plan_id"], "name": order["plan_name"], "days": 30, "credits": 0, "requests_per_day": 3}
+    from .wallet import credit
+    money = plan.get("wallet_paise")
+    credit(order["user_id"], int(order["amount_paise"] if money is None else money), "plan", str(order["order_id"]),
+           f"{order['plan_name']} plan")
     return activate(order["user_id"], plan, order_id=order["order_id"])
 
 
@@ -300,7 +306,10 @@ async def razorpay_webhook(request: Request):
         if order:
             _mark_paid(order, pay.get("id"))
         return {"ok": True}
-    from .main import razorpay_booking_paid  # booking payments made with Razorpay
+    from .wallet import razorpay_recharge_paid  # wallet recharges
+    if razorpay_recharge_paid(rz_order, pay.get("id")):
+        return {"ok": True}
+    from .main import razorpay_booking_paid  # booking payments made with Razorpay (older bookings)
     razorpay_booking_paid(rz_order, pay.get("id"))
     return {"ok": True}
 
@@ -346,8 +355,11 @@ class SettingsIn(BaseModel):
     razorpay_enabled: bool
     razorpay_mode: str
     booking_method: str = "razorpay"   # kept for older admin pages; bookings are always paid online
-    credits_per_chat: int = Field(ge=0, le=100)
+    credits_per_chat: int = Field(default=0, ge=0, le=100)
     test_payments: bool = False
+    chat_rate_min_paise: int = Field(default=500, ge=100, le=1_000_000)
+    chat_rate_max_paise: int = Field(default=5000, ge=100, le=1_000_000)
+    chat_rate_default_paise: int = Field(default=1000, ge=100, le=1_000_000)
 
 
 @router.get("/admin/payment-settings")
@@ -358,6 +370,8 @@ def admin_get_settings(admin: CurrentUser = Depends(require_admin)):
     st["keys"] = {m: {"configured": razorpay.configured(m), "key_id": razorpay.masked_key(m)} for m in ("test", "live")}
     st["webhook_secret_set"] = bool(settings.razorpay_webhook_secret)
     st["webhook_path"] = "/payments/razorpay/webhook"
+    from .wallet import chat_rates
+    st.update(chat_rates())
     return st
 
 
@@ -367,6 +381,8 @@ def admin_save_settings(body: SettingsIn, admin: CurrentUser = Depends(require_a
     if body.razorpay_mode not in ("test", "live"):
         raise HTTPException(400, "Mode must be test or live")
     body.booking_method = "razorpay"
+    if not body.chat_rate_min_paise <= body.chat_rate_default_paise <= body.chat_rate_max_paise:
+        raise HTTPException(400, "The default chat rate must be between the lowest and highest rate")
     if body.razorpay_enabled and not razorpay.configured(body.razorpay_mode):
         raise HTTPException(400, f"Add the Razorpay {body.razorpay_mode} keys to .env and restart before turning Razorpay on")
     if body.test_payments and body.razorpay_enabled and body.razorpay_mode == "live":
@@ -381,7 +397,8 @@ class PlanIn(BaseModel):
     name: str = Field(min_length=1, max_length=40)
     price_paise: int = Field(ge=100)
     days: int = Field(ge=1, le=3650)
-    credits: int = Field(ge=0, le=100000)
+    credits: int = Field(default=0, ge=0, le=100000)
+    wallet_paise: int | None = Field(default=None, ge=0, le=100_000_000)   # money added to the wallet; blank = the price
     requests_per_day: int = Field(ge=0, le=1000)
     features: list[str] = []
     highlight: bool = False

@@ -95,6 +95,7 @@ export function BookingDetail() {
       </div>
 
       {/* companion: answer the request */}
+      {!isSeeker && b.status === 'requested' && b.accept_by && <div className="card hold-note"><b>Please accept or decline by {when(b.accept_by)}.</b> <span className="small">After that the request is turned down automatically. The customer's {rupees(b.amount_paise)} is already held, so you are paid if you accept.</span></div>}
       {!isSeeker && b.status === 'requested' && (
         <div className="card stack">
           <h2>New request</h2>
@@ -105,7 +106,12 @@ export function BookingDetail() {
         </div>
       )}
 
-      {isSeeker && b.status === 'requested' && <div className="card muted">Waiting for {other.display_name} to accept. You pay only after they accept.</div>}
+      {isSeeker && b.status === 'requested' && (
+        <div className="card hold-note">
+          <b>⏳ {rupees(b.amount_paise)} is held from your wallet.</b>
+          <p className="small" style={{ margin: '.3rem 0 0' }}>Waiting for {other.display_name} to accept{b.accept_by ? ` by ${when(b.accept_by)}` : ''}. When she accepts, the held money is paid and the booking is confirmed. If she declines or doesn't answer in time, the request is turned down automatically and {rupees(b.amount_paise)} goes back to your wallet.</p>
+        </div>
+      )}
       {isSeeker && b.status === 'accepted' && <PayPanel id={id} onPaid={reload} />}
       {!isSeeker && b.status === 'accepted' && <div className="card muted">Waiting for the customer to pay{b.pay_by ? ` by ${when(b.pay_by)}` : ''}. The booking is confirmed once payment is checked.</div>}
       {!isSeeker && ['paid', 'in_progress', 'completed'].includes(b.status) && <PayoutPanel id={id} />}
@@ -178,6 +184,15 @@ export function BookingDetail() {
         <ReasonModal title="What went wrong?" button="Send to the team" required busy={act.busy}
           note="For example, they didn't come, they left early, or they asked for something not allowed. We'll hold the payout while we look."
           onClose={() => setModal(null)} onSubmit={(reason) => doPost(`/bookings/${id}/dispute`, { reason }, () => setModal(null))} />
+      )}
+      {b.events?.length > 0 && (
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>History</h2>
+          <ul className="tx-list">{b.events.map((e) => (
+            <li key={e.event_id}><span className="tx-ico" aria-hidden="true">•</span>
+              <div className="tx-main"><b>{statusText[e.to_status] || e.to_status}</b><span className="muted small">{when(e.at)}{e.note ? ` · ${e.note}` : ''}</span></div></li>
+          ))}</ul>
+        </div>
       )}
       <p className="small muted">Booking reference {b.booking_id.slice(0, 8)} · {user.email}</p>
     </div>

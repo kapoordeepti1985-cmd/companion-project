@@ -84,6 +84,7 @@ def test_sample_companions_can_be_booked_and_messaged(clients):
     seeker = sign_up(clients, "companion", "tryit@test.in", "seeker", "Try")
     plan = pay.get("/membership-plans").json()["plans"][0]["plan_id"]
     pay.post("/memberships/checkout", json={"plan_id": plan, "billing_name": "Try", "pincode": "201301"}, headers=H(seeker))
+    pay.post("/wallet/recharge", json={"amount_paise": 1000000, "test_card_last4": "4242"}, headers=H(seeker))
     d = b.get(f"/companions/{uid}", headers=H(seeker)).json()
     assert d["profile"]["display_name"] == first["name"] and d["services"] and d["profile"]["cover_photo"].startswith("https://")
     import datetime as _dt
@@ -138,8 +139,8 @@ def test_old_duplicate_chats_are_merged(clients):
 
 
 
-def test_two_clicks_at_once_spend_one_credit(clients):
-    """Message clicked twice quickly (or two tabs): one chat, one credit."""
+def test_two_clicks_at_once_open_one_chat(clients):
+    """Message clicked twice quickly (or two tabs): one chat."""
     from concurrent.futures import ThreadPoolExecutor
 
     from common import sample_data
@@ -151,12 +152,10 @@ def test_two_clicks_at_once_spend_one_credit(clients):
     plan = pay.get("/membership-plans").json()["plans"][0]["plan_id"]
     co = pay.post("/memberships/checkout", json={"plan_id": plan, "billing_name": "Double", "pincode": "201301"}, headers=H(u))
     assert co.status_code == 200, co.text
-    before = pay.get("/memberships/me", headers=H(u)).json()["credits"]
     with ThreadPoolExecutor(6) as ex:
         rs = list(ex.map(lambda _: chat.post("/conversations/direct", json={"user_id": uid}, headers=H(u)), range(6)))
     assert all(r.status_code == 200 for r in rs), [(r.status_code, r.text[:120]) for r in rs]
     assert len({r.json()["conversation_id"] for r in rs}) == 1
-    assert pay.get("/memberships/me", headers=H(u)).json()["credits"] == before - 1
 
 
 

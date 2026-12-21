@@ -71,17 +71,12 @@ def test_companion_booking_end_to_end(clients, monkeypatch):
     assert r.status_code == 409
     assert "12:30" not in b.get(f"/companions/{cid}/slots?day={DAY1}", headers=H(other)).json()["free_starts"]
 
-    # accept, pay (mock provider auto-confirms), check in and out
+    # accepting charges the amount held in the wallet: the booking is paid at once
     r = b.post(f"/bookings/{bk1['booking_id']}/accept", headers=H(comp), json={})
-    assert r.json()["status"] == "accepted"
-    info = pay.get(f"/payments/booking/{bk1['booking_id']}", headers=H(seeker)).json()
-    assert info["payment"]["instructions"]["method"] == "test_card"   # test mode: no Razorpay keys, test payments on
+    assert r.json()["status"] == "paid", r.text
+    assert pay.get(f"/payments/booking/{bk1['booking_id']}", headers=H(seeker)).json()["payment"]["method"] == "wallet"
     # manual UPI (typing a UTR that an admin checks) is gone
     assert pay.post(f"/payments/booking/{bk1['booking_id']}/reference", headers=H(seeker), json={"reference": "123456789012"}).status_code == 410
-    assert pay.post(f"/payments/booking/{bk1['booking_id']}/test-card", headers=H(seeker), json={"card_last4": "0002"}).status_code == 402
-    assert pay.post(f"/payments/booking/{bk1['booking_id']}/test-card", headers=H(other), json={"card_last4": "4242"}).status_code == 403
-    r = pay.post(f"/payments/booking/{bk1['booking_id']}/test-card", headers=H(seeker), json={"card_last4": "4242"})
-    assert r.json()["booking_status"] == "paid", r.text
 
     starts = dt.datetime.fromisoformat(bk1["starts_at"])
     monkeypatch.setattr(bk, "now", lambda: starts - dt.timedelta(minutes=10))
@@ -104,28 +99,27 @@ def test_companion_booking_end_to_end(clients, monkeypatch):
 
     # paid online, then the seeker cancels early and gets a full refund
     bk2 = b.post("/bookings", headers=H(other), json={**base, "day": DAY2, "activity_slug": "coffee_conversation", "start": "16:00", "hours": 1}).json()
-    b.post(f"/bookings/{bk2['booking_id']}/accept", headers=H(comp), json={})
-    assert pay.post(f"/payments/booking/{bk2['booking_id']}/test-card", headers=H(other), json={"card_last4": "1111"}).json()["booking_status"] == "paid"
+    assert b.post(f"/bookings/{bk2['booking_id']}/accept", headers=H(comp), json={}).json()["status"] == "paid"
     r = b.post(f"/bookings/{bk2['booking_id']}/cancel", headers=H(other), json={"reason": "plans changed"}).json()
     assert r["status"] == "cancelled" and r["refund_paise"] == 50000
-    refunds = pay.get("/admin/refunds", headers=H(admin)).json()
-    ref = [x for x in refunds if x["booking_id"] == bk2["booking_id"]][0]
-    assert pay.post(f"/admin/refunds/{ref['refund_id']}/mark-sent", headers=H(admin), json={"reference": "UTR555"}).json()["status"] == "sent"
+    # paid from the wallet, so the refund went straight back to the wallet (nothing for an admin to send)
+    assert not [x for x in pay.get("/admin/refunds", headers=H(admin)).json() if x["booking_id"] == bk2["booking_id"]]
+    assert pay.get("/wallet/me", headers=H(other)).json()["ledger"][0]["kind"] == "refund"
     assert "16:00" in b.get(f"/companions/{cid}/slots?day={DAY2}", headers=H(other)).json()["free_starts"]  # slot freed
 
     # transaction history: what each person paid, got back and earned
     hist = pay.get("/payments/history", headers=H(other)).json()
     kinds = {(i["kind"], i["status"]) for i in hist["items"]}
     assert ("booking", "paid") in kinds and ("refund", "refunded") in kinds and ("membership", "paid") in kinds
-    assert any(i["method"] == "Test card •••• 1111" for i in hist["items"])
+    assert any(i["method"] == "Wallet" for i in hist["items"])
     assert hist["totals"]["refunded_paise"] == 50000
     earn = pay.get("/payments/history", headers=H(comp)).json()
     assert any(i["kind"] == "payout" and i["status"] == "paid to you" and i["amount_paise"] == 80000 for i in earn["items"])
 
     # no-show dispute settled half and half
+    pay.post("/wallet/recharge", json={"amount_paise": 100000, "test_card_last4": "4242"}, headers=H(seeker))
     bk3 = b.post("/bookings", headers=H(seeker), json={**base, "day": DAY3, "activity_slug": "coffee_conversation", "start": "11:00", "hours": 2}).json()
-    b.post(f"/bookings/{bk3['booking_id']}/accept", headers=H(comp), json={})
-    pay.post(f"/payments/booking/{bk3['booking_id']}/test-card", headers=H(seeker), json={"card_last4": "4242"})
+    assert b.post(f"/bookings/{bk3['booking_id']}/accept", headers=H(comp), json={}).json()["status"] == "paid"
     starts = dt.datetime.fromisoformat(bk3["starts_at"])
     monkeypatch.setattr(bk, "now", lambda: starts + dt.timedelta(minutes=45))
     assert b.post(f"/bookings/{bk3['booking_id']}/dispute", headers=H(seeker), json={"reason": "companion did not come"}).json()["status"] == "disputed"
@@ -160,5 +154,8 @@ def test_booking_chat_exists_and_masks_numbers(clients):
     seeker = sign_up(clients, "companion", "arjun@test.in", "seeker", "Arjun")
     bookings = clients["booking_service"].get("/bookings", headers=H(seeker)).json()
     conv = bookings[0]["conversation_id"]
-    r = clients["chat_service"].post(f"/conversations/{conv}/messages", headers=H(seeker), json={"body": "whatsapp me @arjun_99"})
+    chat = clients["chat_service"]
+    if not chat.get(f"/conversations/{conv}/session", headers=H(seeker)).json()["free"]:   # the booking is over: chat is paid
+        assert chat.post(f"/conversations/{conv}/session/start", headers=H(seeker)).status_code == 200
+    r = chat.post(f"/conversations/{conv}/messages", headers=H(seeker), json={"body": "whatsapp me @arjun_99"})
     assert "[hidden]" in r.json()["body"]

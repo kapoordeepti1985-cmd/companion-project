@@ -17,7 +17,7 @@ os.environ.update({
     "JWT_SECRET": secrets.token_urlsafe(48), "INTERNAL_TOKEN": secrets.token_urlsafe(48),
     "MAIL_MODE": "console", "DEV_EXPOSE_OTP": "1", "ADMIN_EMAILS": "admin@test.in", "PAYMENT_PROVIDER": "mock",
     "UPI_ID": "owner@okbank", "TOKENS_IN_BODY": "1", "UPI_PAYEE_NAME": "Owner", "COMMISSION_PERCENT": "20",
-    "SIGNUPS_ARE_TEST": "true", "JOBS_WORKER": "0", "SEED_SAMPLE_COMPANIONS": "0", "AI_PROVIDER": "mock",
+    "SIGNUPS_ARE_TEST": "true", "JOBS_WORKER": "0", "SEED_SAMPLE_COMPANIONS": "0", "AI_PROVIDER": "mock", "CHAT_BILLING_LOOP": "0", "BOOKING_EXPIRY_LOOP": "0",
 })
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 

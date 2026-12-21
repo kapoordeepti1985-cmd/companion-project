@@ -25,6 +25,9 @@ app = create_app("payment-service")
 from .membership import razorpay_live, router as membership_router, test_payments_on  # noqa: E402
 
 app.include_router(membership_router)
+from .wallet import router as wallet_router  # noqa: E402
+
+app.include_router(wallet_router)
 OPEN = ("created", "submitted", "captured")
 
 
@@ -173,10 +176,17 @@ def _refund(booking_id: uuid.UUID, amount_paise: int, reason: str):
     if not p or p["status"] != "captured" or amount_paise <= 0:
         return None
     rid = new_id()
+    to_wallet = _method_of(p) == "wallet"   # paid from the wallet: the refund goes straight back to it
+    status = "sent" if to_wallet else "pending"
     s.insert("refunds_by_payment", {"payment_id": p["payment_id"], "refund_id": rid, "amount_paise": amount_paise,
-                                    "reason": reason, "status": "pending", "created_at": now()})
-    s.insert("refunds_by_status", {"status": "pending", "refund_id": rid, "payment_id": p["payment_id"],
+                                    "reason": reason, "status": status, "created_at": now(),
+                                    "provider_refund_id": "wallet" if to_wallet else None})
+    s.insert("refunds_by_status", {"status": status, "refund_id": rid, "payment_id": p["payment_id"],
                                    "booking_id": booking_id, "amount_paise": amount_paise, "reason": reason})
+    if to_wallet:
+        from .wallet import credit
+        b = _booking(booking_id)
+        credit(uuid.UUID(b["seeker_id"]), amount_paise, "refund", str(booking_id), f"Refund: {reason}")
     return rid
 
 
@@ -214,6 +224,31 @@ def settle(body: SettleIn):
     if body.refund_paise > 0:
         _refund(body.booking_id, body.refund_paise, body.reason)
     return {"ok": True}
+
+
+class WalletPayIn(BaseModel):
+    booking_id: uuid.UUID
+    amount_paise: int = Field(gt=0)
+
+
+@app.post("/internal/payments/wallet", dependencies=[Depends(require_internal)])
+def pay_from_wallet(body: WalletPayIn):
+    """The companion accepted a request whose amount was held in the wallet: charge it and confirm the booking."""
+    from .wallet import charge_hold, RefIn
+    s = get_store()
+    p = _latest(body.booking_id)
+    if p and p["status"] == "captured":
+        return {"status": "captured", "booking_status": "paid"}
+    charge_hold(RefIn(ref=f"booking:{body.booking_id}", note=f"Booking {str(body.booking_id)[:8]} confirmed"))
+    pid, t = new_id(), now()
+    order_id = f"wallet_{pid.hex}"
+    row = {"booking_id": body.booking_id, "payment_id": pid, "provider_order_id": order_id, "amount_paise": body.amount_paise,
+           "fee_paise": 0, "status": "submitted", "created_at": t, "method": "wallet", "provider_payment_id": f"wallet_{body.booking_id.hex[:14]}"}
+    s.insert("booking_payments", row)
+    s.insert("payments_by_provider_order", {"provider_order_id": order_id, "booking_id": body.booking_id, "payment_id": pid})
+    s.insert("payments_by_status", {"status": "submitted", "created_at": t, "booking_id": body.booking_id,
+                                    "payment_id": pid, "amount_paise": body.amount_paise})
+    return confirm_payment(body.booking_id, None)
 
 
 # ---------------- seeker and companion ----------------
@@ -309,6 +344,8 @@ def _method_label(method: str | None, last4: str | None = None, mode: str | None
         return "Test payment"
     if method == "upi":
         return "UPI"
+    if method == "wallet":
+        return "Wallet"
     return method or ""
 
 
@@ -325,6 +362,13 @@ def history(user: CurrentUser = Depends(current_user)):
                       "at": (o.get("paid_at") or o["created_at"]).isoformat(), "reference": o.get("provider_payment_id"),
                       "method": _method_label("test_card" if o.get("provider") == "test_card" else o.get("provider"), o.get("card_last4"), o.get("mode")),
                       "direction": "out", "order_id": str(o["order_id"])})
+    for e in s.select("wallet_ledger", {"user_id": user.user_id}, limit=500):
+        if e["kind"] != "recharge" or not e.get("ref"):
+            continue
+        o = s.get("wallet_recharges", {"order_id": uuid.UUID(e["ref"])}) or {}
+        items.append({"kind": "recharge", "title": "Wallet recharge", "amount_paise": e["amount_paise"], "status": "paid",
+                      "at": (o.get("paid_at") or e["created_at"]).isoformat(), "reference": o.get("provider_payment_id"),
+                      "method": _method_label(o.get("provider"), o.get("card_last4"), o.get("mode")), "direction": "out"})
     role = "companion" if user.role == "companion" else "seeker"
     for b in internal.get(settings.booking_url, f"/internal/bookings/by-user/{user.user_id}", params={"role": role}):
         bid = uuid.UUID(b["booking_id"])

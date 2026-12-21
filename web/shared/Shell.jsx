@@ -73,7 +73,8 @@ export default function Shell({ title, links, children }) {
                 </Link>
               ))}
               {notes.slice(0, 15).map((n) => {
-                const to = n.payload?.booking_id ? `/my-bookings/${n.payload.booking_id}` : n.kind === 'new_match' ? '/matches' : n.kind === 'new_like' ? '/likes' : null
+                const to = n.payload?.booking_id ? `/my-bookings/${n.payload.booking_id}` : n.kind === 'new_match' ? '/matches' : n.kind === 'new_like' ? '/likes'
+                  : ['low_balance', 'chat_ended_balance', 'wallet_recharged'].includes(n.kind) ? '/wallet' : n.payload?.conversation_id ? `/chats/${n.payload.conversation_id}` : null
                 const body = <><span className="bell-ico" aria-hidden="true">🔔</span><span>{NOTIFY[n.kind] || 'You have a new update.'}<span className="muted small bell-preview">{ago(n.created_at)}</span></span></>
                 return to
                   ? <Link key={n.notification_id} to={to} className={n.read ? 'bell-item' : 'bell-item new'}>{body}</Link>
@@ -113,5 +114,11 @@ const NOTIFY = {
   booking_cancelled: 'A booking was cancelled.',
   booking_paid: 'A booking is paid and confirmed.',
   payment_not_found: "We couldn't find your payment. Check the reference and try again.",
+  booking_request_sent: 'Booking request sent. The amount is held in your wallet until the companion answers.',
+  booking_expired: 'A booking request was not accepted within 24 hours and was turned down. The held money is back in your wallet.',
+  booking_expired_companion: 'A booking request expired because it was not answered within 24 hours.',
+  low_balance: 'Your wallet is about to run out. Recharge to keep chatting.',
+  chat_ended_balance: 'Your chat ended because the wallet ran out. Recharge to continue.',
+  wallet_recharged: 'Your wallet was recharged.',
 }
 function notifyText(ev) { return NOTIFY[ev.kind] || 'You have a new update.' }

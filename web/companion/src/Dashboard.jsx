@@ -156,7 +156,9 @@ function Settings({ me, profile, onSaved }) {
     rupees: me.exists ? me.hourly_rate_paise / 100 : 500, min_hours: me.min_hours || 1, max_hours: me.max_hours || 4,
     accepting: me.exists ? me.accepting : true, city_id: me.city_id || profile.city_id || cities[0].city_id,
     activity_slugs: me.activity_slugs || [],
+    chat_rupees: (me.chat_rate_paise || me.chat_rates?.chat_rate_default_paise || 1000) / 100,
   }
+  const cr = me.chat_rates || { chat_rate_min_paise: 500, chat_rate_max_paise: 5000 }
   const set = (k, v) => { setSaved(false); setForm({ ...f, [k]: v }) }
   const toggle = (slug) => set('activity_slugs', f.activity_slugs.includes(slug) ? f.activity_slugs.filter((x) => x !== slug) : [...f.activity_slugs, slug])
   const submit = (e) => {
@@ -165,6 +167,7 @@ function Settings({ me, profile, onSaved }) {
       await put('/companions/me', {
         hourly_rate_paise: Math.round(Number(f.rupees) * 100), min_hours: +f.min_hours, max_hours: +f.max_hours,
         accepting: f.accepting, city_id: +f.city_id, activity_slugs: f.activity_slugs,
+        chat_rate_paise: Math.round(Number(f.chat_rupees) * 100),
       })
       setForm(null); setSaved(true); onSaved()
     })
@@ -181,6 +184,10 @@ function Settings({ me, profile, onSaved }) {
         <label>Longest booking<select value={f.max_hours} onChange={(e) => set('max_hours', e.target.value)}>{hourOpts(1, 12).map((h) => <option key={h} value={h}>{h} hour{h > 1 ? 's' : ''}</option>)}</select></label>
         <label>City<select value={f.city_id} onChange={(e) => set('city_id', e.target.value)}>{cities.map((c) => <option key={c.city_id} value={c.city_id}>{c.name}</option>)}</select></label>
       </div>
+      <label className="dash-chat-rate">Chat rate (₹ a minute)
+        <input type="number" min={cr.chat_rate_min_paise / 100} max={cr.chat_rate_max_paise / 100} step={1} required value={f.chat_rupees} onChange={(e) => set('chat_rupees', e.target.value)} />
+        <span className="muted small">Between {rupees(cr.chat_rate_min_paise)} and {rupees(cr.chat_rate_max_paise)}. People pay this per minute of chat; you get it minus the platform's share.</span>
+      </label>
       <label className="dash-switch">
         <input type="checkbox" checked={f.accepting} onChange={(e) => set('accepting', e.target.checked)} />
         <span><b>Taking new bookings</b><span className="muted small"> Turn off to pause. Your profile stays, but no one can book you.</span></span>
@@ -292,7 +299,9 @@ function Payout({ current, onSaved }) {
       <label>UPI ID<input required value={v} onChange={(e) => setUpi(e.target.value)} placeholder="yourname@okaxis" style={{ maxWidth: 360 }} /></label>
       <div className="row"><button className="dash-btn" disabled={act.busy || upi === null}>Save UPI ID</button>{current && upi === null && <span className="ok">Saved ✓</span>}</div>
       <Err>{act.error}</Err>
-      <h3 style={{ marginBottom: 0 }}>Your earnings</h3>
+      <h3 style={{ marginBottom: 0 }}>Earnings from paid chat</h3>
+      <p className="small muted" style={{ marginTop: 0 }}>Your share of every chat minute is added to your wallet; we pay it to your UPI ID. <Link to="/wallet">See every entry →</Link></p>
+      <h3 style={{ marginBottom: 0 }}>Booking earnings</h3>
       <TransactionList />
     </form>
   )

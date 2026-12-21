@@ -9,6 +9,7 @@ import asyncio
 import datetime as dt
 import json
 import logging
+import os
 import threading
 import time
 import uuid
@@ -198,6 +199,11 @@ def notify(body: NotifyIn):
                                                  "payload": json.dumps(body.payload), "read": False})
     hub.send_from_thread(str(body.user_id), {"type": "notify", "kind": body.kind, "payload": body.payload,
                                              "notification_id": str(nid)})
+    try:  # the same notice by email (sent by the job worker in the auth service)
+        from common import jobs
+        jobs.enqueue("email.notice", {"user_id": str(body.user_id), "kind": body.kind, "payload": body.payload})
+    except Exception:
+        logging.getLogger("chat").exception("could not queue the notice email")
     return {"ok": True}
 
 
@@ -261,10 +267,14 @@ def _post_message(conv_id: uuid.UUID, user: CurrentUser, text: str) -> dict:
     c = _conv_for(conv_id, user.user_id)
     if c.get("closed_at"):
         raise HTTPException(410, "This chat is closed")
-    if c.get("kind") == "direct" and user.role == "seeker":
-        st = internal.get(settings.payment_url, f"/internal/membership/{user.user_id}")
-        if not st["active"]:
-            raise HTTPException(402, "Your plan has ended. Choose a plan to keep messaging.")
+    if c.get("app") == "companion" and user.role == "seeker" and not _booking_chat_free(c):
+        sess = _active_session(conv_id)
+        if not sess:
+            rate = internal.get(settings.payment_url, f"/internal/wallet/rate/{_other(c, user.user_id)}")["rate_paise"]
+            raise HTTPException(402, f"Start a paid chat to send messages (₹{rate / 100:,.0f} a minute from your wallet).")
+    sess = _active_session(conv_id) if c.get("app") == "companion" else None
+    if sess:
+        get_store().update("chat_sessions", {"session_id": sess["session_id"]}, {"last_activity_at": now()})
     others = [m for m in c["member_ids"] if m != user.user_id]
     blocked = set(internal.get(settings.profile_url, f"/internal/blocked/{user.user_id}")["ids"])
     if any(str(o) in blocked for o in others):
@@ -287,6 +297,167 @@ def _post_message(conv_id: uuid.UUID, user: CurrentUser, text: str) -> dict:
         hub.send_from_thread(str(uid), {"type": "message", "conversation_id": str(conv_id), "message": out})
     out["contacts_hidden"] = flagged
     return out
+
+
+# ---------------- paid chat (companion app) ----------------
+# The person starts a session at the companion's per-minute rate. The first minute is paid at once, then the
+# server takes one minute at a time from the wallet (a background loop, so closing the browser doesn't stop
+# the meter or leave it running: after IDLE_MINUTES without messages the session ends). When the wallet runs out
+# the session ends. Chats about a confirmed booking are free.
+
+IDLE_MINUTES = 5
+FREE_BOOKING_STATUSES = ("accepted", "paid", "in_progress", "disputed")
+
+
+def _other(c: dict, me) -> uuid.UUID:
+    return next(m for m in c["member_ids"] if m != me)
+
+
+def _booking_chat_free(c: dict) -> bool:
+    if not c.get("booking_id"):
+        return False
+    b = internal.get(settings.booking_url, f"/internal/bookings/{c['booking_id']}", ok_404=True)
+    return bool(b and b.get("status") in FREE_BOOKING_STATUSES)
+
+
+def _active_session(conv_id) -> dict | None:
+    s = get_store()
+    a = s.get("chat_sessions_active", {"conversation_id": conv_id})
+    if not a:
+        return None
+    sess = s.get("chat_sessions", {"session_id": a["session_id"]})
+    return sess if sess and sess["status"] == "active" else None
+
+
+def _paid_until(sess: dict) -> dt.datetime:
+    return sess["started_at"] + dt.timedelta(minutes=sess["minutes_billed"] or 0)
+
+
+def _session_view(conv_id, c: dict, user: CurrentUser) -> dict:
+    companion = c["member_ids"] and _other(c, user.user_id) if user.role == "seeker" else user.user_id
+    sess = _active_session(conv_id)
+    rate = sess["rate_paise"] if sess else internal.get(settings.payment_url, f"/internal/wallet/rate/{companion}")["rate_paise"]
+    out = {"paid_chat": c.get("app") == "companion", "free": _booking_chat_free(c), "rate_paise": rate, "active": bool(sess),
+           "server_time": now().isoformat()}
+    if sess:
+        out.update({"session_id": str(sess["session_id"]), "started_at": sess["started_at"].isoformat(),
+                    "minutes_billed": sess["minutes_billed"], "paid_until": _paid_until(sess).isoformat()})
+    if user.role == "seeker":
+        w = internal.get(settings.payment_url, f"/internal/wallet/{user.user_id}")
+        out["available_paise"] = w["available_paise"]
+        out["minutes_left"] = w["available_paise"] // rate if rate else 0
+    return out
+
+
+def _end_session(sess: dict, reason: str) -> None:
+    s = get_store()
+    if not s.update("chat_sessions", {"session_id": sess["session_id"]},
+                    {"status": "ended", "ended_at": now(), "end_reason": reason}, if_={"status": "active"}):
+        return
+    s.delete("chat_sessions_active", {"conversation_id": sess["conversation_id"]}, if_={"session_id": sess["session_id"]})
+    ev = {"type": "session", "conversation_id": str(sess["conversation_id"]), "active": False, "reason": reason}
+    for uid in (sess["seeker_id"], sess["companion_id"]):
+        hub.send_from_thread(str(uid), ev)
+    if reason == "balance":
+        notify(NotifyIn(user_id=sess["seeker_id"], kind="chat_ended_balance", payload={"conversation_id": str(sess["conversation_id"])}))
+
+
+@app.get("/conversations/{conv_id}/session")
+def session_state(conv_id: uuid.UUID, user: CurrentUser = Depends(current_user)):
+    c = _conv_for(conv_id, user.user_id)
+    if c.get("app") != "companion":
+        return {"paid_chat": False}
+    return _session_view(conv_id, c, user)
+
+
+@app.post("/conversations/{conv_id}/session/start")
+def start_session(conv_id: uuid.UUID, user: CurrentUser = Depends(current_user)):
+    c = _conv_for(conv_id, user.user_id)
+    if c.get("app") != "companion" or user.role != "seeker":
+        raise HTTPException(403, "Only the person booking can start a paid chat")
+    if c.get("closed_at"):
+        raise HTTPException(410, "This chat is closed")
+    if _active_session(conv_id):
+        return _session_view(conv_id, c, user)
+    st = internal.get(settings.payment_url, f"/internal/membership/{user.user_id}")
+    if not st["active"]:
+        raise HTTPException(402, "You need an active plan to chat. Choose a plan to continue.")
+    companion = _other(c, user.user_id)
+    rate = internal.get(settings.payment_url, f"/internal/wallet/rate/{companion}")["rate_paise"]
+    s, sid, t = get_store(), new_id(), now()
+    s.insert("chat_sessions", {"session_id": sid, "conversation_id": conv_id, "seeker_id": user.user_id, "companion_id": companion,
+                               "rate_paise": rate, "started_at": t, "minutes_billed": 0, "last_activity_at": t, "status": "active"})
+    if not s.insert("chat_sessions_active", {"conversation_id": conv_id, "session_id": sid}, if_not_exists=True):
+        s.delete("chat_sessions", {"session_id": sid})   # a second click: the first one is starting it
+        return _session_view(conv_id, c, user)
+    try:  # the first minute is paid now
+        internal.post(settings.payment_url, "/internal/wallet/chat-minute", {
+            "seeker_id": str(user.user_id), "companion_id": str(companion), "amount_paise": rate,
+            "ref": f"chat:{sid}", "note": "Chat minute 1"})
+    except HTTPException:
+        s.delete("chat_sessions_active", {"conversation_id": conv_id}, if_={"session_id": sid})
+        s.delete("chat_sessions", {"session_id": sid})
+        raise
+    s.update("chat_sessions", {"session_id": sid}, {"minutes_billed": 1})
+    hub.send_from_thread(str(companion), {"type": "session", "conversation_id": str(conv_id), "active": True})
+    return _session_view(conv_id, c, user)
+
+
+@app.post("/conversations/{conv_id}/session/end")
+def end_session(conv_id: uuid.UUID, user: CurrentUser = Depends(current_user)):
+    c = _conv_for(conv_id, user.user_id)
+    sess = _active_session(conv_id)
+    if sess:
+        _end_session(sess, "ended")
+    return _session_view(conv_id, c, user) if c.get("app") == "companion" else {"paid_chat": False}
+
+
+def bill_sessions_once() -> int:
+    """Takes the next minute for every running session that has used up its paid time."""
+    s, t, n = get_store(), now(), 0
+    for a in s.scan("chat_sessions_active", limit=100000):
+        sess = s.get("chat_sessions", {"session_id": a["session_id"]})
+        if not sess or sess["status"] != "active":
+            s.delete("chat_sessions_active", {"conversation_id": a["conversation_id"]})
+            continue
+        if t - (sess["last_activity_at"] or sess["started_at"]) > dt.timedelta(minutes=IDLE_MINUTES):
+            _end_session(sess, "idle")
+            continue
+        if t < _paid_until(sess):
+            continue
+        minute = (sess["minutes_billed"] or 0) + 1
+        try:
+            left = internal.post(settings.payment_url, "/internal/wallet/chat-minute", {
+                "seeker_id": str(sess["seeker_id"]), "companion_id": str(sess["companion_id"]),
+                "amount_paise": sess["rate_paise"], "ref": f"chat:{sess['session_id']}", "note": f"Chat minute {minute}"})
+        except HTTPException as e:
+            if e.status_code == 402:
+                _end_session(sess, "balance")
+            continue
+        s.update("chat_sessions", {"session_id": sess["session_id"]}, {"minutes_billed": minute})
+        n += 1
+        ev = {"type": "session", "conversation_id": str(sess["conversation_id"]), "active": True, "minutes_billed": minute,
+              "available_paise": left["available_paise"]}
+        hub.send_from_thread(str(sess["seeker_id"]), ev)
+        if left["available_paise"] < sess["rate_paise"]:   # this is the last paid minute
+            notify(NotifyIn(user_id=sess["seeker_id"], kind="low_balance",
+                            payload={"conversation_id": str(sess["conversation_id"])}))
+    return n
+
+
+@app.on_event("startup")
+async def _billing_loop():
+    if os.environ.get("CHAT_BILLING_LOOP", "1") == "0":   # tests call bill_sessions_once themselves
+        return
+
+    async def run():
+        while True:
+            await asyncio.sleep(5)
+            try:
+                await asyncio.to_thread(bill_sessions_once)
+            except Exception:
+                logging.getLogger("chat").exception("chat billing failed")
+    asyncio.get_running_loop().create_task(run())
 
 
 class DirectIn(BaseModel):
@@ -326,8 +497,8 @@ def booking_conversation(body: BookingConvIn):
 
 @app.post("/conversations/direct")
 def start_direct(body: DirectIn, user: CurrentUser = Depends(current_user)):
-    """Companion app: message a companion before booking. Opening a chat with someone new spends
-    chat credits (set by admins); going back to an existing chat is free."""
+    """Companion app: open the chat with a companion (needs an active plan). Talking is paid per minute
+    from the wallet, at the companion's own rate; see /conversations/{id}/session."""
     if user.app != "companion" or user.role != "seeker":
         raise HTTPException(403, "Only people booking companions can start a chat")
     s = get_store()
@@ -348,17 +519,18 @@ def start_direct(body: DirectIn, user: CurrentUser = Depends(current_user)):
                 return {"conversation_id": str(found["conversation_id"]), "created": False, "spent": 0}
             time.sleep(0.1)
         raise HTTPException(409, "Please try again")
-    try:
-        spent = internal.post(settings.payment_url, f"/internal/credits/{user.user_id}/spend-chat",
-                              {"reason": "chat", "ref": str(body.user_id)})
+    try:  # an active plan is needed; the chat itself is paid per minute from the wallet
+        st = internal.get(settings.payment_url, f"/internal/membership/{user.user_id}")
+        if not st["active"]:
+            raise HTTPException(402, "You need an active plan to message companions. Choose a plan to continue.")
     except HTTPException:
-        s.delete("conversations_by_ref", {"ref_id": ref})   # no plan or no credits: undo the claim
+        s.delete("conversations_by_ref", {"ref_id": ref})   # no plan: undo the claim
         raise
     names = internal.post(settings.profile_url, "/internal/profiles/batch", {"ids": [str(user.user_id), str(body.user_id)]})
     made = create_conversation(ConvIn(app="companion", kind="direct", ref_id=ref, members=[
         Member(user_id=user.user_id, name=names.get(str(user.user_id), {}).get("display_name", "")),
         Member(user_id=body.user_id, name=names.get(str(body.user_id), {}).get("display_name", ""))]), claimed_id=cid)
-    return {**made, "spent": spent["spent"], "credits": spent["credits"]}
+    return {**made, "spent": 0}
 
 
 @app.post("/conversations/{conv_id}/messages")

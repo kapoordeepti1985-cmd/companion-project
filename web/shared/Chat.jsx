@@ -9,7 +9,7 @@ import { Avatar, Err, Loading, useAction, useLoad } from './ui.jsx'
 
 // Chat list on the left, the open conversation on the right.
 // headerExtra(conv) lets each app add buttons (video call, booking link).
-export default function Chats({ headerExtra, emptyText }) {
+export default function Chats({ headerExtra, emptyText, Paywall }) {
   const { id } = useParams()
   const [list, err, reload] = useLoad(() => get('/conversations'))
   useEffect(() => ws.subscribe((ev) => { if (ev.type === 'message' || ev.type === 'notify') reload() }), [reload])
@@ -33,12 +33,13 @@ export default function Chats({ headerExtra, emptyText }) {
           </Link>
         ))}
       </div>
-      {id ? <Room key={id} id={id} headerExtra={headerExtra} onChange={reload} /> : <div className="card muted">Pick a chat.</div>}
+      {id ? <Room key={id} id={id} headerExtra={headerExtra} Paywall={Paywall} onChange={reload} /> : <div className="card muted">Pick a chat.</div>}
     </div>
   )
 }
 
-function Room({ id, headerExtra, onChange }) {
+// Paywall (companion app): a bar above the box that starts/ends a paid chat and says when sending is locked.
+function Room({ id, headerExtra, Paywall, onChange }) {
   const { user } = useAuth()
   const nav = useNavigate()
   const [conv, err, reloadConv] = useLoad(() => get(`/conversations/${id}`), [id])
@@ -51,6 +52,8 @@ function Room({ id, headerExtra, onChange }) {
   const lastTyping = useRef(0)
   const typingTimer = useRef(null)
   const act = useAction()
+  const [lock, setLock] = useState(null)        // why this person can't send right now (paid chat not started)
+  const [payTick, setPayTick] = useState(0)     // tells the paywall to look again after a refused message
 
   const addMsgs = (list, atEnd = true) => setMsgs((cur) => {
     const seen = new Set(cur.map((m) => m.message_id))
@@ -89,7 +92,8 @@ function Room({ id, headerExtra, onChange }) {
     const body = text.trim()
     if (!body) return
     act.run(async () => {
-      const m = await post(`/conversations/${id}/messages`, { body })
+      let m
+      try { m = await post(`/conversations/${id}/messages`, { body }) } catch (e) { if (e.status === 402) setPayTick((n) => n + 1); throw e }
       setText(''); addMsgs([m])
       setNotice(m.contacts_hidden ? 'Contact details are hidden until you both choose to share them.' : null)
       setTimeout(() => bottom.current?.scrollIntoView({ behavior: 'smooth' }), 0)
@@ -147,10 +151,11 @@ function Room({ id, headerExtra, onChange }) {
       </div>
       {notice && <p className="small warn">{notice}</p>}
       <p className="small muted">{conv.contacts_visible ? 'Contacts are shared in this chat.' : 'Phone numbers and handles stay hidden until you both share contacts.'}</p>
+      {!closed && Paywall && <Paywall conv={conv} onLock={setLock} tick={payTick} />}
       {closed ? <p className="muted">This chat is closed.</p> : (
         <form className="composer" onSubmit={send}>
-          <input value={text} maxLength={2000} placeholder="Type a message" onChange={(e) => onType(e.target.value)} />
-          <button disabled={act.busy || !text.trim()}>Send</button>
+          <input value={text} maxLength={2000} placeholder={lock || 'Type a message'} disabled={!!lock} onChange={(e) => onType(e.target.value)} />
+          <button disabled={act.busy || !text.trim() || !!lock}>Send</button>
         </form>
       )}
       <Err>{act.error}</Err>

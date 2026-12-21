@@ -9,7 +9,7 @@ import { PlanCards } from '@shared/site/Plans.jsx'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
 import { site } from './site.js'
 
-// Plans, credits and the daily booking-request limit for people who book companions.
+// Plans (each adds money to the wallet) and the daily booking-request limit for people who book companions.
 export default function Membership() {
   const { user } = useAuth()
   const [plans, plansErr] = useLoad(() => get('/membership-plans'))
@@ -30,14 +30,14 @@ export default function Membership() {
       {!done && back && me.active && <p className="card">Your plan is active. <Link to={back}><b>← Go back to the profile</b></Link></p>}
       <div className="card mem-status">
         <div><span className="muted small">Plan</span><b>{me.active ? m.plan_name : 'No active plan'}</b>{me.active && <span className="small muted">until {when(m.ends_at)}</span>}</div>
-        <div><span className="muted small">Chat credits</span><b>{me.credits}</b><span className="small muted">{me.credits_per_chat} credit{me.credits_per_chat === 1 ? '' : 's'} to start a chat with someone new</span></div>
+        <div><span className="muted small">Wallet</span><b>{rupees(me.wallet_available_paise) || '₹0'}</b><span className="small muted"><Link to="/wallet">Recharge or see history →</Link></span></div>
         <div><span className="muted small">Booking requests today</span><b>{me.requests_today} / {me.requests_per_day || 0}</b><span className="small muted">resets at midnight</span></div>
       </div>
-      {params.get('need') === 'credits' && me.active && <p className="need-plan">You're out of chat credits ({me.credits} left, {me.credits_per_chat} needed to start a chat). Buy a plan below to add more; it also adds days to your plan.</p>}
+      {params.get('need') === 'money' && me.active && <p className="need-plan">Your wallet doesn't have enough money. <Link to="/wallet"><b>Recharge the wallet →</b></Link> or buy a plan below (its price goes into your wallet).</p>}
       {params.get('need') === 'requests' && me.active && <p className="need-plan">You've used all {me.requests_per_day} booking requests for today. They reset at midnight, or buy a bigger plan below for more.</p>}
       {!me.active && <p className="need-plan">You need a plan to message companions and send booking requests. Browsing profiles is free.</p>}
-      <h2>{me.active ? 'Add more time and credits' : 'Choose a plan'}</h2>
-      <p className="muted small">Buying again while a plan is active adds its days to your current plan and its credits to your balance.</p>
+      <h2>{me.active ? 'Add more time and money' : 'Choose a plan'}</h2>
+      <p className="muted small">A plan lets you chat and send booking requests, and its price goes into your wallet. Chat is paid per minute from the wallet at each companion's rate; a booking takes rate × hours. Buying again while a plan is active adds its days to your plan.</p>
       {!plans.online_payments && <p className="warn">Online payments are not switched on yet. Please check back soon.</p>}
       {plans.test_payments && <p className="test-note">🧪 <b>Test mode is on:</b> plans start without any payment. Turn it off in Admin → Payments &amp; Razorpay before going live.</p>}
       <PlanCards plans={plans.plans} onPick={(p) => setBuying(p)} pickLabel={me.active ? 'Buy' : 'Choose plan'} />
@@ -87,7 +87,7 @@ function Checkout({ plan, user, test, onClose, onDone }) {
       setStep('done')
     })
   }
-  const close = () => (step === 'done' ? onDone(`${plan.name} plan is active. You have ${receipt?.credits} chat credits.`) : onClose())
+  const close = () => (step === 'done' ? onDone(`${plan.name} plan is active. Your wallet has ${rupees(receipt?.wallet_available_paise)}.`) : onClose())
   return (
     <Modal title={step === 'done' ? 'Payment successful' : `${plan.name} · ${rupees(plan.price_paise)}`} onClose={close}>
       {step === 'billing' && (
@@ -116,7 +116,7 @@ function Checkout({ plan, user, test, onClose, onDone }) {
             <tr><td>Payment ID</td><td className="small">{receipt.payment_id}</td></tr>
             <tr><td>Date</td><td>{when(receipt.paid_at)}</td></tr>
             <tr><td>Plan valid till</td><td>{receipt.membership?.ends_at ? when(receipt.membership.ends_at) : '—'}</td></tr>
-            <tr><td>Chat credits now</td><td><b>{receipt.credits}</b></td></tr>
+            <tr><td>Wallet now</td><td><b>{rupees(receipt.wallet_available_paise)}</b></td></tr>
           </tbody></table>
           <p className="small muted">This payment is saved to your account. You can see it under Membership → Payments.</p>
           <button className="wide-btn" onClick={close}>{new URLSearchParams(window.location.search).get('back') ? 'Continue →' : 'Done'}</button>

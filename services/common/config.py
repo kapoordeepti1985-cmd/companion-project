@@ -122,6 +122,8 @@ class Settings:
         self.app_tz = e("APP_TZ", "Asia/Kolkata")
         self.booking_lead_hours = int(e("BOOKING_LEAD_HOURS", "2"))
         self.booking_max_days_ahead = int(e("BOOKING_MAX_DAYS_AHEAD", "60"))
+        # a request the companion doesn't answer within this many hours is turned down and the held money returned
+        self.booking_accept_hours = int(e("BOOKING_ACCEPT_HOURS", "24"))
         self.cancel_full_refund_hours = int(e("CANCEL_FULL_REFUND_HOURS", "24"))
         self.late_cancel_refund_percent = int(e("LATE_CANCEL_REFUND_PERCENT", "50"))
 

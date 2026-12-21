@@ -140,6 +140,16 @@ FOREIGN_KEYS = [
     ("contact_by_status", ("message_id",), "contact_messages", ("message_id",), "CASCADE"),
     # admin audit
     ("admin_audit", ("admin_id",), *U, "RESTRICT"),
+    # wallet and paid chat
+    ("wallets", ("user_id",), *U, "CASCADE"),
+    ("wallet_ledger", ("user_id",), *U, "CASCADE"),
+    ("wallet_holds", ("user_id",), *U, "CASCADE"),
+    ("wallet_recharges", ("user_id",), *U, "RESTRICT"),
+    ("wallet_recharges_by_provider_order", ("order_id",), "wallet_recharges", ("order_id",), "CASCADE"),
+    ("chat_sessions", ("conversation_id",), "conversations", ("conversation_id",), "CASCADE"),
+    ("chat_sessions", ("seeker_id",), *U, "CASCADE"),
+    ("chat_sessions", ("companion_id",), *U, "CASCADE"),
+    ("chat_sessions_active", ("session_id",), "chat_sessions", ("session_id",), "CASCADE"),
     # AI Saathi
     ("ai_settings", ("updated_by",), *U, "SET NULL"),
     ("ai_chats_by_user", ("user_id",), *U, "CASCADE"),
@@ -178,6 +188,11 @@ CHECKS = [
     ("jobs", "jobs_status_ck", "status IN ('queued','running','done','failed')"),
     ("bookings", "bookings_pincode_ck", "place_pincode IS NULL OR place_pincode ~ '^[1-9][0-9]{5}$'"),
     ("bookings", "bookings_latlon_ck", "(place_lat IS NULL OR place_lat BETWEEN -90 AND 90) AND (place_lon IS NULL OR place_lon BETWEEN -180 AND 180)"),
+    ("wallets", "wallets_ck", "balance_paise >= 0 AND held_paise >= 0 AND held_paise <= balance_paise"),
+    ("wallet_holds", "wallet_holds_ck", "amount_paise > 0 AND status IN ('held','charged','released')"),
+    ("wallet_recharges", "wallet_recharges_ck", "amount_paise > 0 AND status IN ('created','paid','failed')"),
+    ("chat_sessions", "chat_sessions_ck", "rate_paise > 0 AND minutes_billed >= 0 AND status IN ('active','ended')"),
+    ("companion_profiles", "companion_chat_rate_ck", "chat_rate_paise IS NULL OR chat_rate_paise > 0"),
     ("ai_personas", "ai_personas_age_ck", "age BETWEEN 21 AND 70"),
     ("ai_personas", "ai_personas_gender_ck", "gender IN ('female','male')"),
     ("ai_messages", "ai_messages_role_ck", "role IN ('user','ai')"),
@@ -200,6 +215,8 @@ INDEXES = [
     ("booking_payments", ("created_at",)),
     ("admin_audit", ("target_id",)),
     ("jobs", ("status", "run_after")),
+    ("wallet_recharges", ("user_id",)),
+    ("chat_sessions", ("seeker_id",)),
 ]
 
 

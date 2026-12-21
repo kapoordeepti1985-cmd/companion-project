@@ -1,4 +1,4 @@
-"""Sends sign-in codes. Console mode prints them; SMTP mode uses any SMTP server (Gmail, Brevo, your own)."""
+"""Sends sign-in codes and notices. Console mode prints them; SMTP mode uses any SMTP server (Gmail, Brevo, your own)."""
 from __future__ import annotations
 
 import logging
@@ -16,6 +16,11 @@ def send_code(app: str, email: str, code: str) -> None:
     subject = f"Your {name} sign-in code: {code}"
     body = (f"Your sign-in code is {code}.\n\nIt works for 10 minutes. "
             "If you didn't ask for it, you can ignore this email.\n")
+    send(email, subject, body)
+
+
+def send(email: str, subject: str, body: str) -> None:
+    """Console mode prints the email (testing); SMTP mode sends it."""
     if settings.mail_mode != "smtp":
         print(f"[mail:console] to={email} subject={subject!r}", flush=True)
         return

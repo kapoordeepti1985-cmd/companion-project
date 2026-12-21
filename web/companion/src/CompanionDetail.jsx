@@ -32,6 +32,7 @@ export default function CompanionDetail() {
             </div>
             <p className="muted">{p.city}{p.languages?.length ? ` · Speaks ${p.languages.join(', ')}` : ''}</p>
             <p><b>{rupees(c.hourly_rate_paise)}</b> an hour · {c.min_hours} to {c.max_hours} hours ·{' '}
+              {c.chat_rate_paise ? <><b>{rupees(c.chat_rate_paise)}</b>/min chat · </> : null}
               {c.rating_avg ? `★ ${c.rating_avg.toFixed(1)} (${c.rating_count})` : 'No reviews yet'}</p>
           </div>
         </div>
@@ -40,7 +41,7 @@ export default function CompanionDetail() {
         <ProfileAiChat id={id} name={p.display_name} />
         {needPlan ? (
           <p className="need-plan" style={{ marginTop: '.8rem' }}>Choose a plan to message or book {p.display_name}. <Link to={plansLink}><b>See plans →</b></Link></p>
-        ) : <MessageButton id={id} name={p.display_name} plansLink={plansLink} />}
+        ) : <MessageButton id={id} name={p.display_name} plansLink={plansLink} chatRate={c.chat_rate_paise} />}
       </div>
       {needPlan ? null : plan?.active && plan.requests_today >= plan.requests_per_day ? (
         <div className="card need-plan" id="book">You've sent all {plan.requests_per_day} booking requests your plan allows today. Try again tomorrow, or <Link to={`/membership?need=requests&back=${encodeURIComponent(`/c/${id}`)}`}><b>upgrade your plan →</b></Link></div>
@@ -75,31 +76,28 @@ function ProfileAiChat({ id, name }) {
   )
 }
 
-// Opening a chat with a new companion spends chat credits (needs a plan). Going back to it is free.
-function MessageButton({ id, name, plansLink }) {
+// Opening the chat needs a plan. Talking is paid per minute from the wallet at her rate (shown here).
+function MessageButton({ id, name, plansLink, chatRate }) {
   const nav = useNavigate()
   const act = useAction()
   const [params] = useSearchParams()
-  // the server checks plan and credits (a chat already open is free); out of credits → plans page
   const open = () => act.run(async () => {
     try {
       const r = await post('/conversations/direct', { user_id: id })
       nav(`/chats/${r.conversation_id}`)
     } catch (e) {
-      if (e.status === 402) return nav(`${plansLink}&need=credits`)
+      if (e.status === 402) return nav(`${plansLink}&need=plan`)
       throw e
     }
   })
   // came from "Message" on the public profile: open the chat straight away (once)
   const opened = useRef(false)
   useEffect(() => { if (params.get('go') === 'message' && !opened.current) { opened.current = true; open() } }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const [plan] = useLoad(() => get('/membership-plans'))
-  const cost = plan?.credits_per_chat ?? 1
   return (
     <div style={{ marginTop: '.8rem' }}>
-      <button type="button" disabled={act.busy} onClick={open}>💬 Message {name}{cost ? ` · ${cost} credit${cost === 1 ? '' : 's'}` : ''}</button>
-      <span className="small muted" style={{ marginLeft: '.6rem' }}>Free if you have already chatted.</span>
-      {act.error && (/plan|credit/i.test(act.error) ? <PlanHint error={act.error} /> : <Err>{act.error}</Err>)}
+      <button type="button" disabled={act.busy} onClick={open}>💬 Chat with {name}{chatRate ? ` · ${rupees(chatRate)}/min` : ''}</button>
+      <span className="small muted" style={{ marginLeft: '.6rem' }}>Paid per minute from your wallet. Free while a booking with her is confirmed.</span>
+      {act.error && (/plan/i.test(act.error) ? <PlanHint error={act.error} /> : <Err>{act.error}</Err>)}
     </div>
   )
 }
@@ -117,6 +115,7 @@ function BookingForm({ companion, id }) {
   const [publicOk, setPublicOk] = useState(false)
   const [filmingOk, setFilmingOk] = useState(false)
   const [slots, slotErr] = useLoad(() => get(`/companions/${id}/slots?day=${day}`), [id, day])
+  const [wallet] = useLoad(() => get('/wallet/me'))
   const act = useAction()
 
   const svc = companion.services.find((s) => s.slug === service)
@@ -184,9 +183,17 @@ function BookingForm({ companion, id }) {
           I agree to filming for Reels or YouTube, and the companion must agree too.</label>
       )}
       <label>Message to the companion (optional)<textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-      {start && <p><b>{start} to {hhmmPlus(start, hours)}</b> on {dayLabel(day)} · Total <b>{rupees(companion.hourly_rate_paise * hours)}</b>. You pay after the companion accepts.</p>}
+      {start && <p><b>{start} to {hhmmPlus(start, hours)}</b> ({hours} hour{hours > 1 ? 's' : ''}) on {dayLabel(day)} · Total <b>{rupees(companion.hourly_rate_paise * hours)}</b> ({hours} × {rupees(companion.hourly_rate_paise)})</p>}
+      {start && wallet && (() => {
+        const total = companion.hourly_rate_paise * hours
+        const short = total - wallet.available_paise
+        return short > 0
+          ? <p className="need-plan">Your wallet has {rupees(wallet.available_paise) || '₹0'}. Recharge at least <b>{rupees(short)}</b> to send this request. <Link to={`/wallet?need=${short}&back=${encodeURIComponent(`/c/${id}#book`)}`}><b>Recharge →</b></Link></p>
+          : <p className="small muted">{rupees(total)} will be <b>held</b> from your wallet (you have {rupees(wallet.available_paise)}). It is paid only if she accepts, and comes back if she declines or doesn't answer within 24 hours.</p>
+      })()}
       <button disabled={act.busy || !start || !service}>Send booking request</button>
-      {act.error && /plan|limit|request/i.test(act.error) && <PlanHint error={act.error} />}
+      {act.error && /recharge/i.test(act.error) && <p className="need-plan small"><Link to={`/wallet?back=${encodeURIComponent(`/c/${id}#book`)}`}><b>Recharge the wallet →</b></Link></p>}
+      {act.error && !/recharge/i.test(act.error) && /plan|limit|request/i.test(act.error) && <PlanHint error={act.error} />}
       <Err>{act.error}</Err>
     </form>
   )

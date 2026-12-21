@@ -5,6 +5,7 @@ import { del, get, post, put } from '@shared/api.js'
 import { rupees, when } from '@shared/format.js'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
 import { AdminAi } from './AiSaathi.jsx'
+import { Ledger } from './Wallet.jsx'
 
 function Kyc() {
   const [rows, err, reload] = useLoad(() => get('/admin/companions?status=pending'))
@@ -324,7 +325,7 @@ function MemberPanel({ userId }) {
   )
 }
 
-const EMPTY_PLAN = { name: '', price_rupees: '', days: 30, credits: 10, requests_per_day: 3, features: '', highlight: false, active: true, sort: 0 }
+const EMPTY_PLAN = { name: '', price_rupees: '', wallet_rupees: '', days: 30, credits: 0, requests_per_day: 3, features: '', highlight: false, active: true, sort: 0 }
 
 // Membership plans: name, price, how long, credits, daily booking requests, what the card says.
 function Plans() {
@@ -333,11 +334,11 @@ function Plans() {
   const act = useAction()
   if (err) return <Err>{err}</Err>
   if (!plans) return <Loading />
-  const open = (p) => setEdit(p ? { ...p, price_rupees: p.price_paise / 100, features: (p.features || []).join('\n') } : { ...EMPTY_PLAN, sort: plans.length })
+  const open = (p) => setEdit(p ? { ...p, price_rupees: p.price_paise / 100, wallet_rupees: p.wallet_paise == null ? '' : p.wallet_paise / 100, features: (p.features || []).join('\n') } : { ...EMPTY_PLAN, sort: plans.length })
   const save = (e) => {
     e.preventDefault()
     act.run(async () => {
-      const body = { name: edit.name, price_paise: Math.round(Number(edit.price_rupees) * 100), days: Number(edit.days), credits: Number(edit.credits),
+      const body = { name: edit.name, price_paise: Math.round(Number(edit.price_rupees) * 100), wallet_paise: edit.wallet_rupees === '' ? null : Math.round(Number(edit.wallet_rupees) * 100), days: Number(edit.days), credits: Number(edit.credits) || 0,
         requests_per_day: Number(edit.requests_per_day), features: String(edit.features).split('\n'), highlight: !!edit.highlight, active: !!edit.active, sort: Number(edit.sort) || 0 }
       if (edit.plan_id) await put(`/admin/plans/${edit.plan_id}`, body); else await post('/admin/plans', body)
       setEdit(null); reload()
@@ -346,14 +347,14 @@ function Plans() {
   const set = (k, v) => setEdit({ ...edit, [k]: v })
   return (
     <div>
-      <p className="muted small">People who book need a plan to message companions and send booking requests. Changing a price affects new purchases only.</p>
+      <p className="muted small">People who book need a plan to chat and send booking requests. The plan's "to wallet" amount (the price, unless you set another) goes into their wallet. Changing a price affects new purchases only.</p>
       <div style={{ overflowX: 'auto' }}>
         <table className="admin-table">
-          <thead><tr><th>Plan</th><th>Price</th><th>Days</th><th>Credits</th><th>Requests / day</th><th>Shown</th><th /></tr></thead>
+          <thead><tr><th>Plan</th><th>Price</th><th>Days</th><th>To wallet</th><th>Requests / day</th><th>Shown</th><th /></tr></thead>
           <tbody>{plans.map((p) => (
             <tr key={p.plan_id}>
               <td><b>{p.name}</b>{p.highlight && <span className="tag">Most popular</span>}</td>
-              <td>{rupees(p.price_paise)}</td><td>{p.days}</td><td>{p.credits}</td><td>{p.requests_per_day}</td>
+              <td>{rupees(p.price_paise)}</td><td>{p.days}</td><td>{rupees(p.wallet_paise ?? p.price_paise)}</td><td>{p.requests_per_day}</td>
               <td>{p.active ? 'Yes' : <span className="muted">Hidden</span>}</td>
               <td><div className="row" style={{ flexWrap: 'nowrap', gap: '.3rem' }}>
                 <button className="small ghost" onClick={() => open(p)}>Edit</button>
@@ -374,11 +375,11 @@ function Plans() {
               <label>Valid for (days)<input type="number" required min={1} value={edit.days} onChange={(e) => set('days', e.target.value)} /></label>
             </div>
             <div className="row">
-              <label>Chat credits<input type="number" required min={0} value={edit.credits} onChange={(e) => set('credits', e.target.value)} /></label>
+              <label>Added to wallet (₹)<input type="number" min={0} value={edit.wallet_rupees} onChange={(e) => set('wallet_rupees', e.target.value)} placeholder="= price" /></label>
               <label>Booking requests a day<input type="number" required min={0} value={edit.requests_per_day} onChange={(e) => set('requests_per_day', e.target.value)} /></label>
               <label>Order<input type="number" value={edit.sort} onChange={(e) => set('sort', e.target.value)} style={{ width: 80 }} /></label>
             </div>
-            <label>What the card says (one line each)<textarea rows={4} value={edit.features} onChange={(e) => set('features', e.target.value)} placeholder={'40 chat credits\n5 booking requests a day\nValid for 90 days'} /></label>
+            <label>What the card says (one line each)<textarea rows={4} value={edit.features} onChange={(e) => set('features', e.target.value)} placeholder={'5 booking requests a day\nValid for 90 days'} /></label>
             <label style={{ fontWeight: 400 }}><input type="checkbox" checked={!!edit.highlight} onChange={(e) => set('highlight', e.target.checked)} /> Show “Most popular” badge</label>
             <label style={{ fontWeight: 400 }}><input type="checkbox" checked={!!edit.active} onChange={(e) => set('active', e.target.checked)} /> Show this plan to buyers</label>
             <Err>{act.error}</Err>
@@ -398,11 +399,12 @@ function PaymentSettings() {
   const act = useAction()
   if (err) return <Err>{err}</Err>
   if (!st) return <Loading />
-  const v = f || { razorpay_enabled: !!st.razorpay_enabled, razorpay_mode: st.razorpay_mode || 'test', credits_per_chat: st.credits_per_chat ?? 1, test_payments: !!st.test_payments }
+  const v = f || { razorpay_enabled: !!st.razorpay_enabled, razorpay_mode: st.razorpay_mode || 'test', credits_per_chat: st.credits_per_chat ?? 0, test_payments: !!st.test_payments,
+    chat_min: (st.chat_rate_min_paise || 500) / 100, chat_max: (st.chat_rate_max_paise || 5000) / 100, chat_default: (st.chat_rate_default_paise || 1000) / 100 }
   const set = (k, val) => { setOk(false); setF({ ...v, [k]: val }) }
   const keys = st.keys || {}
   return (
-    <form className="card stack" style={{ maxWidth: 680 }} onSubmit={(e) => { e.preventDefault(); act.run(async () => { await put('/admin/payment-settings', { ...v, credits_per_chat: Number(v.credits_per_chat) }); setF(null); setOk(true); reload() }) }}>
+    <form className="card stack" style={{ maxWidth: 680 }} onSubmit={(e) => { e.preventDefault(); act.run(async () => { await put('/admin/payment-settings', { razorpay_enabled: v.razorpay_enabled, razorpay_mode: v.razorpay_mode, test_payments: v.test_payments, credits_per_chat: Number(v.credits_per_chat) || 0, chat_rate_min_paise: Math.round(Number(v.chat_min) * 100), chat_rate_max_paise: Math.round(Number(v.chat_max) * 100), chat_rate_default_paise: Math.round(Number(v.chat_default) * 100) }); setF(null); setOk(true); reload() }) }}>
       <h3 style={{ margin: 0 }}>Razorpay keys</h3>
       <table className="admin-table"><tbody>
         {['test', 'live'].map((m) => <tr key={m}><td>{m === 'test' ? 'Test keys' : 'Live keys'}</td><td>{keys[m]?.configured ? <span className="ok">✓ set ({keys[m].key_id})</span> : <span className="warn">not set</span>}</td></tr>)}
@@ -420,9 +422,13 @@ function PaymentSettings() {
         </select>
       </label>
       <p className="small muted">Plans and bookings are paid online only: through Razorpay when it is on, or with a test card while test payments are on. Every payment is checked automatically and shows in Booking payments and Membership payments.</p>
-      <h3 style={{ margin: '.5rem 0 0' }}>Chat credits</h3>
-      <label>Credits needed to start a chat with someone new<input type="number" min={0} max={100} value={v.credits_per_chat} onChange={(e) => set('credits_per_chat', e.target.value)} style={{ width: 120 }} /></label>
-      <p className="small muted">Going back to a chat that is already open is free. Booking chats are free.</p>
+      <h3 style={{ margin: '.5rem 0 0' }}>Paid chat (per minute)</h3>
+      <div className="row">
+        <label>Lowest rate (₹/min)<input type="number" min={1} value={v.chat_min} onChange={(e) => set('chat_min', e.target.value)} style={{ width: 110 }} /></label>
+        <label>Highest rate (₹/min)<input type="number" min={1} value={v.chat_max} onChange={(e) => set('chat_max', e.target.value)} style={{ width: 110 }} /></label>
+        <label>Default rate (₹/min)<input type="number" min={1} value={v.chat_default} onChange={(e) => set('chat_default', e.target.value)} style={{ width: 110 }} /></label>
+      </div>
+      <p className="small muted">Each companion sets her own rate inside this range (the default is used until she does). The platform keeps COMMISSION_PERCENT of every minute, like bookings.</p>
       <Err>{act.error}</Err>
       {ok && <p className="ok small">Saved.</p>}
       <button disabled={act.busy}>Save</button>
@@ -480,6 +486,7 @@ export const adminGroups = {
     ['bookings', 'All bookings', AllBookings],
     ['allpayments', 'Booking payments', AllPayments],
     ['memberships', 'Membership payments', MembershipOrders],
+    ['wallets', 'Wallets', Wallets],
     ['payouts', 'Payouts to companions', Payouts, '/admin/payouts?status=held'],
     ['refunds', 'Refunds', Refunds, '/admin/refunds?status=pending'],
     ['disputes', 'Disputes', Disputes, '/admin/disputes'],
@@ -489,4 +496,63 @@ export const adminGroups = {
     ['paysettings', 'Payments & Razorpay', PaymentSettings],
     ['ai', 'AI Saathi', AdminAi],
   ],
+}
+
+// Everyone's wallet: balance, held money, the full log; adjust it, or record a payout of a companion's chat earnings.
+function Wallets() {
+  const [only, setOnly] = useState('')
+  const [rows, err, reload] = useLoad(() => get(`/admin/wallets${only ? `?only=${only}` : ''}`), [only])
+  const [open, setOpen] = useState(null)
+  return (
+    <div>
+      <p className="muted small">Every rupee in and out: plans, recharges, chat minutes, booking holds and payments, refunds, payouts and admin changes. Click a row for the full log.</p>
+      <div className="row" style={{ marginBottom: '1rem' }}>
+        <select value={only} onChange={(e) => setOnly(e.target.value)}><option value="">Everyone</option><option value="seeker">People who book</option><option value="companion">Companions (earnings)</option></select>
+      </div>
+      <Err>{err}</Err>
+      {!rows ? <Loading /> : !rows.length ? <p className="muted">No wallets yet.</p> : (
+        <table className="admin-table">
+          <thead><tr><th>Person</th><th>Role</th><th>Balance</th><th>Held</th><th>Available</th><th>Updated</th></tr></thead>
+          <tbody>{rows.map((w) => (
+            <tr key={w.user_id} onClick={() => setOpen(w)} style={{ cursor: 'pointer' }}>
+              <td>{w.email}{w.is_fake && <span className="tag">Test</span>}</td><td>{w.role}</td>
+              <td><b>{rupees(w.balance_paise) || '₹0'}</b></td><td>{rupees(w.held_paise) || '-'}</td><td>{rupees(w.available_paise) || '₹0'}</td>
+              <td className="small">{when(w.updated_at)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+      {open && <WalletPanel w={open} onClose={() => { setOpen(null); reload() }} />}
+    </div>
+  )
+}
+
+function WalletPanel({ w, onClose }) {
+  const [data, err, reload] = useLoad(() => get(`/admin/wallets/${w.user_id}`), [w.user_id])
+  const [adj, setAdj] = useState({ rupees: '', note: '' })
+  const [pay, setPay] = useState({ rupees: '', reference: '' })
+  const act = useAction()
+  return (
+    <Modal title={`Wallet · ${w.email}`} onClose={onClose}>
+      <Err>{err || act.error}</Err>
+      {!data ? <Loading /> : (
+        <div className="stack">
+          <p><b>{rupees(data.available_paise) || '₹0'}</b> available{data.held_paise ? ` · ${rupees(data.held_paise)} held` : ''}</p>
+          <form className="row" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await post(`/admin/wallets/${w.user_id}/adjust`, { amount_paise: Math.round(Number(adj.rupees) * 100), note: adj.note }); setAdj({ rupees: '', note: '' }); reload() }) }}>
+            <label>Add / take (₹)<input type="number" required value={adj.rupees} onChange={(e) => setAdj({ ...adj, rupees: e.target.value })} placeholder="e.g. 200 or -200" style={{ width: 130 }} /></label>
+            <label style={{ flex: 1 }}>Reason<input required minLength={3} value={adj.note} onChange={(e) => setAdj({ ...adj, note: e.target.value })} placeholder="e.g. goodwill for a failed chat" /></label>
+            <button disabled={act.busy}>Save</button>
+          </form>
+          {w.role === 'companion' && (
+            <form className="row" onSubmit={(e) => { e.preventDefault(); if (window.confirm('Record that you sent this amount to her UPI ID?')) act.run(async () => { await post(`/admin/wallets/${w.user_id}/payout`, { amount_paise: Math.round(Number(pay.rupees) * 100), reference: pay.reference }); setPay({ rupees: '', reference: '' }); reload() }) }}>
+              <label>Paid out (₹)<input type="number" min={1} required value={pay.rupees} onChange={(e) => setPay({ ...pay, rupees: e.target.value })} style={{ width: 130 }} /></label>
+              <label style={{ flex: 1 }}>UPI reference (UTR)<input required minLength={3} value={pay.reference} onChange={(e) => setPay({ ...pay, reference: e.target.value })} /></label>
+              <button disabled={act.busy}>Record payout</button>
+            </form>
+          )}
+          <Ledger rows={data.ledger} />
+        </div>
+      )}
+    </Modal>
+  )
 }

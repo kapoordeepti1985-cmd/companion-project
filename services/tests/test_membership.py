@@ -47,21 +47,21 @@ def test_plans_credits_and_limits(clients):
     r = pay.post("/memberships/checkout", json={"plan_id": trial["plan_id"], "billing_name": "Neha", "pincode": "400001"}, headers=H(seeker))
     assert r.status_code == 200 and r.json()["credits"] == 1
 
-    # first chat spends the credit, reopening it is free, a second person needs another credit
+    # opening chats is free with a plan (talking is paid per minute from the wallet, see test_wallet)
     r = chat.post("/conversations/direct", json={"user_id": cid}, headers=H(seeker)).json()
-    assert r["created"] and r["spent"] == 1 and r["credits"] == 0
+    assert r["created"] and r["spent"] == 0
     again = chat.post("/conversations/direct", json={"user_id": cid}, headers=H(seeker)).json()
-    assert again["conversation_id"] == r["conversation_id"] and again["spent"] == 0
-    assert chat.post(f"/conversations/{r['conversation_id']}/messages", json={"body": "Hi!"}, headers=H(seeker)).status_code == 200
+    assert again["conversation_id"] == r["conversation_id"]
+    assert chat.post(f"/conversations/{r['conversation_id']}/messages", json={"body": "Hi!"}, headers=H(seeker)).status_code == 402
     assert chat.post(f"/conversations/{r['conversation_id']}/messages", json={"body": "Hello"}, headers=H(comp)).status_code == 200
-    assert chat.post("/conversations/direct", json={"user_id": cid2}, headers=H(seeker)).status_code == 402
+    assert chat.post("/conversations/direct", json={"user_id": cid2}, headers=H(seeker)).status_code == 200
     # companions can't start paid chats, and can't be messaged as a "seeker"
     assert chat.post("/conversations/direct", json={"user_id": seeker["user"]["user_id"]}, headers=H(comp)).status_code == 403
 
     # admin gives credits, then sees the ledger
     sid = seeker["user"]["user_id"]
     r = pay.post(f"/admin/members/{sid}/credits", json={"delta": 5, "note": "goodwill"}, headers=H(admin)).json()
-    assert r["credits"] == 5 and r["ledger"][0]["delta"] == 5
+    assert r["credits"] == 6 and r["ledger"][0]["delta"] == 5   # old chat credits (chat is now paid from the wallet)
     assert pay.post(f"/admin/members/{sid}/credits", json={"delta": -50}, headers=H(admin)).json()["credits"] == 0
 
     # admin changes the cost of a chat

@@ -462,7 +462,8 @@ CREATE TABLE IF NOT EXISTS companion_profiles (
   city_id             int,
   activity_slugs      set<text>,
   rating_sum          bigint,
-  rating_count        int
+  rating_count        int,
+  chat_rate_paise     bigint      -- per minute for paid chat; blank = the admin's default rate
 );
 
 CREATE TABLE IF NOT EXISTS companions_by_city_activity (   -- Discover screen
@@ -792,7 +793,8 @@ CREATE TABLE IF NOT EXISTS membership_plans (      -- edited by admins
   name             text,
   price_paise      bigint,
   days             int,           -- how long the plan lasts
-  credits          int,           -- chat credits added when bought
+  credits          int,           -- old chat credits (no longer used: chat is paid per minute from the wallet)
+  wallet_paise     bigint,        -- money added to the wallet when bought (blank = the plan price)
   requests_per_day int,           -- booking requests allowed per day
   features         list<text>,    -- lines shown on the plan card
   highlight        boolean,       -- "Most popular" badge
@@ -865,6 +867,9 @@ CREATE TABLE IF NOT EXISTS payment_settings (      -- set by admins; Razorpay ke
   booking_method    text,      -- always 'razorpay' now (manual UPI checking was removed)
   credits_per_chat  int,
   test_payments     boolean,   -- plans activate without real money (never while Razorpay is live)
+  chat_rate_min_paise      bigint,   -- per-minute chat: lowest rate a companion can set
+  chat_rate_max_paise      bigint,   -- highest rate
+  chat_rate_default_paise  bigint,   -- used until a companion sets her own
   updated_by        uuid,
   updated_at        timestamp
 );
@@ -1000,3 +1005,77 @@ CREATE TABLE IF NOT EXISTS error_log (
   PRIMARY KEY (day, error_id)
 ) WITH CLUSTERING ORDER BY (error_id DESC)
   AND default_time_to_live = 2592000;
+
+-- ---------------- wallet (Saathi) ----------------
+-- People keep money in a wallet: plans add to it, recharges add to it, per-minute chat and bookings take from it.
+-- A booking request holds the amount; the companion accepting it charges it; declining or expiry releases it.
+-- Companions' earnings from paid chat go to their own wallet; admins pay it out to their UPI ID.
+
+CREATE TABLE IF NOT EXISTS wallets (
+  user_id        uuid PRIMARY KEY,
+  balance_paise  bigint,     -- all money in the wallet, held amounts included
+  held_paise     bigint,     -- set aside for booking requests waiting for the companion
+  version        int,        -- every change is UPDATE ... IF version = ? so two at once can't both spend the same money
+  updated_at     timestamp
+);
+
+CREATE TABLE IF NOT EXISTS wallet_ledger (
+  user_id        uuid,
+  entry_id       timeuuid,
+  kind           text,       -- 'recharge' | 'plan' | 'chat' | 'chat_earning' | 'booking_hold' | 'booking_release' | 'booking' | 'refund' | 'payout' | 'admin'
+  amount_paise   bigint,     -- + money in, - money out (holds change held_paise, shown with 0 here)
+  balance_after  bigint,
+  ref            text,       -- booking id, chat session id, recharge order id …
+  note           text,
+  created_at     timestamp,
+  PRIMARY KEY (user_id, entry_id)
+) WITH CLUSTERING ORDER BY (entry_id DESC);
+
+CREATE TABLE IF NOT EXISTS wallet_holds (          -- one per booking request
+  ref           text PRIMARY KEY,
+  user_id       uuid,
+  amount_paise  bigint,
+  status        text,      -- 'held' | 'charged' | 'released'
+  created_at    timestamp,
+  updated_at    timestamp
+);
+
+CREATE TABLE IF NOT EXISTS wallet_recharges (
+  order_id             uuid PRIMARY KEY,
+  user_id              uuid,
+  amount_paise         bigint,
+  provider             text,     -- 'razorpay' | 'test_card'
+  mode                 text,     -- 'test' | 'live'
+  provider_order_id    text,
+  provider_payment_id  text,
+  card_last4           text,
+  status               text,     -- 'created' | 'paid' | 'failed'
+  created_at           timestamp,
+  paid_at              timestamp
+);
+
+CREATE TABLE IF NOT EXISTS wallet_recharges_by_provider_order (
+  provider_order_id  text PRIMARY KEY,
+  order_id           uuid
+);
+
+-- ---------------- paid chat sessions (Saathi) ----------------
+
+CREATE TABLE IF NOT EXISTS chat_sessions (
+  session_id        uuid PRIMARY KEY,
+  conversation_id   uuid,
+  seeker_id         uuid,
+  companion_id      uuid,
+  rate_paise        bigint,     -- per minute, fixed for the session
+  started_at        timestamp,
+  minutes_billed    int,        -- paid up to started_at + minutes_billed minutes
+  last_activity_at  timestamp,
+  ended_at          timestamp,
+  end_reason        text,       -- 'ended' | 'balance' | 'idle' | 'closed'
+  status            text        -- 'active' | 'ended'
+);
+
+CREATE TABLE IF NOT EXISTS chat_sessions_active (  -- at most one running session per chat
+  conversation_id  uuid PRIMARY KEY,
+  session_id       uuid
+);
