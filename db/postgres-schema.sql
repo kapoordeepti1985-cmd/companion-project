@@ -1986,3 +1986,17 @@ CREATE INDEX IF NOT EXISTS jobs_status_run_after_idx ON jobs (status, run_after)
 CREATE INDEX IF NOT EXISTS wallet_recharges_user_id_idx ON wallet_recharges (user_id);
 CREATE INDEX IF NOT EXISTS chat_sessions_seeker_id_idx ON chat_sessions (seeker_id);
 
+-- tables written with plain SQL (not in schema.cql)
+CREATE TABLE IF NOT EXISTS profile_clicks (
+  click_id bigserial PRIMARY KEY,
+  app text NOT NULL DEFAULT 'companion',
+  profile_key text NOT NULL,
+  profile_name text,
+  viewer_user_id uuid,
+  viewer_name text,
+  source text DEFAULT 'profile',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_profile_clicks_app_key ON profile_clicks (app, profile_key);
+CREATE INDEX IF NOT EXISTS idx_profile_clicks_viewer ON profile_clicks (viewer_user_id);
+

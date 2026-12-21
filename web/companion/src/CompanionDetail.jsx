@@ -14,6 +14,12 @@ export default function CompanionDetail() {
   const nav = useNavigate()
   const [c, err] = useLoad(() => get(`/companions/${id}`), [id])
   const statusOf = usePresence([id])
+  const clickedRef = useRef(null)
+  useEffect(() => {
+    if (!c || clickedRef.current === id) return
+    clickedRef.current = id
+    post(`/profiles/${encodeURIComponent(id)}/click`, { app: 'companion', profile_name: c.profile?.display_name || '', source: 'explore' }).catch(() => {})
+  }, [c, id])
   if (err) return <Err>{err}</Err>
   if (!c) return <Loading />
   // came from "Send a booking request" on the public profile: scroll to the form
@@ -38,8 +44,8 @@ export default function CompanionDetail() {
         </div>
         {p.bio && <p>{p.bio}</p>}
         <div>{c.services.map((s) => <span key={s.slug} className="tag">{s.name}</span>)}</div>
-        <ProfileAiChat id={id} name={p.display_name} />
-        <MessageButton id={id} name={p.display_name} chatRate={c.chat_rate_paise} />
+        {!p.is_fake && <ProfileAiChat id={id} name={p.display_name} />}
+        <MessageButton id={id} name={p.display_name} chatRate={c.chat_rate_paise} isAi={Boolean(p.is_fake)} />
       </div>
       {c.accepting ? <div id="book"><BookingForm companion={c} id={id} /></div> : <div className="card muted">{p.display_name} isn't taking bookings right now.</div>}
       <div className="card">
@@ -65,25 +71,30 @@ function ProfileAiChat({ id, name }) {
       <p className="muted small">This is an AI simulation inspired by public profile details, not the real person.</p>
       <button className="ghost small" disabled={act.busy} onClick={() => act.run(async () => {
         await post(`/ai/profile-simulations/${id}`)
-        nav(`/ai-saathi/${id}`)
+        nav(`/saathi-chat/${id}`)
       })}>{act.busy ? 'Opening AI chat…' : `Chat with AI ${name}`}</button>
       <Err>{act.error}</Err>
     </div>
   )
 }
 
-// Chat: free to open. Talking is paid per minute at her rate; with less than a minute in the wallet we first ask
-// the person to add ₹50, ₹100, ₹200 or ₹500 (each shows how many minutes it buys with her).
-function MessageButton({ id, name, chatRate }) {
+// Chat: for AI accounts, automatically opens the AI chat page (/saathi-chat/:id) without charging.
+// For real companions, opens the per-minute paid chat room (/chats/:conversation_id).
+function MessageButton({ id, name, chatRate, isAi }) {
   const nav = useNavigate()
   const act = useAction()
   const [params] = useSearchParams()
   const [ask, setAsk] = useState(false)
   const go = async () => {
+    if (isAi) {
+      await post(`/ai/profile-simulations/${id}`)
+      return nav(`/saathi-chat/${id}`)
+    }
     const r = await post('/conversations/direct', { user_id: id })
     nav(`/chats/${r.conversation_id}`)
   }
   const open = () => act.run(async () => {
+    if (isAi) return go()
     const w = await get('/wallet/me')
     if (chatRate && w.available_paise < chatRate) return setAsk(true)
     await go()
@@ -93,10 +104,16 @@ function MessageButton({ id, name, chatRate }) {
   useEffect(() => { if (params.get('go') === 'message' && !opened.current) { opened.current = true; open() } }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div style={{ marginTop: '.8rem' }}>
-      <button type="button" disabled={act.busy} onClick={open}>💬 Chat with {name}{chatRate ? ` · ${rupees(chatRate)}/min` : ''}</button>
-      <span className="small muted" style={{ marginLeft: '.6rem' }}>Paid per minute from your wallet. Free while a booking with her is confirmed.</span>
+      <button type="button" disabled={act.busy} onClick={open}>
+        {act.busy ? 'Opening chat…' : isAi ? `💬 Chat with ${name}` : `💬 Chat with ${name}${chatRate ? ` · ${rupees(chatRate)}/min` : ''}`}
+      </button>
+      <span className="small muted" style={{ marginLeft: '.6rem' }}>
+        {isAi
+          ? 'Free AI chat inspired by public profile details.'
+          : 'Paid per minute from your wallet. Free while a booking with her is confirmed.'}
+      </span>
       <Err>{act.error}</Err>
-      {ask && (
+      {ask && !isAi && (
         <RechargeModal title={`Chat with ${name}`} rate={chatRate} amounts={CHAT_PACKS} onClose={() => setAsk(false)}
           intro={<p style={{ margin: 0 }}>Chatting with <b>{name}</b> costs <b>{rupees(chatRate)} a minute</b>. You only pay for the minutes you chat, after she accepts.</p>}
           onDone={() => { setAsk(false); act.run(go) }} />
@@ -214,7 +231,7 @@ function BookingForm({ companion, id }) {
                 </>
               ) : (
                 <>
-                  <p className="small muted" style={{ margin: 0 }}>{rupees(total)} will be <b>held</b> from your wallet now. It is paid only if {name} accepts, and comes back to your wallet if she declines or doesn't answer within 24 hours.</p>
+                  <p className="small muted" style={{ margin: 0 }}>Booking confirmation from <b>{name}</b> will be pending—once approved, you will get an email. <b>{rupees(total)}</b> will be blocked from your wallet for 24 hours for approval. If not approved in 24 hours, the booking will be rejected automatically and the amount will be returned to your wallet.</p>
                   <button disabled={act.busy} onClick={send}>{act.busy ? 'Sending…' : `Confirm and send request · ${rupees(total)}`}</button>
                 </>
               )}

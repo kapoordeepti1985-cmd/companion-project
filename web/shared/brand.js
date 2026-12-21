@@ -60,6 +60,21 @@ function rewrite(obj, fix, seen = new Set()) {
   }
 }
 
+// Build-time env fallbacks (Vite injects VITE_* variables from .env).
+// Admin → Website settings override these whenever saved on the server.
+function envDefaults() {
+  const e = import.meta.env || {}
+  const d = {}
+  if (e.VITE_BRAND_NAME) d.brand_name = e.VITE_BRAND_NAME
+  if (e.VITE_COMPANY_NAME) d.company_name = e.VITE_COMPANY_NAME
+  if (e.VITE_SUPPORT_EMAIL) d.support_email = e.VITE_SUPPORT_EMAIL
+  if (e.VITE_SUPPORT_PHONE) d.support_phone = e.VITE_SUPPORT_PHONE
+  if (e.VITE_REGISTERED_ADDRESS) d.registered_address = e.VITE_REGISTERED_ADDRESS
+  if (e.VITE_GRIEVANCE_OFFICER) d.grievance_officer = e.VITE_GRIEVANCE_OFFICER
+  if (e.VITE_GRIEVANCE_EMAIL) d.grievance_email = e.VITE_GRIEVANCE_EMAIL
+  return d
+}
+
 // Call once before the app first draws. Uses the last saved copy if the server is slow or down.
 export async function applyBrand(app, ...texts) {
   const defaultBrand = texts[0]?.brand || ''
@@ -70,8 +85,9 @@ export async function applyBrand(app, ...texts) {
   } catch {
     try { s = JSON.parse(localStorage.getItem(`${KEY}-${app}`) || 'null') } catch { s = null }
   }
-  current = s || {}
-  const fix = s && makeReplacer(defaultBrand, s)
+  const merged = { ...envDefaults(), ...(s || {}) }
+  current = merged
+  const fix = makeReplacer(defaultBrand, merged)
   if (fix) texts.forEach((t) => rewrite(t, fix))
   if (current.brand_name) document.title = document.title.replace(defaultBrand, current.brand_name)
 }

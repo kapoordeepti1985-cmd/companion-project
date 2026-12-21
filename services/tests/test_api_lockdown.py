@@ -18,6 +18,8 @@ PUBLIC = {
     ("GET", "/membership-plans"), ("POST", "/payments/razorpay/webhook"), ("GET", "/health"),
     ("GET", "/ai/personas"), ("GET", "/ai/personas/{persona_id}"), ("POST", "/client-errors"),
     ("POST", "/chat/presence"),
+    ("POST", "/profiles/{profile_key}/click"),   # profile view counter: anyone can open a profile
+    ("GET", "/site/profile-clicks"),             # view counts only, no viewer details
 }
 
 

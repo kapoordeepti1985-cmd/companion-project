@@ -5,16 +5,19 @@ import { del, get, post, put } from '@shared/api.js'
 import { useAuth } from '@shared/auth.jsx'
 import { PageHead, useMeta } from '@shared/site/Layout.jsx'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
+import { DEMO_PROFILES } from '@shared/site/demo-profiles.js'
+import { img } from '@shared/site/pages.jsx'
 import './ai.css'
 
 const STYLE_LABEL = { caring: 'Caring', cheerful: 'Cheerful', calm: 'Calm', funny: 'Funny', thoughtful: 'Thoughtful' }
+const DEMO_PHOTO_BY_UID = new Map(DEMO_PROFILES.filter((d) => d.uid && d.photo).map((d) => [d.uid, d.photo]))
 
 export function AiAvatar({ p, size = 56 }) {
   const hue = [...(p.name || 'A')].reduce((a, c) => a + c.charCodeAt(0), 0) * 37 % 360
+  const photoId = p.photo || DEMO_PHOTO_BY_UID.get(p.source_profile_id) || DEMO_PHOTO_BY_UID.get(p.persona_id)
   return (
     <span className="ai-avatar" style={{ width: size, height: size, fontSize: size * 0.42, background: `linear-gradient(135deg, hsl(${hue} 70% 62%), hsl(${(hue + 50) % 360} 65% 52%))` }} aria-hidden="true">
-      {(p.name || '?')[0]}
-      <span className="ai-avatar-chip">AI</span>
+      {photoId ? <img src={img(photoId, Math.max(96, size * 2))} alt={p.name || 'AI'} /> : (p.name || '?')[0]}
     </span>
   )
 }
@@ -28,7 +31,7 @@ export function AiList({ site }) {
   const { user } = useAuth()
   const nav = useNavigate()
   const [data, err] = useLoad(() => get('/ai/personas'))
-  const open = (p) => nav(user ? `/ai-saathi/${p.persona_id}` : `/signin?role=seeker&next=${encodeURIComponent(`/ai-saathi/${p.persona_id}`)}`)
+  const open = (p) => nav(user ? `/saathi-chat/${p.persona_id}` : `/signin?role=seeker&next=${encodeURIComponent(`/saathi-chat/${p.persona_id}`)}`)
   return (
     <>
       <PageHead eyebrow="AI Saathi · Free" title="Baat karne ka mann hai? AI Saathi se chat kijiye"
@@ -56,6 +59,66 @@ export function AiList({ site }) {
   )
 }
 
+// ---------------- shared split-pane sidebar (matches /chats layout) ----------------
+
+function AiSidebar({ activeId, currentPersona, refreshKey }) {
+  const [chats, , reloadChats] = useLoad(() => get('/ai/chats'), [refreshKey])
+  const [personasData] = useLoad(() => get('/ai/personas'))
+  useEffect(() => { reloadChats() }, [activeId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const activeChats = chats || []
+  const seen = new Set(activeChats.map((c) => c.persona_id))
+  const extraPersonas = (personasData?.personas || []).filter((p) => !seen.has(p.persona_id))
+  const currentInList = !activeId || seen.has(activeId) || extraPersonas.some((p) => p.persona_id === activeId)
+
+  return (
+    <div className="chat-list card ai-chat-list">
+      <div className="spread" style={{ marginBottom: '.4rem' }}>
+        <h2 style={{ margin: 0 }}>Chats</h2>
+      </div>
+      {!currentInList && currentPersona && (
+        <Link to={`/saathi-chat/${activeId}`} className="active">
+          <AiAvatar p={currentPersona} size={40} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="spread"><b>{currentPersona.name}</b></div>
+            <div className="muted small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              Say hello
+            </div>
+          </div>
+        </Link>
+      )}
+      {activeChats.map((c) => (
+        <Link key={c.persona_id} to={`/saathi-chat/${c.persona_id}`} className={c.persona_id === activeId ? 'active' : ''}>
+          <AiAvatar p={c.persona} size={40} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="spread"><b>{c.persona.name}</b></div>
+            <div className="muted small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {c.preview || 'Say hello'}
+            </div>
+          </div>
+        </Link>
+      ))}
+      {extraPersonas.length > 0 && activeChats.length > 0 && (
+        <div className="muted small" style={{ margin: '.6rem .4rem .2rem', fontWeight: 600 }}>More AI profiles</div>
+      )}
+      {extraPersonas.map((p) => (
+        <Link key={p.persona_id} to={`/saathi-chat/${p.persona_id}`} className={p.persona_id === activeId ? 'active' : ''}>
+          <AiAvatar p={p} size={40} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="spread"><b>{p.name}</b></div>
+            <div className="muted small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {p.city || STYLE_LABEL[p.style] || p.style}
+            </div>
+          </div>
+        </Link>
+      ))}
+      {activeChats.length === 0 && extraPersonas.length === 0 && !currentPersona && (
+        <p className="muted small">Pick a profile from Discover to start chatting.</p>
+      )}
+    </div>
+  )
+}
+
 // ---------------- chat ----------------
 
 export function AiChat() {
@@ -67,17 +130,18 @@ export function AiChat() {
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [slow, setSlow] = useState(false)
+  const [listTick, setListTick] = useState(0)
   const end = useRef(null)
+
   useEffect(() => {  // a slow model: after a few seconds say so, so it doesn't look stuck
     if (!sending) { setSlow(false); return undefined }
     const t = setTimeout(() => setSlow(true), 6000)
     return () => clearTimeout(t)
   }, [sending])
-  useEffect(() => { if (data) setMsgs(data.messages) }, [data])
+  useEffect(() => { if (data) setMsgs(data.messages); else setMsgs([]) }, [data, id])
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }) }, [msgs, sending])
-  if (err) return <Err>{err}</Err>
-  if (!data) return <Loading />
-  const p = data.persona
+
+  const p = data?.persona
   const send = async (e) => {
     e.preventDefault()
     const t = text.trim()
@@ -89,71 +153,79 @@ export function AiChat() {
       const r = await post(`/ai/chats/${id}/messages`, { text: t })
       setMsgs((m) => [...m.filter((x) => x !== temp), ...r.messages])
       reloadStatus()
+      setListTick((n) => n + 1)
     } catch (ex) {
       setMsgs((m) => m.filter((x) => x !== temp)); setText(t); setError(ex.message)
     } finally { setSending(false) }
   }
   const clear = async () => {
-    if (!window.confirm(`Delete your whole chat with ${p.name}?`)) return
-    await del(`/ai/chats/${id}`); setMsgs([]); reload()
+    if (!p || !window.confirm(`Delete your whole chat with ${p.name}?`)) return
+    await del(`/ai/chats/${id}`); setMsgs([]); reload(); setListTick((n) => n + 1)
   }
   const left = status ? Math.max(0, status.daily_messages - status.used_today) : null
+
   return (
-    <div className="ai-chat">
-      <div className="ai-chat-head">
-        <Link to="/ai-saathi" className="ghost small">←</Link>
-        <AiAvatar p={p} size={44} />
-        <div className="grow"><b>{p.name} <AiBadge /></b><div className="muted small">{sending ? <span className="ai-typing-head">typing…</span> : <>AI Saathi · {p.city}</>}</div></div>
-        {msgs.length > 0 && <button className="ghost small" onClick={clear}>Clear chat</button>}
-      </div>
-      <div className="ai-disclose" role="note">🤖 Aap AI se baat kar rahe hain. {p.source_profile_id ? `This is an AI simulation inspired by ${p.name}’s profile, not ${p.name}.` : `${p.name} ek AI character hai, asli insaan nahi, aur mil ya call nahi kar ${p.gender === 'male' ? 'sakta' : 'sakti'}.`} Apna phone number, address ya paise ki details share na karein.</div>
-      <div className="ai-msgs" aria-live="polite">
-        {p.greeting && <div className="ai-msg ai">{p.greeting}</div>}
-        {msgs.map((m) => <div key={m.message_id} className={`ai-msg ${m.role}${m.pending ? ' pending' : ''}`}>{m.body}</div>)}
-        {sending && (
-          <div className="ai-typing-wrap" aria-label={`${p.name} is typing`}>
-            <div className="ai-msg ai typing"><span /><span /><span /></div>
-            <div className="muted small ai-typing-note">{p.name} typing…{slow && ` ${p.gender === 'male' ? 'soch raha hai' : 'soch rahi hai'}, bas thoda sa intezaar`}</div>
+    <div className="chat has-room">
+      <AiSidebar activeId={id} currentPersona={p} refreshKey={listTick} />
+      {err ? (
+        <div className="card room"><Err>{err}</Err></div>
+      ) : !data ? (
+        <div className="card room"><Loading /></div>
+      ) : (
+        <div className="card room">
+          <div className="spread" style={{ borderBottom: '1px solid var(--line)', paddingBottom: '.5rem' }}>
+            <div className="row">
+              <Link to="/ai-chats" className="ghost small" aria-label="Back to chats">←</Link>
+              <AiAvatar p={p} size={40} />
+              <div>
+                <h3 style={{ margin: 0 }}>{p.name}</h3>
+                <div className="muted small">{sending ? <span className="ai-typing-head">typing…</span> : <>{p.city || 'AI Saathi'}</>}</div>
+              </div>
+            </div>
+            <div className="row">
+              {msgs.length > 0 && <button className="ghost small" onClick={clear}>Clear chat</button>}
+            </div>
           </div>
-        )}
-        <div ref={end} />
-      </div>
-      {error && <Err>{error}</Err>}
-      {status && !status.enabled ? <p className="muted">AI Saathi is resting right now. Please try later.</p> : (
-        <form className="ai-input" onSubmit={send}>
-          <input value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} placeholder={`Message ${p.name}…`} aria-label="Message" disabled={left === 0} />
-          <button disabled={sending || !text.trim() || left === 0}>Send</button>
-        </form>
+          <div className="ai-disclose" role="note">
+            <div>🤖 Aap AI se baat kar rahe hain. {p.source_profile_id ? `This is an AI simulation inspired by ${p.name}’s profile, not ${p.name}.` : `${p.name} ek AI character hai, asli insaan nahi.`}</div>
+            <div style={{ marginTop: '.4rem' }}><strong>Safety notice:</strong> This is an 18+ platonic chat. Phone numbers, emails, and social handles may be masked. Messages may be checked for age concerns, self-harm, and unsafe content, and may be stopped or get a support response. Don’t share your address, passwords, photos, or payment details. AI replies can be wrong and are not professional advice. This AI cannot call or meet you.</div>
+          </div>
+          <div className="msgs" aria-live="polite">
+            {msgs.map((m) => (
+              <div key={m.message_id} className={`msg${m.role === 'user' ? ' me' : ''}${m.pending ? ' pending' : ''}`}>
+                {m.body}
+              </div>
+            ))}
+            {sending && (
+              <div className="ai-typing-wrap" aria-label={`${p.name} is typing`}>
+                <div className="msg typing"><span /><span /><span /></div>
+                <div className="muted small ai-typing-note">{p.name} typing…{slow && ` ${p.gender === 'male' ? 'soch raha hai' : 'soch rahi hai'}, bas thoda sa intezaar`}</div>
+              </div>
+            )}
+            <div ref={end} />
+          </div>
+          {error && <Err>{error}</Err>}
+          {status && !status.enabled ? (
+            <p className="muted">AI Saathi is resting right now. Please try later.</p>
+          ) : (
+            <form className="composer" onSubmit={send}>
+              <input value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} placeholder={`Message ${p.name}…`} aria-label="Message" disabled={left === 0} />
+              <button disabled={sending || !text.trim() || left === 0}>Send</button>
+            </form>
+          )}
+          {left !== null && <p className="muted small ai-left">{left === 0 ? 'Aaj ke free messages khatam. Kal phir baat karte hain!' : `${left} free messages left today`}</p>}
+        </div>
       )}
-      {left !== null && <p className="muted small ai-left">{left === 0 ? 'Aaj ke free messages khatam. Kal phir baat karte hain!' : `${left} free messages left today`}</p>}
     </div>
   )
 }
 
-// signed-in list of the user's AI chats (shown on the AI Saathi page inside the app)
+// signed-in list of the user's AI chats (matches /chats layout)
 export function AiHome() {
-  const [chats] = useLoad(() => get('/ai/chats'))
-  const [data, err] = useLoad(() => get('/ai/personas'))
-  if (err) return <Err>{err}</Err>
-  if (!data) return <Loading />
   return (
-    <div>
-      <h2>AI Saathi <AiBadge /></h2>
-      <div className="ai-notice" role="note"><b>🤖 AI, not people.</b> Free chat with AI characters. They can't meet, call or be booked.</div>
-      {chats?.length > 0 && (<>
-        <h3>Your chats</h3>
-        <div className="ai-list">{chats.map((c) => (
-          <Link key={c.persona_id} to={`/ai-saathi/${c.persona_id}`} className="ai-row"><AiAvatar p={c.persona} size={40} />
-            <div className="grow"><b>{c.persona.name} <AiBadge /></b><div className="muted small ai-preview">{c.preview}</div></div></Link>
-        ))}</div>
-      </>)}
-      <h3>Start a chat</h3>
-      {!data.enabled ? <p className="muted">AI Saathi is resting right now.</p> : (
-        <div className="ai-list">{data.personas.map((p) => (
-          <Link key={p.persona_id} to={`/ai-saathi/${p.persona_id}`} className="ai-row"><AiAvatar p={p} size={40} />
-            <div className="grow"><b>{p.name} <AiBadge /></b><div className="muted small">{p.age} · {p.city} · {STYLE_LABEL[p.style] || p.style}</div></div></Link>
-        ))}</div>
-      )}
+    <div className="chat">
+      <AiSidebar />
+      <div className="card muted">Pick a chat.</div>
     </div>
   )
 }

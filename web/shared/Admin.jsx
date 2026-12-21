@@ -10,6 +10,7 @@ import { PincodeInput } from './pincode.jsx'
 export default function AdminPage({ groups = {}, UserExtra = null }) {
   const sections = [
     ['People', [['users', 'Users', () => <Users Extra={UserExtra} />],
+      ['clicks', 'Profile views', ProfileClicksAdmin],
       ['verify', 'Selfie checks', Verifications, '/admin/verifications'],
       ['reports', 'Reports', Reports, '/admin/reports'], ...(groups.people || [])]],
     ['Bookings & money', groups.money || []],
@@ -232,6 +233,73 @@ function SiteSettings() {
       {done && <p className="small" style={{ color: '#15803d' }}>Saved. Refresh the page to see it everywhere.</p>}
       <button disabled={busy}>Save settings</button>
     </form>
+  )
+}
+
+function ProfileClicksAdmin() {
+  const [data, err] = useLoad(() => get('/admin/profile-clicks'))
+  const [openKey, setOpenKey] = useState(null)
+  const [detail, setDetail] = useState(null)
+  const [detailErr, setDetailErr] = useState('')
+  const toggle = async (key) => {
+    if (openKey === key) { setOpenKey(null); setDetail(null); return }
+    setOpenKey(key); setDetail(null); setDetailErr('')
+    try { setDetail(await get(`/admin/profile-clicks/${encodeURIComponent(key)}`)) } catch (e) { setDetailErr(e.message) }
+  }
+  if (err) return <Err>{err}</Err>
+  if (!data) return <Loading />
+  const rows = data.profiles || []
+  return (
+    <div className="stack">
+      <div className="card spread">
+        <div>
+          <h2 style={{ margin: 0 }}>Profile views &amp; clicks</h2>
+          <p className="muted small" style={{ margin: '.2rem 0 0' }}>Ranked by total clicks so you can highlight most viewed or top star profiles.</p>
+        </div>
+        <span className="tag">{data.total_clicks || 0} total clicks</span>
+      </div>
+      {rows.length === 0 ? (
+        <p className="muted">No profile clicks recorded yet.</p>
+      ) : (
+        <div style={{ overflowX: 'auto' }}>
+          <table className="admin-table">
+            <thead><tr><th>Rank</th><th>Profile</th><th>Total clicks</th><th>Unique viewers</th><th>Last viewed</th><th>Details</th></tr></thead>
+            <tbody>
+              {rows.map((p, i) => (
+                <tr key={p.profile_key}>
+                  <td><b>{i < 3 ? `⭐ #${i + 1}` : `#${i + 1}`}</b></td>
+                  <td><b>{p.profile_name}</b></td>
+                  <td>{p.total_clicks}</td>
+                  <td>{p.unique_viewers}</td>
+                  <td className="small muted">{p.last_clicked_at ? when(p.last_clicked_at) : '—'}</td>
+                  <td><button type="button" className="ghost small" onClick={() => toggle(p.profile_key)}>{openKey === p.profile_key ? 'Hide' : 'View clickers'}</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {openKey && (
+        <div className="card">
+          <div className="spread">
+            <h3 style={{ margin: 0 }}>Who clicked this profile</h3>
+            <button type="button" className="ghost small" onClick={() => { setOpenKey(null); setDetail(null) }}>Close</button>
+          </div>
+          {detailErr && <Err>{detailErr}</Err>}
+          {!detail ? (!detailErr && <Loading />) : (
+            <div className="stack" style={{ marginTop: '.75rem', gap: '.4rem' }}>
+              <p className="muted small" style={{ margin: 0 }}>{detail.total_clicks} clicks from {detail.unique_viewers} unique viewer{detail.unique_viewers === 1 ? '' : 's'}.</p>
+              {(detail.viewers || []).map((v, idx) => (
+                <div key={v.viewer_user_id || `guest-${idx}`} className="spread" style={{ borderBottom: '1px solid var(--line)', padding: '.4rem 0' }}>
+                  <span><b>{v.viewer_name}</b>{!v.viewer_user_id && <span className="muted small"> (signed out)</span>}</span>
+                  <span className="small"><b>{v.clicks}</b> {v.clicks === 1 ? 'click' : 'clicks'} · <span className="muted">{when(v.last_clicked_at)}</span></span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 

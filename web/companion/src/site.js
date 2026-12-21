@@ -10,19 +10,20 @@ const CITIES = ['Delhi', 'Noida', 'Gurugram', 'Ghaziabad', 'Mumbai', 'Pune', 'Be
 
 export const site = {
   brand: 'Saathi',
-  membership: true, // show membership plans (set in Admin → Membership plans) on the Pricing page
+  commissionPct: 20, // single source of truth for pricing & earnings calculator
+  membership: false, // pay-per-booking model (Membership nav removed)
   registerLabel: 'Find a companion',
   // Sample profiles for client demos. Remove this line before launch.
   demoProfiles: DEMO_PROFILES,
-  ticker: ['🤝 Platonic company, always in public', '✅ Every companion approved by our team', '💳 Pay by UPI, clear prices up front', '🛟 Check-in and SOS on every booking', '💼 Earn as a companion: set your own rate'],
+  ticker: ['🤝 Platonic company, always in public', '✅ Every companion approved by our team', '💳 Secure online checkout, clear prices up front', '🛟 Check-in and SOS on every booking', '💼 Earn as a companion: set your own rate'],
   home: {
     ...home,
-    showCities: false,
-    showBlog: false,
+    showCities: true,
+    showBlog: true,
     ctas: [['/discover', 'Explore Companions'], ['/become-a-companion', 'Become a Companion']],
   },
   footerTagline: home.footerTagline,
-  nav: [['/', 'Home'], ['/discover', 'Discover'], ['/ai-saathi', 'AI Saathi'], ['/pricing', 'Pricing']],
+  nav: [['/', 'Home'], ['/discover', 'Discover'], ['/pricing', 'Pricing'], ['/contact', 'Contact']],
   // All 24 services, same names as services/services_catalogue.json: [name, group, photo, line]
   services: [
     ['Coffee and conversation', 'Everyday', P.cafeTable, 'An easy hour or two of good talk'],
@@ -66,7 +67,7 @@ export const site = {
       ],
       example: { title: 'A 2-hour coffee at ₹900 an hour', rows: [['Companion\'s rate × 2 hours', '₹1,800'], [`Saathi fee (${pct}%, paid from the companion's share)`, `₹${(1800 * pct / 100).toLocaleString('en-IN')}`], ['Companion receives', `₹${(1800 * (100 - pct) / 100).toLocaleString('en-IN')}`], ['You pay', '₹1,800']] },
       refunds: [['Cancel 24 hours or more before the start', '100%'], ['Cancel less than 24 hours before', '50%'], ['The companion cancels', '100%'], ['A problem is reported and upheld', 'Decided by our team']],
-      faq: [['Are there any hidden fees?', 'No. You pay the hourly rate on the profile multiplied by the hours you book. Food, tickets and travel during the plan are paid separately, as you agree.'], ['How do I pay?', 'When the companion accepts, you get a UPI QR code. Pay from any UPI app and enter the reference number. Our team confirms it.'], ['When does the companion get paid?', 'After the booking ends and a short hold for problem reports, their share goes to their UPI ID.'], ['Do companions pay to join?', `No. Joining is free. Saathi keeps ${pct}% of each completed booking.`]],
+      faq: [['Are there any hidden fees?', 'No. You pay the hourly rate on the profile multiplied by the hours you book. Food, tickets and travel during the plan are paid separately, as you agree.'], ['How do I pay?', 'When the companion accepts, pay online securely using UPI, card, or your Saathi wallet. Payment is held safely until the booking ends.'], ['When does the companion get paid?', 'After the booking ends and a short hold for problem reports, their share goes to their UPI ID.'], ['Do companions pay to join?', `No. Joining is free. Saathi keeps ${pct}% of each completed booking.`]],
     }
   })(),
   footerColumns: [
@@ -134,7 +135,7 @@ export const site = {
       body: [
         [null, 'Your first booking takes about five minutes to set up.'],
         ['Choose', ['Filter by city and activity. Read each companion’s bio, languages and reviews. Pick someone whose interests match the plan.']],
-        ['Book', ['Choose a free slot and name a public place: a cafe, mall, park, venue or event. Add a short note about the plan. The companion accepts or declines; if they accept, you get a UPI QR code to pay.']],
+        ['Book', ['Choose a free slot and name a public place: a cafe, mall, park, venue or event. Add a short note about the plan. The companion accepts or declines; if they accept, pay online securely to confirm.']],
         ['On the day', ['Check in when you meet. Keep to the plan and the place. Check out when you finish, then leave an honest review. If anything goes wrong, use the SOS button or report a problem from the booking page.']],
       ],
     },
@@ -182,6 +183,11 @@ export const site = {
     title: 'Earn by being good company',
     photo: P.friendsLawn,
     lead: 'Set your own rate and hours. Meet people for coffee, walks, events and more, always in public, always platonic.',
+    tiers: [
+      { tag: 'Part-Time / Evenings', name: 'Cafe & Conversation', range: '₹1,200 – ₹2,600', unit: '/ day net', rate: 'Typical rate: ₹500 – ₹800/hr (3–4 hrs)', items: ['Casual coffee chats & cafe visits', 'Evening walks & city hangouts', 'Great for students & professionals'], cta: 'Start part-time', to: '/signin?role=companion' },
+      { tag: 'Most Popular', name: 'Events & Outings', range: '₹2,600 – ₹4,500', unit: '/ day net', rate: 'Typical rate: ₹800 – ₹1,400/hr (4–5 hrs)', hot: 'Popular', items: ['Weddings & family functions', 'Concerts, movies & dining outings', 'Flexible weekend scheduling'], cta: 'Apply now', to: '/signin?role=companion' },
+      { tag: 'Full Day', name: 'City Tours & Day Trips', range: '₹4,800 – ₹7,200+', unit: '/ day net', rate: 'Typical rate: ₹1,000 – ₹1,800/hr (6 hrs)', items: ['Local city tours & food trails', 'Shopping & networking events', 'Higher repeat bookings & tips'], cta: 'Apply now', to: '/signin?role=companion' },
+    ],
     why: [
       ['Your rate, your hours', 'Choose your hourly rate and mark the times you are free. Accept only the bookings you want.'],
       ['Paid by UPI', 'People pay Saathi up front. Your share is sent to your UPI ID after each booking.'],

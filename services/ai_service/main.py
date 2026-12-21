@@ -7,6 +7,8 @@ Free for now; a daily message limit (Admin → AI Saathi) keeps model costs in c
 from __future__ import annotations
 
 import datetime as dt
+import json
+import re
 import threading
 import uuid
 from zoneinfo import ZoneInfo
@@ -206,7 +208,7 @@ def _model_history(rows: list[dict], new_text: str) -> list[dict]:
 
 
 async def write_reply(p: dict, rows: list[dict], text: str) -> tuple[str, bool, str]:
-    """Returns (reply, flagged, model). Tries the model twice; an unusable reply is replaced."""
+    """Generate several drafts, safety-filter them, and ask a judge model to select one."""
     system = safety.system_prompt(p, await run_in_threadpool(_brand)) + safety.language_rule(safety.language_of(text))
     history = _model_history(rows, text)
     reason = None
@@ -214,15 +216,86 @@ async def write_reply(p: dict, rows: list[dict], text: str) -> tuple[str, bool, 
         nudge = "" if attempt == 0 else (
             "\n\nYour last draft broke a rule (" + (reason or "") + "). Write a new short, friendly, platonic reply "
             "that is honest about being an AI if that comes up.")
-        raw, model = await llm.reply(system + nudge, history, p["name"], temperature=0.8 if attempt == 0 else 0.5)
-        reply = safety.tidy(raw, p["name"])
-        reply, masked = safety.clean_user_text(reply)
-        reason = safety.check_reply(reply) or ("contact details" if masked else None)
-        if not reason:
-            return reply, False, model
+        drafts_raw, model = await llm.reply(
+            system + nudge + "\n\nDraft three distinct, short possible replies. Return only a JSON array of three strings. "
+            "Each reply must directly respond to the latest user message, sound natural, and follow every rule above.",
+            history, p["name"], temperature=0.8 if attempt == 0 else 0.5)
+        drafts = _parse_reply_drafts(drafts_raw)
+        safe = []
+        for raw in drafts:
+            candidate = safety.tidy(raw, p["name"])
+            candidate, masked = safety.clean_user_text(candidate)
+            candidate_reason = safety.check_reply(candidate) or ("contact details" if masked else None)
+            if not candidate_reason:
+                if candidate not in safe:
+                    safe.append(candidate)
+            else:
+                reason = candidate_reason
+        if safe:
+            judge_system = (
+                "You are a reply-quality evaluator. Score each candidate from 1 to 5 for relevance, naturalness, "
+                "profile_fit, and language_match. All candidates have passed safety checks. Rank using weights: "
+                "relevance 0.40, naturalness 0.25, profile_fit 0.20, language_match 0.15. Return only valid JSON: "
+                '{"scores":[{"candidate":1,"relevance":5,"naturalness":4,"profile_fit":4,"language_match":5}],'
+                '"best":1}. Include one scores entry for every candidate. Candidate numbers are 1 through '
+                + str(len(safe)) + ".")
+            judge_input = json.dumps({"conversation": history, "candidates": safe}, ensure_ascii=False)
+            try:
+                choice, judge_model = await llm.reply(
+                    judge_system, [{"role": "user", "content": judge_input}], p["name"], temperature=0,
+                    model_override=settings.ai_judge_model or None)
+                selected = _pick_scored_reply(choice, len(safe))
+                return safe[selected] if 0 <= selected < len(safe) else safe[0], False, f"{model}+judge:{judge_model}"
+            except llm.AIUnavailable:
+                # Keep chat available if the optional second model is down.
+                return safe[0], False, model
     if reason == "claimed to be human":
         return safety.honest_reply(), True, model
     return safety.fallback_reply(p.get("gender")), True, model
+
+
+def _parse_reply_drafts(raw: str) -> list[str]:
+    """Accept the requested JSON array while tolerating common model formatting errors."""
+    value = raw.strip()
+    value = re.sub(r"^```(?:json)?\s*|\s*```$", "", value, flags=re.I)
+    try:
+        parsed = json.loads(value)
+        if isinstance(parsed, dict):
+            parsed = parsed.get("replies") or parsed.get("candidates") or []
+        if isinstance(parsed, list):
+            items = [str(item).strip() for item in parsed if str(item).strip()]
+            if items:
+                return items[:3]
+    except (json.JSONDecodeError, TypeError):
+        pass
+    # A single plain-text reply is a safe fallback for smaller/local models that ignore JSON.
+    return [value[:1000]] if value else []
+
+
+def _pick_scored_reply(raw: str, count: int) -> int:
+    """Choose the highest weighted evaluator score; use its best field as a fallback."""
+    value = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.I)
+    try:
+        result = json.loads(value)
+        scores = result.get("scores", []) if isinstance(result, dict) else []
+        ranked = []
+        for item in scores:
+            number = int(item.get("candidate", 0)) - 1
+            if 0 <= number < count:
+                score = (0.40 * float(item.get("relevance", 0)) +
+                         0.25 * float(item.get("naturalness", 0)) +
+                         0.20 * float(item.get("profile_fit", 0)) +
+                         0.15 * float(item.get("language_match", 0)))
+                ranked.append((score, number))
+        if ranked:
+            return max(ranked)[1]
+        if isinstance(result, dict):
+            best = int(result.get("best", 1)) - 1
+            if 0 <= best < count:
+                return best
+    except (json.JSONDecodeError, TypeError, ValueError, AttributeError):
+        pass
+    return 0
 
 
 # ---------------- public: list characters ----------------
@@ -242,34 +315,61 @@ def get_persona(persona_id: uuid.UUID):
 
 # ---------------- signed-in users: chat ----------------
 
+class ProfileSimulationIn(BaseModel):
+    name: str | None = Field(default=None, max_length=80)
+    age: int | None = Field(default=None, ge=18, le=100)
+    gender: str | None = None
+    city: str | None = Field(default=None, max_length=80)
+    languages: str | None = Field(default=None, max_length=120)
+    interests: str | None = Field(default=None, max_length=300)
+    bio: str | None = Field(default=None, max_length=600)
+
+
 @app.post("/ai/profile-simulations/{profile_id}")
-def start_profile_simulation(profile_id: uuid.UUID, user: CurrentUser = Depends(current_user)):
+def start_profile_simulation(profile_id: uuid.UUID, body: ProfileSimulationIn | None = None,
+                             user: CurrentUser = Depends(current_user)):
     _check_user(user)
     if user.user_id == profile_id:
         raise HTTPException(404, "Profile not found")
     s = get_store()
     profile = s.get("profiles", {"user_id": profile_id})
-    if not profile or profile.get("app") != user.app:
+    if profile:
+        if profile.get("app") != user.app:
+            raise HTTPException(404, "Profile not found")
+        blocked = s.select("blocks_by_blocker", {"blocker_id": user.user_id, "blocked_id": profile_id}, limit=1)
+        blocked_by = s.select("blocks_by_blocker", {"blocker_id": profile_id, "blocked_id": user.user_id}, limit=1)
+        if blocked or blocked_by:
+            raise HTTPException(404, "Profile not found")
+        owner = s.get("users", {"user_id": profile_id})
+        if not owner or owner.get("status") not in (None, "active"):
+            raise HTTPException(404, "Profile not found")
+        age = dt.date.today().year - int(profile.get("birth_year") or dt.date.today().year)
+        if age < 18:
+            raise HTTPException(404, "Profile not found")
+        city_row = s.get("cities", {"city_id": profile.get("city_id")}) if profile.get("city_id") else None
+        display_name = profile.get("display_name") or "Profile AI"
+        p = {"app": user.app, "persona_id": profile_id, "source_profile_id": profile_id,
+             "name": display_name, "age": age,
+             "gender": profile.get("gender") if profile.get("gender") in ("female", "male") else "female",
+             "city": (city_row or {}).get("name", ""), "languages": ", ".join(sorted(profile.get("languages") or [])) or "English",
+             "style": "thoughtful", "interests": ", ".join(sorted(profile.get("activity_slugs") or [])),
+             "bio": (profile.get("bio") or "")[:500],
+             "greeting": "",
+             "active": True, "sort_order": 0, "created_at": now(), "updated_at": now()}
+    elif body and body.name:
+        display_name = body.name.strip()
+        raw_gender = (body.gender or "").lower()
+        gender = "male" if raw_gender in ("male", "man") else "female"
+        p = {"app": user.app, "persona_id": profile_id, "source_profile_id": None,
+             "name": display_name, "age": body.age or 25,
+             "gender": gender,
+             "city": (body.city or "").strip(), "languages": (body.languages or "Hinglish, English").strip(),
+             "style": "cheerful", "interests": (body.interests or "").strip(),
+             "bio": (body.bio or "")[:500],
+             "greeting": f"Hi! I’m {display_name}, an AI companion. What would you like to talk about today?",
+             "active": True, "sort_order": 0, "created_at": now(), "updated_at": now()}
+    else:
         raise HTTPException(404, "Profile not found")
-    blocked = s.select("blocks_by_blocker", {"blocker_id": user.user_id, "blocked_id": profile_id}, limit=1)
-    blocked_by = s.select("blocks_by_blocker", {"blocker_id": profile_id, "blocked_id": user.user_id}, limit=1)
-    if blocked or blocked_by:
-        raise HTTPException(404, "Profile not found")
-    owner = s.get("users", {"user_id": profile_id})
-    if not owner or owner.get("status") not in (None, "active"):
-        raise HTTPException(404, "Profile not found")
-    age = dt.date.today().year - int(profile.get("birth_year") or dt.date.today().year)
-    if age < 18:
-        raise HTTPException(404, "Profile not found")
-    city_row = s.get("cities", {"city_id": profile.get("city_id")}) if profile.get("city_id") else None
-    p = {"app": user.app, "persona_id": profile_id, "source_profile_id": profile_id,
-         "name": profile.get("display_name") or "Profile AI", "age": age,
-         "gender": profile.get("gender") if profile.get("gender") in ("female", "male") else "female",
-         "city": (city_row or {}).get("name", ""), "languages": ", ".join(sorted(profile.get("languages") or [])) or "English",
-         "style": "thoughtful", "interests": ", ".join(sorted(profile.get("activity_slugs") or [])),
-         "bio": (profile.get("bio") or "")[:500],
-         "greeting": f"Hi! I’m an AI simulation inspired by {profile.get('display_name') or 'this profile'}, not the real person. What would you like to talk about?",
-         "active": True, "sort_order": 0, "created_at": now(), "updated_at": now()}
     if not s.insert("ai_personas", p):
         s.update("ai_personas", {"app": user.app, "persona_id": profile_id},
                  {k: v for k, v in p.items() if k not in ("app", "persona_id", "created_at")})

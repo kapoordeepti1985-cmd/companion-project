@@ -30,7 +30,7 @@ function Site() {
   return (
     <Routes>
       {siteRoutes(site)}
-      <Route path="/ai-saathi" element={<SiteLayout site={site}><AiList site={site} /></SiteLayout>} />
+      <Route path="/saathi-chat" element={<SiteLayout site={site}><AiList site={site} /></SiteLayout>} />
       <Route path="*" element={<Gate />} />
     </Routes>
   )
@@ -42,7 +42,7 @@ function Gate() {
     return (
       <Routes>
         <Route path="/" element={<HomePage site={site} />} />
-        <Route path="/ai-saathi/:id" element={<AiSignIn />} />
+        <Route path="/saathi-chat/:id" element={<AiSignIn />} />
         <Route path="/signin" element={<SignIn title={site.brand} tagline="Book a verified companion for coffee, a walk, an event or a city tour. Platonic company only, always in public."
       roles={[['seeker', 'Book companions'], ['companion', 'Earn as a companion']]} />} />
         <Route path="*" element={<Navigate to="/" />} />
@@ -52,7 +52,7 @@ function Gate() {
   const isCompanion = user.role === 'companion'
   const links = isCompanion
     ? [['/', 'Dashboard'], ['/my-bookings', 'Bookings'], ['/chats', 'Chats'], ['/wallet', 'Earnings'], ['/profile', 'Profile']]
-    : [['/', 'Explore'], ['/my-bookings', 'My bookings'], ['/chats', 'Chats'], ['/membership', 'Membership'], ['/wallet', 'Wallet'], ['/profile', 'Profile']]
+    : [['/', 'Explore'], ['/my-bookings', 'My bookings'], ['/chats', 'Chats'], ['/wallet', 'Wallet'], ['/profile', 'Profile']]
   return (
     <Shell title={site.brand} links={links} extra={<><OnlineSwitch />{isCompanion && <ChatRequests />}</>}>
       <Routes>
@@ -66,7 +66,7 @@ function Gate() {
         <Route path="/ai-chats" element={<AiHome />} />
         <Route path="/transactions" element={<Transactions />} />
         <Route path="/wallet" element={<Wallet />} />
-        <Route path="/ai-saathi/:id" element={<AiChat />} />
+        <Route path="/saathi-chat/:id" element={<AiChat />} />
         <Route path="/signin" element={<AfterSignIn />} />
         {!isCompanion && <Route path="/membership" element={<Membership />} />}
         {user.admin && <Route path="/admin" element={<AdminPage groups={adminGroups} UserExtra={UserActivity} />} />}
@@ -101,7 +101,7 @@ function ProfileAiButton({ userId, name }) {
   return <>
     <button className="ghost small" disabled={!enabled || act.busy} title={enabled ? '' : 'The profile owner has not enabled an AI simulation'} onClick={() => act.run(async () => {
       await post(`/ai/profile-simulations/${userId}`)
-      nav(`/ai-saathi/${userId}`)
+      nav(`/saathi-chat/${userId}`)
     })}>{act.busy ? 'Opening AI…' : enabled ? `AI simulation of ${name}` : 'AI simulation unavailable'}</button>
     <Err>{act.error}</Err>
   </>

@@ -236,6 +236,11 @@ Pick the AI model in `.env` (the key stays in `.env`, never in the admin page):
 `AI_MAX_CONCURRENT` (default 8) caps replies being written at once per process; extra messages wait, then get a
 polite "try again". After changing `.env`, restart the services (`docker compose ... up -d` again).
 
+Each normal AI reply now drafts up to three alternatives, filters each through the existing safety rules, then
+uses a judge call to score relevance, naturalness, profile fit, and language match before selecting the highest
+weighted score. Set `AI_JUDGE_MODEL` in `.env` to use a different model through the same provider and API key;
+leave it blank to use `AI_MODEL` for both calls. This uses more tokens and one additional model request per reply.
+
 ## Sign-in emails
 
 Sign-in uses a 6-digit code sent by email (5 codes per 10 minutes, 5 tries per code). Set `MAIL_MODE=smtp` and the `SMTP_*` settings. Free choices:

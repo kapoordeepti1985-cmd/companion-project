@@ -34,6 +34,22 @@ def seed():
                             "geohash5": geo.encode(lat, lon, 5)})
     for item in catalogue.load():
         s.insert("activities", {"slug": item["slug"], "name": item["name"], "apps": set(item["apps"])})
+    if hasattr(s, "pool"):
+        with s.pool.connection() as c, c.transaction():
+            c.execute("""
+                CREATE TABLE IF NOT EXISTS profile_clicks (
+                  click_id bigserial PRIMARY KEY,
+                  app text NOT NULL DEFAULT 'companion',
+                  profile_key text NOT NULL,
+                  profile_name text,
+                  viewer_user_id uuid,
+                  viewer_name text,
+                  source text DEFAULT 'profile',
+                  created_at timestamptz NOT NULL DEFAULT now()
+                )
+            """)
+            c.execute("CREATE INDEX IF NOT EXISTS idx_profile_clicks_app_key ON profile_clicks (app, profile_key)")
+            c.execute("CREATE INDEX IF NOT EXISTS idx_profile_clicks_viewer ON profile_clicks (viewer_user_id)")
 
 
 def _city(city_id: int | None):
@@ -61,6 +77,8 @@ def _cover(user_id) -> str | None:
 
 
 def summary(p: dict) -> dict:
+    u = get_store().get("users", {"user_id": p["user_id"]}) or {}
+    is_fake = bool(u.get("is_fake"))
     return {
         "user_id": str(p["user_id"]), "app": p["app"], "display_name": p["display_name"],
         "gender": p["gender"], "birth_year": p["birth_year"],
@@ -70,7 +88,8 @@ def summary(p: dict) -> dict:
         "cover_photo": _cover(p["user_id"]), "bio": p.get("bio"), "job_title": p.get("job_title"),
         "height_cm": p.get("height_cm"), "languages": sorted(p.get("languages") or []),
         "relationship_goal": p.get("relationship_goal"),
-        "ai_simulation_enabled": True,
+        "is_fake": is_fake,
+        "ai_simulation_enabled": is_fake,
     }
 
 
@@ -120,6 +139,7 @@ def cities():
 class ProfileIn(BaseModel):
     display_name: str | None = Field(default=None, max_length=40)
     bio: str | None = Field(default=None, max_length=500)
+    gender: str | None = Field(default=None, pattern="^(woman|man|non-binary|other)$")
     city_id: int | None = None
     lat: float | None = Field(default=None, ge=-90, le=90)
     lon: float | None = Field(default=None, ge=-180, le=180)
@@ -156,7 +176,7 @@ def update_profile(body: ProfileIn, user: CurrentUser = Depends(current_user)):
         values["bio"], hidden = mask_contacts(body.bio.strip())
         if hidden:
             note = "Phone numbers, emails and handles are hidden from bios."
-    for f in ("height_cm", "job_title", "relationship_goal"):
+    for f in ("gender", "height_cm", "job_title", "relationship_goal"):
         if getattr(body, f) is not None:
             values[f] = getattr(body, f)
     if body.ai_simulation_enabled is not None:
@@ -797,3 +817,195 @@ def admin_audit(limit: int = 300, admin: CurrentUser = Depends(require_admin)):
             names[aid] = u.get("email") or ""
         out.append({**jsonable(r), "admin_email": names[aid]})
     return out
+
+
+# ---------------- profile click tracking ----------------
+
+_MEM_CLICKS: list[dict] = []
+
+
+class ProfileClickIn(BaseModel):
+    app: str = Field("companion", max_length=20)
+    profile_name: str = Field("", max_length=80)
+    source: str = Field("profile", max_length=32)
+
+
+def _optional_user(request: Request) -> CurrentUser | None:
+    from common.security import ACCESS_COOKIE, user_from_token
+    auth = request.headers.get("authorization") or ""
+    token = auth[7:].strip() if auth.lower().startswith("bearer ") else (request.cookies.get(ACCESS_COOKIE) or "")
+    if not token:
+        return None
+    try:
+        return user_from_token(token)
+    except Exception:
+        return None
+
+
+def _viewer_display_name(s, user: CurrentUser | None) -> str:
+    if not user:
+        return "Guest"
+    p = s.get("profiles", {"user_id": user.user_id}) or {}
+    if p.get("display_name"):
+        return p["display_name"]
+    u = s.get("users", {"user_id": user.user_id}) or {}
+    return u.get("email") or "Member"
+
+
+def _profile_display_name(s, key: str, fallback: str = "") -> str:
+    if fallback:
+        return fallback
+    try:
+        uid = uuid.UUID(key)
+        p = s.get("profiles", {"user_id": uid}) or {}
+        if p.get("display_name"):
+            return p["display_name"]
+    except Exception:
+        pass
+    return key
+
+
+@app.post("/profiles/{profile_key}/click")
+def record_profile_click(profile_key: str, request: Request, body: ProfileClickIn | None = None):
+    """Public or authenticated: logs a click/view on a profile (real UUID or demo/AI key)."""
+    key = (profile_key or "").strip()[:80]
+    if not key:
+        raise HTTPException(400, "Invalid profile key")
+    s = get_store()
+    viewer = _optional_user(request)
+    if viewer and str(viewer.user_id) == key:
+        return {"recorded": False, "reason": "self"}
+    app_name = (body.app if body else None) or (viewer.app if viewer else "companion")
+    if app_name not in APPS:
+        app_name = "companion"
+    pname = _profile_display_name(s, key, (body.profile_name if body else "").strip())
+    vname = _viewer_display_name(s, viewer)
+    source = ((body.source if body else "profile") or "profile")[:32]
+    if hasattr(s, "pool"):
+        with s.pool.connection() as c, c.transaction():
+            c.execute(
+                """INSERT INTO profile_clicks (app, profile_key, profile_name, viewer_user_id, viewer_name, source)
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                (app_name, key, pname, viewer.user_id if viewer else None, vname, source),
+            )
+    else:
+        _MEM_CLICKS.append({
+            "app": app_name, "profile_key": key, "profile_name": pname,
+            "viewer_user_id": str(viewer.user_id) if viewer else None,
+            "viewer_name": vname, "source": source, "created_at": now(),
+        })
+    return {"recorded": True}
+
+
+def _clicks_for_profile(s, app_name: str, profile_key: str) -> dict:
+    if hasattr(s, "pool"):
+        with s.pool.connection() as c:
+            row = c.execute(
+                """SELECT COUNT(*)::int, COUNT(DISTINCT COALESCE(viewer_user_id::text, 'guest'))::int
+                   FROM profile_clicks WHERE app = %s AND profile_key = %s""",
+                (app_name, profile_key),
+            ).fetchone()
+            total, unique = (row[0] or 0, row[1] or 0) if row else (0, 0)
+            rows = c.execute(
+                """SELECT viewer_user_id, COALESCE(MAX(viewer_name), 'Guest'), COUNT(*)::int AS clicks, MAX(created_at) AS last_at
+                   FROM profile_clicks
+                   WHERE app = %s AND profile_key = %s
+                   GROUP BY viewer_user_id
+                   ORDER BY clicks DESC, last_at DESC
+                   LIMIT 200""",
+                (app_name, profile_key),
+            ).fetchall()
+            viewers = [{
+                "viewer_user_id": str(r[0]) if r[0] else None,
+                "viewer_name": r[1] or "Guest",
+                "clicks": r[2],
+                "last_clicked_at": jsonable(r[3]),
+            } for r in rows]
+            return {"profile_key": profile_key, "total_clicks": total, "unique_viewers": unique, "viewers": viewers}
+    items = [x for x in _MEM_CLICKS if x["app"] == app_name and x["profile_key"] == profile_key]
+    grouped: dict = {}
+    for x in items:
+        k = x["viewer_user_id"] or "guest"
+        g = grouped.setdefault(k, {"viewer_user_id": x["viewer_user_id"], "viewer_name": x["viewer_name"], "clicks": 0, "last_clicked_at": x["created_at"]})
+        g["clicks"] += 1
+        if x["created_at"] > g["last_clicked_at"]:
+            g["last_clicked_at"] = x["created_at"]
+    viewers = sorted(grouped.values(), key=lambda v: (-v["clicks"], str(v["last_clicked_at"])))
+    for v in viewers:
+        v["last_clicked_at"] = jsonable(v["last_clicked_at"])
+    return {"profile_key": profile_key, "total_clicks": len(items), "unique_viewers": len(grouped), "viewers": viewers}
+
+
+@app.get("/profiles/me/clicks")
+def my_profile_clicks(user: CurrentUser = Depends(current_user)):
+    """Authenticated profile owner: see total views and who clicked how many times."""
+    return _clicks_for_profile(get_store(), user.app, str(user.user_id))
+
+
+@app.get("/admin/profile-clicks")
+def admin_profile_clicks(admin: CurrentUser = Depends(require_admin)):
+    """Admin: all profiles ranked by total clicks (Most viewed / Top star)."""
+    s = get_store()
+    if hasattr(s, "pool"):
+        with s.pool.connection() as c:
+            rows = c.execute(
+                """SELECT profile_key, COALESCE(MAX(NULLIF(profile_name, '')), profile_key) AS pname,
+                          COUNT(*)::int AS total_clicks,
+                          COUNT(DISTINCT COALESCE(viewer_user_id::text, 'guest'))::int AS unique_viewers,
+                          MAX(created_at) AS last_at
+                   FROM profile_clicks
+                   WHERE app = %s
+                   GROUP BY profile_key
+                   ORDER BY total_clicks DESC, last_at DESC
+                   LIMIT 300""",
+                (admin.app,),
+            ).fetchall()
+            profiles = [{
+                "profile_key": r[0],
+                "profile_name": r[1],
+                "total_clicks": r[2],
+                "unique_viewers": r[3],
+                "last_clicked_at": jsonable(r[4]),
+            } for r in rows]
+            return {"total_clicks": sum(p["total_clicks"] for p in profiles), "profiles": profiles}
+    items = [x for x in _MEM_CLICKS if x["app"] == admin.app]
+    grouped: dict = {}
+    for x in items:
+        k = x["profile_key"]
+        g = grouped.setdefault(k, {"profile_key": k, "profile_name": x["profile_name"] or k, "total_clicks": 0, "viewers": set(), "last_clicked_at": x["created_at"]})
+        g["total_clicks"] += 1
+        g["viewers"].add(x["viewer_user_id"] or "guest")
+        if x["created_at"] > g["last_clicked_at"]:
+            g["last_clicked_at"] = x["created_at"]
+    profiles = [{
+        "profile_key": g["profile_key"], "profile_name": g["profile_name"],
+        "total_clicks": g["total_clicks"], "unique_viewers": len(g["viewers"]),
+        "last_clicked_at": jsonable(g["last_clicked_at"]),
+    } for g in sorted(grouped.values(), key=lambda z: -z["total_clicks"])]
+    return {"total_clicks": len(items), "profiles": profiles}
+
+
+@app.get("/site/profile-clicks")
+def public_profile_clicks(app: str = "companion"):
+    """Public: aggregate total click/view count per profile (no viewer info). Missing keys mean 0 views."""
+    if app not in APPS:
+        raise HTTPException(400, "Unknown app")
+    s = get_store()
+    if hasattr(s, "pool"):
+        with s.pool.connection() as c:
+            rows = c.execute(
+                "SELECT profile_key, COUNT(*)::int FROM profile_clicks WHERE app = %s GROUP BY profile_key",
+                (app,),
+            ).fetchall()
+            return {r[0]: r[1] for r in rows}
+    counts: dict[str, int] = {}
+    for x in _MEM_CLICKS:
+        if x["app"] == app:
+            counts[x["profile_key"]] = counts.get(x["profile_key"], 0) + 1
+    return counts
+
+
+@app.get("/admin/profile-clicks/{profile_key}")
+def admin_profile_click_detail(profile_key: str, admin: CurrentUser = Depends(require_admin)):
+    """Admin: drill down into who clicked a specific profile and how many times."""
+    return _clicks_for_profile(get_store(), admin.app, profile_key)

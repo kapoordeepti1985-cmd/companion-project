@@ -11,41 +11,93 @@ import { TestCard } from './Membership.jsx'
 
 const ACTIVE = ['requested', 'accepted', 'paid', 'in_progress', 'disputed']
 
+const STATUS_TONE = {
+  requested: 'brand',
+  accepted: 'warn',
+  paid: 'ok',
+  in_progress: 'ok',
+  completed: 'ok',
+  disputed: 'bad',
+  cancelled: 'neutral',
+  declined: 'neutral',
+  expired: 'neutral',
+}
+
 export default function Bookings() {
+  const { user } = useAuth()
   const [rows, err] = useLoad(() => get('/bookings'))
+  const [tab, setTab] = useState('upcoming')
   if (err) return <Err>{err}</Err>
   if (!rows) return <Loading />
   const sorted = rows.slice().sort((a, b) => a.starts_at.localeCompare(b.starts_at))
   const upcoming = sorted.filter((b) => ACTIVE.includes(b.status))
   const past = sorted.filter((b) => !ACTIVE.includes(b.status)).reverse()
+  const shown = tab === 'upcoming' ? upcoming : tab === 'past' ? past : [...upcoming, ...past]
+  const isCompanion = user?.role === 'companion'
+
   return (
-    <div>
-      <h1>Bookings</h1>
-      <h2>Upcoming</h2>
-      {upcoming.length === 0 && <p className="muted">Nothing coming up.</p>}
-      {upcoming.map((b) => <Row key={b.booking_id} b={b} />)}
-      <h2 style={{ marginTop: '1.5rem' }}>Past</h2>
-      {past.length === 0 && <p className="muted">No past bookings.</p>}
-      {past.map((b) => <Row key={b.booking_id} b={b} />)}
+    <div className="bk-wrap">
+      <div className="bk-head">
+        <div>
+          <h1>My bookings</h1>
+          <p>{isCompanion ? 'Manage upcoming plans and past sessions with seekers.' : 'Track your upcoming plans, requests, and past sessions.'}</p>
+        </div>
+        {!isCompanion && <Link to="/"><button type="button">Explore companions →</button></Link>}
+      </div>
+
+      <div className="bk-stats">
+        <div className="bk-stat"><b>{upcoming.length}</b><span>Upcoming</span></div>
+        <div className="bk-stat"><b>{past.length}</b><span>Past</span></div>
+        <div className="bk-stat"><b>{rows.length}</b><span>Total</span></div>
+      </div>
+
+      <div className="bk-tabs" role="tablist" aria-label="Filter bookings">
+        {[['upcoming', 'Upcoming', upcoming.length], ['past', 'Past', past.length], ['all', 'All', rows.length]].map(([k, label, cnt]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k}
+            className={tab === k ? 'bk-tab on' : 'bk-tab'} onClick={() => setTab(k)}>
+            {label} <span className="bk-tab-cnt">{cnt}</span>
+          </button>
+        ))}
+      </div>
+
+      {shown.length === 0 ? (
+        <div className="bk-empty">
+          <div className="bk-empty-icon" aria-hidden="true">📅</div>
+          <h3>{tab === 'past' ? 'No past bookings yet' : 'No upcoming bookings'}</h3>
+          <p>{tab === 'past'
+            ? 'Completed and cancelled bookings will appear here.'
+            : isCompanion
+              ? 'New booking requests from seekers will show up here.'
+              : 'Find a companion for coffee, a walk, an event, or a city tour.'}</p>
+          {!isCompanion && tab !== 'past' && (
+            <Link to="/" style={{ marginTop: '.35rem' }}><button type="button" className="small">Browse companions</button></Link>
+          )}
+        </div>
+      ) : (
+        <div className="bk-list">
+          {shown.map((b) => <Row key={b.booking_id} b={b} />)}
+        </div>
+      )}
     </div>
   )
 }
 
 function Row({ b }) {
+  const needsPay = b.status === 'accepted' && b.my_role === 'seeker'
+  const tone = needsPay ? 'warn' : (STATUS_TONE[b.status] || 'neutral')
+  const label = needsPay ? 'Pay to confirm' : (statusText[b.status] || b.status)
   return (
-    <Link to={`/my-bookings/${b.booking_id}`} className="card spread" style={{ textDecoration: 'none', color: 'inherit', display: 'flex' }}>
-      <div className="row">
-        <Avatar src={b.other?.cover_photo} name={b.other?.display_name} size={48} />
-        <div>
-          <b>{b.activity_name}</b> with {b.other?.display_name}
-          <div className="muted small">{when(b.starts_at)} · {b.place_name}</div>
+    <Link to={`/my-bookings/${b.booking_id}`} className="bk-card">
+      <div className="bk-main">
+        <Avatar src={b.other?.cover_photo} name={b.other?.display_name} size={52} />
+        <div className="bk-info">
+          <div className="bk-title">{b.activity_name} <span className="muted" style={{ fontWeight: 400 }}>with</span> {b.other?.display_name}</div>
+          <div className="bk-meta">{when(b.starts_at)}{b.place_name ? ` · 📍 ${b.place_name}` : ''}</div>
         </div>
       </div>
-      <div style={{ textAlign: 'right' }}>
-        <div>{rupees(b.my_role === 'companion' ? b.payout_paise : b.amount_paise)}</div>
-        <div className={b.status === 'accepted' && b.my_role === 'seeker' ? 'warn small' : 'muted small'}>
-          {b.status === 'accepted' && b.my_role === 'seeker' ? 'Pay to confirm' : statusText[b.status]}
-        </div>
+      <div className="bk-right">
+        <div className="bk-price">{rupees(b.my_role === 'companion' ? b.payout_paise : b.amount_paise)}</div>
+        <span className={`bk-pill ${tone}`}>{label}</span>
       </div>
     </Link>
   )
@@ -108,8 +160,8 @@ export function BookingDetail() {
 
       {isSeeker && b.status === 'requested' && (
         <div className="card hold-note">
-          <b>⏳ {rupees(b.amount_paise)} is held from your wallet.</b>
-          <p className="small" style={{ margin: '.3rem 0 0' }}>Waiting for {other.display_name} to accept{b.accept_by ? ` by ${when(b.accept_by)}` : ''}. When she accepts, the held money is paid and the booking is confirmed. If she declines or doesn't answer in time, the request is turned down automatically and {rupees(b.amount_paise)} goes back to your wallet.</p>
+          <b>⏳ Booking confirmation from {other.display_name} is pending.</b>
+          <p className="small" style={{ margin: '.35rem 0 0' }}>Once approved, you will get an email. <b>{rupees(b.amount_paise)}</b> is blocked from your wallet for 24 hours for approval{b.accept_by ? ` (until ${when(b.accept_by)})` : ''}. If not approved within 24 hours, the booking will be rejected automatically and {rupees(b.amount_paise)} will be returned to your wallet.</p>
         </div>
       )}
       {isSeeker && b.status === 'accepted' && <PayPanel id={id} onPaid={reload} />}
@@ -230,6 +282,8 @@ function ReasonModal({ title, button, note, required, busy, onClose, onSubmit })
 
 function PayPanel({ id, onPaid }) {
   const [info, err, reload] = useLoad(() => get(`/payments/booking/${id}`), [id])
+  const [paidCard, setPaidCard] = useState('')
+  const [paidCardOk, setPaidCardOk] = useState(false)
   const act = useAction()
   if (err) return <div className="card"><Err>{err}</Err></div>
   if (!info) return <div className="card"><Loading /></div>
@@ -264,10 +318,20 @@ function PayPanel({ id, onPaid }) {
     return (
       <div className="card stack">
         {head}
-        <TestCard plan={{ price_paise: p.amount_paise }} pay={async (last4) => {
-          const r = await post(`/payments/booking/${id}/test-card`, { card_last4: last4 })
-          if (r?.booking_status === 'paid') onPaid(); else reload()
-        }} />
+        {paidCard ? (
+          <div className="form-gap receipt">
+            <div className="receipt-tick">✓</div>
+            <h3>Payment successful!</h3>
+            <p className="muted" style={{ margin: 0 }}>Paid <b>{rupees(p.amount_paise)}</b> from card •••• {paidCard}. Your booking is confirmed.</p>
+            <button className="wide-btn" onClick={() => { if (paidCardOk) onPaid(); else reload() }}>Continue</button>
+          </div>
+        ) : (
+          <TestCard plan={{ price_paise: p.amount_paise }} pay={async (last4) => {
+            const r = await post(`/payments/booking/${id}/test-card`, { card_last4: last4 })
+            setPaidCard(last4)
+            setPaidCardOk(r?.booking_status === 'paid')
+          }} />
+        )}
       </div>
     )
   }

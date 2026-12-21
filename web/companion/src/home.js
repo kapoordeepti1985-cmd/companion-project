@@ -14,7 +14,7 @@ export const home = {
   heroChips: ['☕ Coffee at 5 pm?', '✓ Verified companion', '💳 Pay by UPI'],
   steps: [
     ['Choose a companion', 'Browse by city and activity. Every companion has passed a selfie check and been approved by our team.'],
-    ['Book a slot and pay', 'Pick a free time slot and a public place. When they accept, pay by UPI to confirm.'],
+    ['Book a slot and pay', 'Pick a free time slot and a public place. When they accept, pay online securely to confirm.'],
     ['Meet, check in, review', 'Check in when you meet and out when you finish. Then leave an honest review.'],
   ],
   howTitle: 'Book good company in minutes',
@@ -43,7 +43,7 @@ export const home = {
   ],
   faq: [
     ['Is this a dating service?', 'No. Saathi is for platonic company only. Any request for sexual services or romance leads to a permanent ban.'],
-    ['How do I pay?', 'When the companion accepts, you get a UPI QR code. Pay with any UPI app and enter the 12-digit reference. We confirm it and your booking is set.'],
+    ['How do I pay?', 'When the companion accepts, pay online securely using UPI, card, or your Saathi wallet. Your payment is held safely until the booking ends.'],
     ['What if I need to cancel?', 'Cancel 24 hours or more before the start for a full refund. Later than that, you get 50% back.'],
     ['How do companions get paid?', 'After the booking ends and a short hold for problem reports, we send the payout to the companion\'s UPI ID.'],
     ['How do I become a companion?', 'Sign up as a companion, add your photos, services, rate and free times, and take a selfie check. Our team reviews you before you are listed.'],

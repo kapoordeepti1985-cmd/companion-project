@@ -135,6 +135,7 @@ function Home({ site }) {
       </section>
 
       {site.join && <EarnBanner site={site} />}
+      {site.join && <EarningsCalculator site={site} compact />}
 
       <section className="lp-sec lp-dark">
         <div className="lp-wrap lp-split lp-split-rev">
@@ -207,6 +208,61 @@ function EarnBanner({ site }) {
         <h2 className="lp-h2">{e.title}</h2>
         <p className="lp-lead">{e.text}</p>
         <div className="lp-ctas"><Link to="/become-a-companion" className="lp-btn">Become a companion →</Link></div>
+      </div>
+    </section>
+  )
+}
+
+function EarningsCalculator({ site, compact }) {
+  const pct = site.commissionPct ?? 20
+  const keep = (100 - pct) / 100
+  const [hours, setHours] = useState(4)
+  const [rate, setRate] = useState(900)
+  const grossDaily = hours * rate
+  const daily = Math.round(grossDaily * keep)
+  const weekly = daily * 5
+  const monthly = daily * 22
+  const fmt = (n) => `₹${n.toLocaleString('en-IN')}`
+  return (
+    <section className={compact ? 'lp-sec lp-alt' : 'lp-sec'} id="earnings-calculator">
+      <div className="lp-wrap">
+        <p className="lp-kicker">Live earnings estimator</p>
+        <h2 className="lp-h2">How much could you earn?</h2>
+        <p className="lp-lead">Slide to estimate your net take-home pay after {site.brand}&apos;s {pct}% platform fee.</p>
+        <div className="lp-calc">
+          <div className="lp-calc-controls">
+            <div className="lp-calc-row">
+              <div className="lp-calc-top"><span>Hours per day</span><b>{hours} {hours === 1 ? 'hr' : 'hrs'} / day</b></div>
+              <input type="range" min={1} max={8} step={1} value={hours} onChange={(e) => setHours(Number(e.target.value))} aria-label="Hours per day" />
+              <div className="lp-calc-presets">
+                {[[2, '2 hrs (Quick chat)'], [4, '4 hrs (Evenings)'], [8, '8 hrs (Full day)']].map(([h, label]) => (
+                  <button key={h} type="button" className={hours === h ? 'lp-fchip on' : 'lp-fchip'} onClick={() => setHours(h)}>{label}</button>
+                ))}
+              </div>
+            </div>
+            <div className="lp-calc-row">
+              <div className="lp-calc-top"><span>Your hourly rate</span><b>{fmt(rate)} / hr</b></div>
+              <input type="range" min={500} max={2500} step={100} value={rate} onChange={(e) => setRate(Number(e.target.value))} aria-label="Your hourly rate" />
+              <div className="lp-calc-presets">
+                {[[600, '₹600/hr'], [900, '₹900/hr'], [1500, '₹1,500/hr']].map(([r, label]) => (
+                  <button key={r} type="button" className={rate === r ? 'lp-fchip on' : 'lp-fchip'} onClick={() => setRate(r)}>{label}</button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="lp-calc-out">
+            <div className="lp-calc-big">
+              <span>Estimated daily take-home</span>
+              <strong>{fmt(daily)} <small style={{ fontSize: '.45em', color: 'var(--muted)' }}>/ day</small></strong>
+            </div>
+            <div className="lp-calc-stats">
+              <div><span>Weekly (5 days)</span><b>{fmt(weekly)}</b></div>
+              <div><span>Monthly (22 days)</span><b>{fmt(monthly)}</b></div>
+            </div>
+            <p className="lp-calc-note">Gross {fmt(grossDaily)}/day − {pct}% fee ({fmt(grossDaily - daily)}). You keep {100 - pct}% paid to your UPI.</p>
+            <Link to="/signin?role=companion" className="lp-btn">Start earning →</Link>
+          </div>
+        </div>
       </div>
     </section>
   )
@@ -604,6 +660,27 @@ function Join({ site }) {
         <div className="lp-ctas"><Link to="/signin?role=companion" className="lp-btn">Apply as a companion</Link></div>
       </PageHead>
       <section className="lp-sec lp-alt"><div className="lp-wrap"><h2 className="lp-h2">Why companions join</h2><Cards items={j.why} /></div></section>
+      {j.tiers && (
+        <section className="lp-sec"><div className="lp-wrap">
+          <p className="lp-kicker">Earning tiers</p>
+          <h2 className="lp-h2">Choose your pace &amp; set your rate</h2>
+          <p className="lp-lead">Estimated daily take-home after {site.brand}&apos;s {site.commissionPct ?? 20}% platform fee.</p>
+          <div className="lp-plans">
+            {j.tiers.map((t) => (
+              <div key={t.name} className={t.hot ? 'lp-plan lp-plan-hot' : 'lp-plan'}>
+                {t.hot && <span className="lp-plan-flag">{t.hot}</span>}
+                <span className="lp-tier-tag">{t.tag}</span>
+                <h3>{t.name}</h3>
+                <div className="lp-price">{t.range}<small> {t.unit}</small></div>
+                <p>{t.rate}</p>
+                <ul>{t.items.map((i) => <li key={i}>{i}</li>)}</ul>
+                <Link to={t.to} className={t.hot ? 'lp-btn' : 'lp-btn lp-btn-ghost'}>{t.cta}</Link>
+              </div>
+            ))}
+          </div>
+        </div></section>
+      )}
+      <EarningsCalculator site={site} />
       <section className="lp-sec"><div className="lp-wrap"><h2 className="lp-h2">How to get listed</h2><Steps steps={j.steps} /></div></section>
       <section className="lp-sec lp-alt"><div className="lp-wrap lp-narrow">
         <h2 className="lp-h2">How you get paid</h2>
@@ -650,17 +727,17 @@ const words = (site) => site.profileMode === 'dating'
   ? { liveTitle: ['People', 'Near You'], liveLead: 'Real people, real vibes. Singles near you who want to make a plan.', people: 'people', person: 'person', featured: ['People', 'near you'], discoverTitle: 'Meet people near you', discoverLead: 'Browse verified singles by city and interest. Like someone, and if they like you back, you can chat.', more: 'More people in', back: '← Everyone', joinFor: 'Would love to', cta: ['💗 Like', '/signin'], cta2: ['💬 Message', '/signin'], note: 'Chat opens only after you both like each other. Phone numbers stay hidden until you both choose to share.' }
   : { liveTitle: ['Live', 'Profiles'], liveLead: 'Real people. Real vibes. Verified companions ready for your next plan.', people: 'companions', person: 'companion', featured: ['Featured', 'companions'], discoverTitle: 'Find your companion', discoverLead: 'Browse verified companions by city, activity and price. Send a request; contact details stay hidden until they accept.', more: 'More companions in', back: '← All companions', joinFor: 'Happy to join you for', cta: ['Send a booking request →', '/signin?role=seeker'], cta2: ['💬 Message', '/signin?role=seeker'], note: 'Public places only. Phone numbers stay hidden until both of you choose to share.' }
 
-export function ProfileCard({ p, to, dating, note }) {
+export function ProfileCard({ p, to, dating, note, badge, views }) {
   return (
     <Link to={to} className="lp-pcard">
       <div className="lp-pcard-img">
         <img src={img(p.photo, 420)} alt="" loading="lazy" />
         {p.online && <span className="lp-online" title="Online now" />}
-        {p.verified && <span className="lp-vbadge">✓ Verified</span>}
+        {badge ? <span className="lp-aibadge">{badge}</span> : p.verified && <span className="lp-vbadge">✓ Verified</span>}
       </div>
       <div className="lp-pcard-body">
         <b>{p.name}, {p.age}</b>
-        <span className="lp-pcard-city">📍 {p.city}{note && <em className="lp-near"> · {note}</em>}</span>
+        <span className="lp-pcard-city">📍 {p.city}{note && <em className="lp-near"> · {note}</em>}{typeof views === 'number' && <em className="lp-muted"> · 👁 {views}</em>}</span>
         {dating
           ? <span className="lp-pcard-job">{p.job}</span>
           : <div className="lp-pcard-row"><span className="lp-rate">₹{p.rate.toLocaleString('en-IN')}<small>/hr</small></span><Stars value={p.rating} /></div>}
@@ -809,27 +886,54 @@ function Services({ site }) {
 }
 
 function Discover({ site }) {
+  const { user } = useAuth()
   useLiveProfiles(site.demoProfiles)
   const people = site.demoProfiles
   useMeta(`Discover companions — ${site.brand}`, 'Browse verified companions by city, activity and price.')
   const [params] = useSearchParams()
   const loc = useMyCity()
+  const prefGender = user?.prefers === 'women' ? 'woman' : user?.prefers === 'men' ? 'man' : ''
   const [touched, setTouched] = useState(!!params.get('city'))
-  const [f, setF] = useState({ q: '', city: params.get('city') || (loc.city && people.some((p) => p.city === loc.city) ? loc.city : ''), gender: params.get('gender') || '', activity: params.get('activity') || '', max: '', sort: 'top', online: false })
+  const [genderTouched, setGenderTouched] = useState(!!params.get('gender'))
+  const [f, setF] = useState({ q: '', city: params.get('city') || (loc.city && people.some((p) => p.city === loc.city) ? loc.city : ''), gender: params.get('gender') || prefGender, activity: params.get('activity') || '', max: '', sort: 'top', online: false })
   const [shown, setShown] = useState(24)
-  const set = (k) => (e) => { if (k === 'city') setTouched(true); setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }); setShown(24) }
+  const set = (k) => (e) => {
+    if (k === 'city') setTouched(true)
+    if (k === 'gender') setGenderTouched(true)
+    setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+    setShown(24)
+  }
+  // When the user signs in with a saved "Interested in" preference, apply it unless they overrode the filter.
+  useEffect(() => {
+    if (!genderTouched && prefGender && f.gender !== prefGender) { setF((x) => ({ ...x, gender: prefGender })); setShown(24) }
+  }, [prefGender]) // eslint-disable-line react-hooks/exhaustive-deps
   // When the location arrives (or the visitor picks a city in the bar), follow it unless they chose a city in the filters.
   useEffect(() => {
     if (!touched && loc.city && people.some((p) => p.city === loc.city)) { setF((x) => ({ ...x, city: loc.city })); setShown(24) }
   }, [loc.city]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [clicks, setClicks] = useState({})
+  useEffect(() => {
+    get(`/site/profile-clicks?app=${encodeURIComponent(appName())}`).then((d) => setClicks(d || {})).catch(() => {})
+  }, [])
+  const viewCount = (p) => Number(clicks[p.uid || p.id] || 0)
+  const locMatch = (p) => (loc.city && p.city === loc.city ? 1 : 0)
+  const joinedTs = (p) => { const t = Date.parse(p.joined || p.created_at || ''); return Number.isNaN(t) ? 0 : t }
   const cities = [...new Set(people.map((p) => p.city))].sort()
   const acts = site.services ? site.services.map((x) => x[0]) : [...new Set(people.flatMap((p) => p.activities))].sort()
   let list = people.filter((p) =>
     (!f.q || p.name.toLowerCase().includes(f.q.toLowerCase())) && (!f.city || p.city === f.city) &&
     (!f.gender || p.gender === f.gender) && (!f.activity || p.activities.includes(f.activity)) &&
     (!f.max || p.rate <= Number(f.max)) && (!f.online || p.online))
-  const sorts = { top: (a, b) => b.rating - a.rating || b.reviews - a.reviews, low: (a, b) => a.rate - b.rate, high: (a, b) => b.rate - a.rate, new: (a, b) => b.id.localeCompare(a.id) }
-  list = [...list].sort(sorts[f.sort])
+  // Default ranking: 1. Location, 2. Views, 3. Newly joined
+  const byRecommended = (a, b) => (locMatch(b) - locMatch(a)) || (viewCount(b) - viewCount(a)) || (joinedTs(b) - joinedTs(a)) || String(b.id).localeCompare(String(a.id))
+  const sorts = {
+    top: byRecommended,
+    views: (a, b) => (viewCount(b) - viewCount(a)) || (locMatch(b) - locMatch(a)) || (joinedTs(b) - joinedTs(a)),
+    low: (a, b) => a.rate - b.rate,
+    high: (a, b) => b.rate - a.rate,
+    new: (a, b) => (joinedTs(b) - joinedTs(a)) || String(b.id).localeCompare(String(a.id)),
+  }
+  list = [...list].sort(sorts[f.sort] || byRecommended)
   return (
     <>
       <PageHead eyebrow="Discover" title={words(site).discoverTitle} lead={words(site).discoverLead} photo={site.places.photo} />
@@ -842,15 +946,15 @@ function Discover({ site }) {
             <select value={f.gender} onChange={set('gender')}><option value="">Anyone</option><option value="woman">Women</option><option value="man">Men</option></select>
             <select value={f.activity} onChange={set('activity')}><option value="">{site.profileMode === 'dating' ? 'Any interest' : 'Any activity'}</option>{acts.map((a) => <option key={a}>{a}</option>)}</select>
             {site.profileMode !== 'dating' && <select value={f.max} onChange={set('max')}><option value="">Any price</option>{[800, 1000, 1500, 2000].map((m) => <option key={m} value={m}>Up to ₹{m.toLocaleString('en-IN')}/hr</option>)}</select>}
-            {site.profileMode !== 'dating' && <select value={f.sort} onChange={set('sort')}><option value="top">Top rated</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="new">Newest</option></select>}
+            {site.profileMode !== 'dating' && <select value={f.sort} onChange={set('sort')}><option value="top">Recommended (nearby &amp; viewed)</option><option value="views">Most viewed</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="new">Newest</option></select>}
             <label className="lp-toggle"><input type="checkbox" checked={f.online} onChange={set('online')} /> Online now</label>
           </div>
           <p className="lp-count">{list.length} {list.length === 1 ? words(site).person : words(site).people} found</p>
           {list.length ? (
-            <div className="lp-pgrid">{list.slice(0, shown).map((p) => <ProfileCard key={p.id} p={p} to={`/discover/${p.id}`} dating={site.profileMode === 'dating'} />)}</div>
+            <div className="lp-pgrid">{list.slice(0, shown).map((p) => <ProfileCard key={p.id} p={p} to={`/discover/${p.id}`} dating={site.profileMode === 'dating'} badge={p.uid ? null : 'AI Preview'} views={viewCount(p)} />)}</div>
           ) : <p className="lp-lead">No one matches those filters. Try another city or activity.</p>}
           {shown < list.length && <div className="lp-center"><button className="lp-btn lp-btn-ghost" onClick={() => setShown(shown + 24)}>Show more</button></div>}
-          <p className="lp-small lp-muted-note">Sample profiles shown for preview.</p>
+          <p className="lp-small lp-muted-note">AI Preview profiles let you try chatting instantly. Every real booking is for platonic company in a public place.</p>
         </div>
       </section>
     </>
@@ -859,19 +963,38 @@ function Discover({ site }) {
 
 // Book / Message on a profile: not signed in → sign in (free; then come back here); signed in → go ahead.
 // Sign-up is free: the profile page shows the cost (booking total, or the chat rate) and asks for money there.
-function ProfileActions({ site, id, uid, name }) {
+function ProfileActions({ site, id, uid, name, profile }) {
   const { user } = useAuth()
   const nav = useNavigate()
   const [params, setParams] = useSearchParams()
   const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
   const here = `/discover/${id}`
   const act = async (what) => {
     const back = encodeURIComponent(`${here}?go=${what}`)
     if (!user) return nav(`/signin?role=seeker&next=${back}`)
-    if (user.role !== 'seeker') return setNote('You are signed in as a companion. Booking and messaging are for people who book companions.')
-    if (!uid) return setNote(`This profile can't take requests yet. Open Explore to message and book companions.`)
-    if (what === 'book') return nav(`/c/${uid}#book`)
-    return nav(`/c/${uid}?go=message`)   // chat is paid per minute from the wallet; that page asks for money if needed
+    if (!uid) return setNote(`This profile can't take requests yet. Open Explore to browse companions.`)
+    if (what === 'book') {
+      if (user.role !== 'seeker') return setNote('You are signed in as a companion. Booking is for people who book companions.')
+      return nav(`/c/${uid}#book`)
+    }
+    setBusy(true); setNote('')
+    try {
+      await post(`/ai/profile-simulations/${uid}`, profile ? {
+        name: profile.name,
+        age: profile.age,
+        gender: profile.gender,
+        city: profile.city,
+        languages: Array.isArray(profile.languages) ? profile.languages.join(', ') : (profile.languages || ''),
+        interests: Array.isArray(profile.activities) ? profile.activities.join(', ') : '',
+        bio: profile.bio || '',
+      } : undefined)
+      nav(`/saathi-chat/${uid}`)
+    } catch (e) {
+      setNote(e.message || 'Could not open AI chat right now.')
+    } finally {
+      setBusy(false)
+    }
   }
   // coming back after signing in: carry on with what they clicked
   const go = params.get('go')
@@ -881,12 +1004,10 @@ function ProfileActions({ site, id, uid, name }) {
   return (
     <>
       <div className="lp-ctas lp-profile-ctas">
-        <button type="button" className="lp-btn" onClick={() => act('book')}>Send a booking request →</button>
-        <button type="button" className="lp-btn lp-btn-ghost" onClick={() => act('message')}>💬 Message</button>
+        <button type="button" className="lp-btn" disabled={busy} onClick={() => act('message')}>{busy ? 'Opening chat…' : `💬 Chat with ${name}`}</button>
+        <button type="button" className="lp-btn lp-btn-ghost" onClick={() => act('book')}>Send a booking request →</button>
       </div>
-      {!user && <p className="lp-small lp-muted">Browsing and signing up are free. You pay only for chat minutes and bookings, from your wallet.</p>}
-      {user?.role === 'seeker' && plan === null && <p className="lp-small lp-muted">You need a plan to message or book. <Link to={`/membership?back=${encodeURIComponent(here)}`}><b>See plans →</b></Link></p>}
-      {user?.role === 'seeker' && plan && !plan.active && <p className="lp-small lp-muted">You need a plan to message or book. <Link to={`/membership?back=${encodeURIComponent(here)}`}><b>See plans →</b></Link></p>}
+      {!user && <p className="lp-small lp-muted">Browsing and signing up are free. Sign in to start chatting with {name}.</p>}
       {note && <p className="lp-note-box">{note} {user && <Link to="/"><b>Open Explore →</b></Link>}</p>}
     </>
   )
@@ -896,6 +1017,14 @@ function ProfileView({ site }) {
   useLiveProfiles(site.demoProfiles)
   const { id } = useParams()
   const p = site.demoProfiles.find((x) => x.id === id)
+  const clickedRef = useRef(null)
+  useEffect(() => {
+    if (!p) return
+    const key = p.uid || p.id
+    if (clickedRef.current === key) return
+    clickedRef.current = key
+    post(`/profiles/${encodeURIComponent(key)}/click`, { app: appName(), profile_name: p.name, source: 'discover' }).catch(() => {})
+  }, [p])
   useMeta(p ? `${p.name} — ${site.brand}` : site.brand, p?.bio)
   if (!p) return <Navigate to="/discover" />
   const similar = site.demoProfiles.filter((x) => x.id !== p.id && x.city === p.city).slice(0, 12)
@@ -931,7 +1060,7 @@ function ProfileView({ site }) {
               <p className="lp-prose-p">{p.bio}</p>
               <h2 className="lp-h3">{words(site).joinFor}</h2>
               <div className="lp-chips">{p.activities.map((a) => <span key={a}>{a}</span>)}</div>
-              {site.membership ? <ProfileActions site={site} id={p.id} uid={p.uid} name={p.name} /> : (
+              {site.profileMode !== 'dating' ? <ProfileActions site={site} id={p.id} uid={p.uid} name={p.name} profile={p} /> : (
                 <div className="lp-ctas lp-profile-ctas">
                   <Link to={words(site).cta[1]} className="lp-btn">{words(site).cta[0]}</Link>
                   <Link to={words(site).cta2[1]} className="lp-btn lp-btn-ghost">{words(site).cta2[0]}</Link>

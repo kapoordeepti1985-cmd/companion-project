@@ -261,6 +261,22 @@ def table_sql(td: TableDef) -> list[str]:
     return out
 
 
+# Profile views (who opened which profile): an append-only log written with plain SQL by the profile service.
+EXTRA_SQL = """
+CREATE TABLE IF NOT EXISTS profile_clicks (
+  click_id bigserial PRIMARY KEY,
+  app text NOT NULL DEFAULT 'companion',
+  profile_key text NOT NULL,
+  profile_name text,
+  viewer_user_id uuid,
+  viewer_name text,
+  source text DEFAULT 'profile',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_profile_clicks_app_key ON profile_clicks (app, profile_key);
+CREATE INDEX IF NOT EXISTS idx_profile_clicks_viewer ON profile_clicks (viewer_user_id);
+"""
+
 # Old check rules that were replaced (a changed rule gets a new name, and the old one is removed here).
 DROPPED_CHECKS = [("chat_sessions", "chat_sessions_ck")]
 
@@ -298,6 +314,8 @@ def schema_sql(schema: dict[str, TableDef] | None = None) -> str:
     parts.append("\n-- indexes for admin screens and lookups")
     for t, cols in INDEXES:
         parts.append(f"CREATE INDEX IF NOT EXISTS {t}_{'_'.join(cols)}_idx ON {t} ({', '.join(cols)});")
+    parts.append("\n-- tables written with plain SQL (not in schema.cql)")
+    parts.append(EXTRA_SQL.strip())
     return "\n".join(parts) + "\n"
 
 

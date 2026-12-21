@@ -52,14 +52,17 @@ def describe() -> dict:
     """What the admin page shows. Never includes the key."""
     p = settings.ai_provider
     base = "https://api.anthropic.com" if p == "anthropic" else settings.ai_base_url
-    return {"provider": p, "model": settings.ai_model if p in ("openai", "anthropic") else "", "base_url": base if p in ("openai", "anthropic") else "",
+    return {"provider": p, "model": settings.ai_model if p in ("openai", "anthropic") else "",
+            "judge_model": (settings.ai_judge_model or settings.ai_model) if p in ("openai", "anthropic") else "",
+            "base_url": base if p in ("openai", "anthropic") else "",
             "key_set": bool(settings.ai_api_key), "available": p in ("openai", "anthropic", "mock")}
 
 
 _THINK = re.compile(r"(?is)<think>.*?</think>")
 
 
-async def reply(system: str, history: list[dict], persona_name: str = "", temperature: float = 0.8) -> tuple[str, str]:
+async def reply(system: str, history: list[dict], persona_name: str = "", temperature: float = 0.8,
+                model_override: str | None = None) -> tuple[str, str]:
     """history: [{"role": "user"|"assistant", "content": "..."}], oldest first, last one from the user.
     Returns (text, model). Waits for a free slot so the model is never flooded."""
     p = settings.ai_provider
@@ -75,9 +78,9 @@ async def reply(system: str, history: list[dict], persona_name: str = "", temper
         raise AIUnavailable("busy") from None
     try:
         if p == "anthropic":
-            text = await _anthropic(system, history, temperature)
+            text = await _anthropic(system, history, temperature, model_override or settings.ai_model)
         else:
-            text = await _openai(system, history, temperature)
+            text = await _openai(system, history, temperature, model_override or settings.ai_model)
     except AIUnavailable:
         raise
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as e:
@@ -87,24 +90,24 @@ async def reply(system: str, history: list[dict], persona_name: str = "", temper
     text = _THINK.sub("", text or "").strip()
     if not text:
         raise AIUnavailable("empty reply")
-    return text, settings.ai_model
+    return text, model_override or settings.ai_model
 
 
-async def _openai(system, history, temperature) -> str:
+async def _openai(system, history, temperature, model) -> str:
     headers = {"Authorization": f"Bearer {settings.ai_api_key}"} if settings.ai_api_key else {}
     r = await _http().post(f"{settings.ai_base_url}/chat/completions", headers=headers, json={
-        "model": settings.ai_model, "temperature": temperature, "max_tokens": 220, "stream": False,
+        "model": model, "temperature": temperature, "max_tokens": 420, "stream": False,
         "messages": [{"role": "system", "content": system}, *history]})
     if r.status_code != 200:
         raise AIUnavailable(f"model answered {r.status_code}")
     return r.json()["choices"][0]["message"]["content"]
 
 
-async def _anthropic(system, history, temperature) -> str:
+async def _anthropic(system, history, temperature, model) -> str:
     base = settings.ai_base_url if "anthropic" in settings.ai_base_url else "https://api.anthropic.com"
     r = await _http().post(f"{base}/v1/messages", headers={
         "x-api-key": settings.ai_api_key, "anthropic-version": "2023-06-01"}, json={
-        "model": settings.ai_model, "max_tokens": 220, "temperature": temperature, "system": system,
+        "model": model, "max_tokens": 420, "temperature": temperature, "system": system,
         "messages": history})
     if r.status_code != 200:
         raise AIUnavailable(f"model answered {r.status_code}")

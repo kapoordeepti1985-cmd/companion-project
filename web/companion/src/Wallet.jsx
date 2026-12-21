@@ -45,6 +45,7 @@ export default function Wallet() {
   const [params] = useSearchParams()
   const [w, err, reload] = useLoad(() => get('/wallet/me'))
   const [amount, setAmount] = useState(null)
+  const [doneReceipt, setDoneReceipt] = useState(null)
   const [custom, setCustom] = useState('')
   const [done, setDone] = useState('')
   const act = useAction()
@@ -95,11 +96,22 @@ export default function Wallet() {
       </div>
       {!isCompanion && <div className="card"><h2 style={{ marginTop: 0 }}>Payments</h2><TransactionList compact /></div>}
       {amount && (
-        <Modal title={`Recharge ${rupees(amount)}`} onClose={() => setAmount(null)}>
-          <TestCard plan={{ price_paise: amount }} onBack={() => setAmount(null)} pay={async (last4) => {
-            await post('/wallet/recharge', { amount_paise: amount, test_card_last4: last4 })
-            setAmount(null); setDone(`${rupees(amount)} added to your wallet.`); reload()
-          }} />
+        <Modal title={doneReceipt ? 'Payment successful' : `Recharge ${rupees(amount)}`} onClose={() => { setAmount(null); setDoneReceipt(null) }}>
+          {doneReceipt ? (
+            <div className="form-gap receipt">
+              <div className="receipt-tick">✓</div>
+              <h3>Payment successful!</h3>
+              <p className="muted" style={{ margin: 0 }}><b>{rupees(doneReceipt.amount)}</b> has been added to your wallet{doneReceipt.last4 ? ` from card •••• ${doneReceipt.last4}` : ''}.</p>
+              <button className="wide-btn" onClick={() => { setAmount(null); setDoneReceipt(null) }}>Done</button>
+            </div>
+          ) : (
+            <TestCard plan={{ price_paise: amount }} onBack={() => setAmount(null)} pay={async (last4) => {
+              await post('/wallet/recharge', { amount_paise: amount, test_card_last4: last4 })
+              setDone(`${rupees(amount)} added to your wallet.`)
+              setDoneReceipt({ amount, last4 })
+              reload()
+            }} />
+          )}
         </Modal>
       )}
     </div>
@@ -111,6 +123,7 @@ export default function Wallet() {
 export function RechargeModal({ title, intro, amounts, rate, onClose, onDone }) {
   const [w, setW] = useState(null)
   const [pick, setPick] = useState(null)
+  const [paidInfo, setPaidInfo] = useState(null)
   const [err, setErr] = useState(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => { get('/wallet/me').then(setW).catch((e) => setErr(e.message)) }, [])
@@ -123,16 +136,23 @@ export function RechargeModal({ title, intro, amounts, rate, onClose, onDone }) 
         const o = await post('/wallet/recharge', { amount_paise: paise })
         const res = await payWithRazorpay({ ...o.razorpay, name: site.brand })
         await post('/wallet/recharge/verify', { order_id: o.order_id, ...res })
-        done(paise)
+        setPaidInfo({ amount: paise, last4: '' })
       } catch (e) { setErr(e.message) } finally { setBusy(false) }
     } else setPick(paise)
   }
   return (
-    <Modal title={pick ? `Add ${rupees(pick)} to your wallet` : title} onClose={onClose}>
-      {!w ? (err ? <Err>{err}</Err> : <Loading />) : pick ? (
+    <Modal title={paidInfo ? 'Payment successful' : pick ? `Add ${rupees(pick)} to your wallet` : title} onClose={() => { if (paidInfo) done(paidInfo.amount); else onClose() }}>
+      {paidInfo ? (
+        <div className="form-gap receipt">
+          <div className="receipt-tick">✓</div>
+          <h3>Payment successful!</h3>
+          <p className="muted" style={{ margin: 0 }}><b>{rupees(paidInfo.amount)}</b> has been added to your wallet{paidInfo.last4 ? ` from card •••• ${paidInfo.last4}` : ''}.</p>
+          <button className="wide-btn" onClick={() => done(paidInfo.amount)}>Continue</button>
+        </div>
+      ) : !w ? (err ? <Err>{err}</Err> : <Loading />) : pick ? (
         <TestCard plan={{ price_paise: pick }} onBack={() => setPick(null)} pay={async (last4) => {
           await post('/wallet/recharge', { amount_paise: pick, test_card_last4: last4 })
-          done(pick)
+          setPaidInfo({ amount: pick, last4 })
         }} />
       ) : (
         <div className="stack">

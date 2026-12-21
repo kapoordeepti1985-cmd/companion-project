@@ -141,6 +141,8 @@ class Settings:
         self.ai_provider = e("AI_PROVIDER", "openai").lower()
         self.ai_base_url = e("AI_BASE_URL", "http://127.0.0.1:11434/v1").rstrip("/")  # Ollama by default
         self.ai_model = e("AI_MODEL", "qwen2.5:7b-instruct")
+        # Optional second model for choosing the best of several safe reply drafts.
+        self.ai_judge_model = e("AI_JUDGE_MODEL", "").strip()
         self.ai_api_key = e("AI_API_KEY", "")
         self.ai_timeout_seconds = float(e("AI_TIMEOUT_SECONDS", "45"))
         self.ai_max_concurrent = int(e("AI_MAX_CONCURRENT", "8"))  # replies being written at once, per process

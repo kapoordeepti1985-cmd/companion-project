@@ -15,19 +15,11 @@ const RANK = { online: 0, busy: 1, offline: 2 }   // online companions first
 const PREFS = [['women', 'Women'], ['men', 'Men'], ['anyone', 'Everyone']]
 const GENDER_OF = { women: 'woman', men: 'man' }
 
-// Puts the gender the person prefers first: 9 out of every 10 cards, then 1 of the others.
-function rankByPreference(list, prefers) {
+// Strictly filters profiles by the user's "Interested in" preference.
+function filterByPreference(list, prefers) {
   const want = GENDER_OF[prefers]
   if (!want) return list
-  const yes = list.filter((p) => p.gender === want)
-  const no = list.filter((p) => p.gender !== want)
-  const out = []
-  while (yes.length || no.length) {
-    for (let i = 0; i < 9 && yes.length; i++) out.push(yes.shift())
-    if (no.length) out.push(no.shift())
-    if (!yes.length) { out.push(...no); break }
-  }
-  return out
+  return list.filter((p) => p.gender === want)
 }
 
 export default function Explore() {
@@ -37,7 +29,10 @@ export default function Explore() {
   const [services] = useLoad(() => get('/services'))
   const [filters, setFilters] = useState({ activity: '', max_rupees: '' })
   const [shown, setShown] = useState(24)
-  const prefers = user?.prefers
+  // Local browse filter initialized from the saved profile preference.
+  // Changing it here only filters this session — it does NOT overwrite the DB profile.
+  const [activePref, setActivePref] = useState('')
+  const prefers = activePref || user?.prefers || ''
   const set = (k, v) => { setFilters({ ...filters, [k]: v }); setShown(24) }
 
   // Real companions from the booking service, in the detected city.
@@ -47,8 +42,32 @@ export default function Explore() {
     max_rate_paise: filters.max_rupees ? Number(filters.max_rupees) * 100 : '',
   })) : Promise.resolve([])), [cityId, filters.activity, filters.max_rupees])
 
+  const [clicksData] = useLoad(() => get('/site/profile-clicks?app=companion').catch(() => ({})))
+  const viewCount = (key) => Number((clicksData || {})[key] || 0)
+  const joinedTs = (item) => {
+    const raw = item?.created_at || item?.joined_at || item?.joined || ''
+    const ts = Date.parse(raw)
+    return Number.isNaN(ts) ? 0 : ts
+  }
+
+  const filteredReal = useMemo(() => {
+    const list = real || []
+    const want = GENDER_OF[prefers]
+    const out = want ? list.filter((c) => !c.gender || c.gender === want) : [...list]
+    // Sort: 1. Location (in user's city), 2. Views (highest first), 3. Newly joined
+    return out.sort((a, b) => {
+      const la = a.city && loc.city && a.city === loc.city ? 1 : 0
+      const lb = b.city && loc.city && b.city === loc.city ? 1 : 0
+      if (lb !== la) return lb - la
+      const va = viewCount(a.user_id)
+      const vb = viewCount(b.user_id)
+      if (vb !== va) return vb - va
+      return joinedTs(b) - joinedTs(a) || String(b.user_id).localeCompare(String(a.user_id))
+    })
+  }, [real, prefers, loc.city, clicksData]) // eslint-disable-line react-hooks/exhaustive-deps
+
   useLiveProfiles(site.demoProfiles)
-  const statusOf = usePresence((real || []).map((c) => c.user_id))
+  const statusOf = usePresence(filteredReal.map((c) => c.user_id))
   const realIds = useMemo(() => new Set((real || []).map((c) => c.user_id)), [real])
   // Sample profiles (demo only): shown in the person's own city so the page is never empty.
   const svcName = services?.find((x) => x.slug === filters.activity)?.name
@@ -58,15 +77,22 @@ export default function Explore() {
     const list = people
       .filter((p) => (!svcName || p.activities.includes(svcName)) && (!filters.max_rupees || p.rate <= Number(filters.max_rupees)))
       .filter((p) => !realIds.has(p.uid))   // already shown under "Bookable now"
-      .map((p) => (here ? { ...p, city: here } : p))
-      .sort((a, b) => (b.online - a.online) || b.rating - a.rating)
-    return rankByPreference(list, prefers)
-  }, [loc.city, prefers, svcName, filters.max_rupees, realIds])
+      .map((p) => ({ ...p, originalCity: p.city, city: here || p.city }))
+    const filtered = filterByPreference(list, prefers)
+    // Sort: 1. Location (original city matches user's city), 2. Views (highest first), 3. Newly joined
+    return filtered.sort((a, b) => {
+      const la = here && a.originalCity === here ? 1 : 0
+      const lb = here && b.originalCity === here ? 1 : 0
+      if (lb !== la) return lb - la
+      const va = viewCount(a.uid || a.id)
+      const vb = viewCount(b.uid || b.id)
+      if (vb !== va) return vb - va
+      return joinedTs(b) - joinedTs(a) || String(b.id).localeCompare(String(a.id))
+    })
+  }, [loc.city, prefers, svcName, filters.max_rupees, realIds, clicksData]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const savePref = async (v) => {
-    const u = await put('/auth/me/prefers', { prefers: v })
-    const a = getAuth()
-    if (a) setAuth({ ...a, user: { ...a.user, ...u } })
+  const pickPref = (v) => {
+    setActivePref(v)
     setShown(24)
   }
 
@@ -80,17 +106,15 @@ export default function Explore() {
       </div>
       <LocationBar site={site} loc={loc} />
 
-      {!prefers ? (
-        <div className="ex-ask">
-          <p>Who would you like to spend time with?</p>
-          <div className="ex-pref">{PREFS.map(([v, l]) => <button key={v} className="lp-fchip" onClick={() => savePref(v)}>{l}</button>)}</div>
-        </div>
-      ) : (
-        <div className="ex-pref">
-          <b>Show me first:</b>
-          {PREFS.map(([v, l]) => <button key={v} className={prefers === v ? 'lp-fchip on' : 'lp-fchip'} onClick={() => savePref(v)}>{l}</button>)}
-        </div>
-      )}
+      <div className="ex-pref">
+        <b>Interested in:</b>
+        {PREFS.map(([v, l]) => (
+          <button key={v} type="button" className={prefers === v ? 'lp-fchip on' : 'lp-fchip'} onClick={() => pickPref(v)}>{l}</button>
+        ))}
+        {activePref && user?.prefers && activePref !== user.prefers && (
+          <button type="button" className="ghost small" onClick={() => pickPref('')}>Reset to profile</button>
+        )}
+      </div>
 
       <div className="card row">
         <label>Service
@@ -108,11 +132,11 @@ export default function Explore() {
       {svc?.note && <p className="small warn">{svc.note}</p>}
       <Err>{err}</Err>
 
-      {real?.length > 0 && (
+      {filteredReal.length > 0 && (
         <>
           <h2>Bookable now</h2>
           <div className="grid">
-            {[...real].sort((a, b) => RANK[statusOf(a.user_id)] - RANK[statusOf(b.user_id)]).map((c) => (
+            {filteredReal.map((c) => (
               <Link key={c.user_id} to={`/c/${c.user_id}`} className="card" style={{ textDecoration: 'none', color: 'inherit' }}>
                 {c.cover_photo ? <img src={c.cover_photo} alt={c.display_name} style={{ width: '100%', aspectRatio: '3/4', objectFit: 'cover', borderRadius: 10 }} />
                   : <Avatar name={c.display_name} size={80} />}
@@ -120,7 +144,10 @@ export default function Explore() {
                   <b>{c.display_name} {c.is_verified && <span title="Verified">✓</span>}</b>
                   <span>{rupees(c.hourly_rate_paise)}/hr</span>
                 </div>
-                <StatusDot status={statusOf(c.user_id)} label />
+                <div className="spread" style={{ marginTop: '.2rem' }}>
+                  <StatusDot status={statusOf(c.user_id)} label />
+                  <span className="small muted">👁 {viewCount(c.user_id)}</span>
+                </div>
               </Link>
             ))}
           </div>
@@ -129,10 +156,10 @@ export default function Explore() {
 
       <p className="muted" style={{ margin: '1rem 0' }}>{sample.length} companions{loc.city ? ` near ${loc.city}` : ''}</p>
       <div className="lp-pgrid">
-        {sample.slice(0, shown).map((p) => <ProfileCard key={p.id} p={p} to={p.uid ? `/c/${p.uid}` : `/discover/${p.id}`} note={loc.city ? 'near you' : null} />)}
+        {sample.slice(0, shown).map((p) => <ProfileCard key={p.id} p={p} to={p.uid ? `/c/${p.uid}` : `/discover/${p.id}`} note={loc.city ? 'near you' : null} badge={p.uid ? null : 'AI Preview'} views={viewCount(p.uid || p.id)} />)}
       </div>
       {shown < sample.length && <div className="lp-center"><button className="lp-btn lp-btn-ghost" onClick={() => setShown(shown + 24)}>Show more</button></div>}
-      <p className="small muted" style={{ marginTop: '1.5rem' }}>Sample profiles shown for preview. Every booking is for platonic company in a public place.</p>
+      <p className="small muted" style={{ marginTop: '1.5rem' }}>AI Preview profiles let you try chatting instantly. Every real booking is for platonic company in a public place.</p>
     </div>
   )
 }
