@@ -167,26 +167,46 @@ function Verification({ verified }) {
 }
 
 // Live camera (laptop webcam or phone front camera): look, capture, check, send.
+// When the computer has more than one camera (e.g. Windows "Phone as webcam"), the person picks which one.
+const CAM_KEY = 'selfie-camera-v1'
 function SelfieCamera({ pose, busy, onClose, onSend, onNoCamera }) {
   const video = useRef(null)
   const stream = useRef(null)
   const [shot, setShot] = useState(null)   // { url, file }
   const [problem, setProblem] = useState('')
+  const [cams, setCams] = useState([])
+  const [camId, setCamId] = useState(() => { try { return localStorage.getItem(CAM_KEY) || '' } catch { return '' } })
+  const [starting, setStarting] = useState(true)
   useEffect(() => {
     let live = true
     if (!navigator.mediaDevices?.getUserMedia) { setProblem("This browser can't open the camera here."); return undefined }
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false })
-      .then((s) => {
+    setProblem(''); setStarting(true)
+    stream.current?.getTracks().forEach((t) => t.stop())
+    const want = camId ? { deviceId: { exact: camId } } : { facingMode: 'user' }
+    navigator.mediaDevices.getUserMedia({ video: { ...want, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false })
+      .then(async (s) => {
         if (!live) { s.getTracks().forEach((t) => t.stop()); return }
         stream.current = s
         if (video.current) { video.current.srcObject = s; video.current.play().catch(() => {}) }
+        setStarting(false)
+        const all = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput')
+        if (live) setCams(all)
+        const used = s.getVideoTracks()[0]?.getSettings?.().deviceId
+        if (live && used && !camId) setCamId(used)
       })
-      .catch((e) => setProblem(e?.name === 'NotAllowedError'
-        ? 'Camera permission was blocked. Allow the camera for this site (the camera icon in the address bar) and try again.'
-        : e?.name === 'NotFoundError' ? 'No camera was found on this device.' : "The camera couldn't start. Close other apps using it and try again."))
+      .catch((e) => {
+        if (!live) return
+        setStarting(false)
+        if (camId && (e?.name === 'OverconstrainedError' || e?.name === 'NotFoundError')) { setCamId(''); return }  // saved camera is gone: use the default
+        setProblem(e?.name === 'NotAllowedError'
+          ? 'Camera permission was blocked. Allow the camera for this site (the camera icon in the address bar) and try again.'
+          : e?.name === 'NotFoundError' ? 'No camera was found on this device.' : "The camera couldn't start. Close other apps using it, or pick another camera, and try again.")
+        navigator.mediaDevices.enumerateDevices().then((d) => live && setCams(d.filter((x) => x.kind === 'videoinput'))).catch(() => {})
+      })
     return () => { live = false; stream.current?.getTracks().forEach((t) => t.stop()) }
-  }, [])
+  }, [camId])
   useEffect(() => () => { if (shot) URL.revokeObjectURL(shot.url) }, [shot])
+  const pick = (id) => { try { localStorage.setItem(CAM_KEY, id) } catch { /* private mode */ } setShot(null); setCamId(id) }
   const capture = () => {
     const v = video.current
     if (!v || !v.videoWidth) return
@@ -203,6 +223,13 @@ function SelfieCamera({ pose, busy, onClose, onSend, onNoCamera }) {
     <div className="selfie-backdrop" role="dialog" aria-label="Take a selfie">
       <div className="selfie-box">
         <div className="spread"><b>Pose: {pose}</b><button className="ghost small" onClick={onClose} aria-label="Close">✕</button></div>
+        {cams.length > 1 && (
+          <label className="small">Camera
+            <select value={camId} onChange={(e) => pick(e.target.value)}>
+              {cams.map((c, i) => <option key={c.deviceId || i} value={c.deviceId}>{c.label || `Camera ${i + 1}`}</option>)}
+            </select>
+          </label>
+        )}
         {problem ? (
           <div className="stack">
             <p className="warn">{problem}</p>
@@ -213,12 +240,13 @@ function SelfieCamera({ pose, busy, onClose, onSend, onNoCamera }) {
             <div className="selfie-view">
               {shot ? <img src={shot.url} alt="Your selfie" /> : <video ref={video} playsInline muted autoPlay />}
               {!shot && <div className="selfie-oval" aria-hidden="true" />}
+              {starting && !shot && <div className="selfie-wait">Starting the camera…</div>}
             </div>
-            <p className="muted small" style={{ margin: 0 }}>Face in the oval, good light, no sunglasses. Do the pose, then capture.</p>
+            <p className="muted small" style={{ margin: 0 }}>Face in the oval, good light, no sunglasses. Do the pose, then capture.{cams.length > 1 && ' Wrong camera? Pick another one above.'}</p>
             <div className="row" style={{ justifyContent: 'center' }}>
               {shot
                 ? <><button className="ghost" onClick={() => setShot(null)} disabled={busy}>Retake</button><button onClick={() => onSend(shot.file)} disabled={busy}>{busy ? 'Sending…' : 'Send for review'}</button></>
-                : <button onClick={capture}>📸 Capture</button>}
+                : <button onClick={capture} disabled={starting}>📸 Capture</button>}
             </div>
           </>
         )}
