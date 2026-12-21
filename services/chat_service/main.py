@@ -214,6 +214,13 @@ def list_conversations(user: CurrentUser = Depends(current_user)):
 
 @app.get("/conversations/{conv_id}")
 def get_conversation(conv_id: uuid.UUID, user: CurrentUser = Depends(current_user)):
+    s = get_store()
+    if not s.get("conversations", {"conversation_id": conv_id}):
+        moved = s.get("conversations_by_ref", {"ref_id": conv_id})  # an old chat merged into this pair's chat
+        if moved:
+            target = s.get("conversations", {"conversation_id": moved["conversation_id"]})
+            if target and user.user_id in (target["member_ids"] or set()):
+                return {"moved_to": str(moved["conversation_id"])}
     c = _conv_for(conv_id, user.user_id)
     members = get_store().select("conversation_members", {"conversation_id": conv_id})
     me = next((m for m in members if m["user_id"] == user.user_id), {})

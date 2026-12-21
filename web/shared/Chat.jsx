@@ -105,8 +105,9 @@ function Room({ id, headerExtra, onChange }) {
     setNotice(r.contacts_visible ? 'You both chose to share contacts, so phone numbers now show.' : null)
   })
 
-  if (err) return <div className="card"><Err>{err}</Err></div>
-  if (!conv) return <div className="card"><Loading /></div>
+  useEffect(() => { if (conv?.moved_to) nav(`/chats/${conv.moved_to}`, { replace: true }) }, [conv?.moved_to]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (err) return <div className="card"><Err>{err === 'Chat not found' ? 'This chat is no longer here. Pick a chat from the list.' : err}</Err></div>
+  if (!conv || conv.moved_to) return <div className="card"><Loading /></div>
   const closed = conv.closed
 
   return (

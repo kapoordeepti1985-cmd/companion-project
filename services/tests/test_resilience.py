@@ -133,6 +133,7 @@ def test_old_duplicate_chats_are_merged(clients):
     assert set(bodies) == {"hello from direct", "hello from booking chat"}
     conv = chat.get(f"/conversations/{direct}", headers=H(c)).json()
     assert conv["booking_id"] == str(booking_ref)
+    assert chat.get(f"/conversations/{old}", headers=H(a)).json() == {"moved_to": direct}   # old links lead to the merged chat
     assert merge_duplicate_pairs() == 0   # safe to run again
 
 

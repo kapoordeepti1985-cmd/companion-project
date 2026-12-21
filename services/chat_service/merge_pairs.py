@@ -60,6 +60,7 @@ def merge_duplicate_pairs() -> int:
                     "unread_count": (mine.get("unread_count") or 0) + (old.get("unread_count") or 0),
                     **({"last_message_at": old["last_message_at"], "preview": old.get("preview") or ""} if newer else {})})
             s.delete("conversations", {"conversation_id": c["conversation_id"]})  # its list rows go with it
+            s.insert("conversations_by_ref", {"ref_id": c["conversation_id"], "conversation_id": kid})  # old links still work
             merged += 1
         s.insert("conversations_by_ref", {"ref_id": ref, "conversation_id": kid})
         if keep.get("ref_id") == ref and not bookings and keep.get("kind") != "booking":
