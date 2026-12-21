@@ -512,7 +512,7 @@ def create_booking(body: BookingIn, user: CurrentUser = Depends(_companion_app))
             raise HTTPException(402, f"This booking costs ₹{amount / 100:,.0f} ({body.hours} hour{'s' if body.hours > 1 else ''} × "
                                      f"₹{c['hourly_rate_paise'] / 100:,.0f}). Your wallet has ₹{w['available_paise'] / 100:,.0f} available, "
                                      f"so please recharge at least ₹{short / 100:,.0f}.")
-        # needs an active plan; counts towards the plan's daily request limit
+        # counts towards the daily request limit (the plan's, or FREE_REQUESTS_PER_DAY without one)
         internal.post(settings.payment_url, f"/internal/membership/{user.user_id}/use-request")
         # set the money aside until the companion answers
         internal.post(settings.payment_url, f"/internal/wallet/{user.user_id}/hold",

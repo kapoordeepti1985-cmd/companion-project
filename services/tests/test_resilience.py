@@ -169,4 +169,5 @@ def test_two_clicks_without_a_plan_never_return_a_missing_chat(clients):
     u = sign_up(clients, "companion", "noplan2@test.in", "seeker", "NoPlan")
     with ThreadPoolExecutor(6) as ex:
         rs = list(ex.map(lambda _: clients["chat_service"].post("/conversations/direct", json={"user_id": uid}, headers=H(u)), range(6)))
-    assert all(r.status_code in (402, 409) for r in rs), [r.status_code for r in rs]
+    assert all(r.status_code in (200, 409) for r in rs), [r.status_code for r in rs]   # no plan needed now
+    assert len({r.json()["conversation_id"] for r in rs if r.status_code == 200}) == 1

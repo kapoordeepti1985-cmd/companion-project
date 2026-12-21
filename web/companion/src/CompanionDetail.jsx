@@ -6,21 +6,18 @@ import { get, post } from '@shared/api.js'
 import { dayLabel, hhmmPlus, indiaDay, rupees, when } from '@shared/format.js'
 import { SafetyButton } from '@shared/Safety.jsx'
 import { Calendar } from '@shared/Calendar.jsx'
-import { Avatar, Err, Loading, useAction, useLoad } from '@shared/ui.jsx'
-import { PlanHint } from './Membership.jsx'
+import { Avatar, Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
+import { CHAT_PACKS, RechargeModal } from './Wallet.jsx'
 
 export default function CompanionDetail() {
   const { id } = useParams()
   const nav = useNavigate()
   const [c, err] = useLoad(() => get(`/companions/${id}`), [id])
-  const [plan] = useLoad(() => get('/memberships/me'))
   const statusOf = usePresence([id])
   if (err) return <Err>{err}</Err>
   if (!c) return <Loading />
-  const needPlan = plan && !plan.active
   // came from "Send a booking request" on the public profile: scroll to the form
   if (typeof window !== 'undefined' && window.location.hash === '#book') setTimeout(() => document.getElementById('book')?.scrollIntoView({ behavior: 'smooth' }), 300)
-  const plansLink = `/membership?back=${encodeURIComponent(`/c/${id}`)}`
   const p = c.profile || {}
   return (
     <div className="stack">
@@ -42,13 +39,9 @@ export default function CompanionDetail() {
         {p.bio && <p>{p.bio}</p>}
         <div>{c.services.map((s) => <span key={s.slug} className="tag">{s.name}</span>)}</div>
         <ProfileAiChat id={id} name={p.display_name} />
-        {needPlan ? (
-          <p className="need-plan" style={{ marginTop: '.8rem' }}>Choose a plan to message or book {p.display_name}. <Link to={plansLink}><b>See plans →</b></Link></p>
-        ) : <MessageButton id={id} name={p.display_name} plansLink={plansLink} chatRate={c.chat_rate_paise} />}
+        <MessageButton id={id} name={p.display_name} chatRate={c.chat_rate_paise} />
       </div>
-      {needPlan ? null : plan?.active && plan.requests_today >= plan.requests_per_day ? (
-        <div className="card need-plan" id="book">You've sent all {plan.requests_per_day} booking requests your plan allows today. Try again tomorrow, or <Link to={`/membership?need=requests&back=${encodeURIComponent(`/c/${id}`)}`}><b>upgrade your plan →</b></Link></div>
-      ) : c.accepting ? <div id="book"><BookingForm companion={c} id={id} /></div> : <div className="card muted">{p.display_name} isn't taking bookings right now.</div>}
+      {c.accepting ? <div id="book"><BookingForm companion={c} id={id} /></div> : <div className="card muted">{p.display_name} isn't taking bookings right now.</div>}
       <div className="card">
         <h2>Reviews</h2>
         {c.reviews.length === 0 && <p className="muted">No reviews yet.</p>}
@@ -79,28 +72,35 @@ function ProfileAiChat({ id, name }) {
   )
 }
 
-// Opening the chat needs a plan. Talking is paid per minute from the wallet at her rate (shown here).
-function MessageButton({ id, name, plansLink, chatRate }) {
+// Chat: free to open. Talking is paid per minute at her rate; with less than a minute in the wallet we first ask
+// the person to add ₹50, ₹100, ₹200 or ₹500 (each shows how many minutes it buys with her).
+function MessageButton({ id, name, chatRate }) {
   const nav = useNavigate()
   const act = useAction()
   const [params] = useSearchParams()
+  const [ask, setAsk] = useState(false)
+  const go = async () => {
+    const r = await post('/conversations/direct', { user_id: id })
+    nav(`/chats/${r.conversation_id}`)
+  }
   const open = () => act.run(async () => {
-    try {
-      const r = await post('/conversations/direct', { user_id: id })
-      nav(`/chats/${r.conversation_id}`)
-    } catch (e) {
-      if (e.status === 402) return nav(`${plansLink}&need=plan`)
-      throw e
-    }
+    const w = await get('/wallet/me')
+    if (chatRate && w.available_paise < chatRate) return setAsk(true)
+    await go()
   })
-  // came from "Message" on the public profile: open the chat straight away (once)
+  // came from "Message" on the public profile: carry on straight away (once)
   const opened = useRef(false)
   useEffect(() => { if (params.get('go') === 'message' && !opened.current) { opened.current = true; open() } }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div style={{ marginTop: '.8rem' }}>
       <button type="button" disabled={act.busy} onClick={open}>💬 Chat with {name}{chatRate ? ` · ${rupees(chatRate)}/min` : ''}</button>
       <span className="small muted" style={{ marginLeft: '.6rem' }}>Paid per minute from your wallet. Free while a booking with her is confirmed.</span>
-      {act.error && (/plan/i.test(act.error) ? <PlanHint error={act.error} /> : <Err>{act.error}</Err>)}
+      <Err>{act.error}</Err>
+      {ask && (
+        <RechargeModal title={`Chat with ${name}`} rate={chatRate} amounts={CHAT_PACKS} onClose={() => setAsk(false)}
+          intro={<p style={{ margin: 0 }}>Chatting with <b>{name}</b> costs <b>{rupees(chatRate)} a minute</b>. You only pay for the minutes you chat, after she accepts.</p>}
+          onDone={() => { setAsk(false); act.run(go) }} />
+      )}
     </div>
   )
 }
@@ -118,7 +118,7 @@ function BookingForm({ companion, id }) {
   const [publicOk, setPublicOk] = useState(false)
   const [filmingOk, setFilmingOk] = useState(false)
   const [slots, slotErr] = useLoad(() => get(`/companions/${id}/slots?day=${day}`), [id, day])
-  const [wallet] = useLoad(() => get('/wallet/me'))
+  const [wallet, , reloadWallet] = useLoad(() => get('/wallet/me'))
   const act = useAction()
 
   const svc = companion.services.find((s) => s.slug === service)
@@ -128,13 +128,18 @@ function BookingForm({ companion, id }) {
   const fits = (s, h) => Array.from({ length: h * 2 }, (_, i) => hhmmPlus(s, i / 2)).every((t) => free.has(t))
   const hourOptions = Array.from({ length: companion.max_hours - companion.min_hours + 1 }, (_, i) => companion.min_hours + i)
 
-  const submit = (e) => {
-    e.preventDefault()
+  const [confirm, setConfirm] = useState(false)
+  const [topUp, setTopUp] = useState(null)
+  const total = companion.hourly_rate_paise * hours
+  const name = companion.profile?.display_name || 'the companion'
+  const submit = (e) => { e.preventDefault(); reloadWallet(); setConfirm(true) }   // first: tell them what it costs (fresh balance)
+  const send = () => {
     act.run(async () => {
       const b = await post('/bookings', {
         companion_id: id, activity_slug: service, day, start, hours, ...placeBody(place), note: note || null,
         public_place_confirmed: publicOk, filming_ok: filmingOk,
       })
+      setConfirm(false)
       nav(`/my-bookings/${b.booking_id}`)
     })
   }
@@ -187,16 +192,43 @@ function BookingForm({ companion, id }) {
       )}
       <label>Message to the companion (optional)<textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></label>
       {start && <p><b>{start} to {hhmmPlus(start, hours)}</b> ({hours} hour{hours > 1 ? 's' : ''}) on {dayLabel(day)} · Total <b>{rupees(companion.hourly_rate_paise * hours)}</b> ({hours} × {rupees(companion.hourly_rate_paise)})</p>}
-      {start && wallet && (() => {
-        const total = companion.hourly_rate_paise * hours
-        const short = total - wallet.available_paise
-        return short > 0
-          ? <p className="need-plan">Your wallet has {rupees(wallet.available_paise) || '₹0'}. Recharge at least <b>{rupees(short)}</b> to send this request. <Link to={`/wallet?need=${short}&back=${encodeURIComponent(`/c/${id}#book`)}`}><b>Recharge →</b></Link></p>
-          : <p className="small muted">{rupees(total)} will be <b>held</b> from your wallet (you have {rupees(wallet.available_paise)}). It is paid only if she accepts, and comes back if she declines or doesn't answer within 24 hours.</p>
+      <button disabled={act.busy || !start || !service}>Continue →</button>
+      {confirm && (() => {
+        const have = wallet?.available_paise || 0
+        const short = total - have
+        return (
+          <Modal title="Booking cost" onClose={() => setConfirm(false)}>
+            <div className="stack">
+              <p style={{ margin: 0 }}>Booking <b>{name}</b> for <b>{svc?.name}</b> will cost you <b>{rupees(total)}</b>.</p>
+              <table className="cost-table"><tbody>
+                <tr><td>When</td><td>{dayLabel(day)}, {start} to {hhmmPlus(start, hours)}</td></tr>
+                <tr><td>Rate</td><td>{rupees(companion.hourly_rate_paise)} an hour × {hours} hour{hours > 1 ? 's' : ''}</td></tr>
+                <tr className="total"><td>Total</td><td>{rupees(total)}</td></tr>
+                <tr><td>Your wallet</td><td>{rupees(have) || '₹0'}</td></tr>
+              </tbody></table>
+              {short > 0 ? (
+                <>
+                  <p className="need-plan" style={{ margin: 0 }}>{rupees(total)} − {rupees(have) || '₹0'} in your wallet = add <b>{rupees(short)}</b> to send this request.
+                    {short < 5000 && <> The smallest recharge is ₹50, so ₹50 will be added.</>}</p>
+                  <button onClick={() => setTopUp(Math.max(5000, short))}>Add {rupees(Math.max(5000, short))} and continue</button>
+                </>
+              ) : (
+                <>
+                  <p className="small muted" style={{ margin: 0 }}>{rupees(total)} will be <b>held</b> from your wallet now. It is paid only if {name} accepts, and comes back to your wallet if she declines or doesn't answer within 24 hours.</p>
+                  <button disabled={act.busy} onClick={send}>{act.busy ? 'Sending…' : `Confirm and send request · ${rupees(total)}`}</button>
+                </>
+              )}
+              <Err>{act.error}</Err>
+              <button type="button" className="ghost" onClick={() => setConfirm(false)}>Cancel</button>
+            </div>
+          </Modal>
+        )
       })()}
-      <button disabled={act.busy || !start || !service}>Send booking request</button>
-      {act.error && /recharge/i.test(act.error) && <p className="need-plan small"><Link to={`/wallet?back=${encodeURIComponent(`/c/${id}#book`)}`}><b>Recharge the wallet →</b></Link></p>}
-      {act.error && !/recharge/i.test(act.error) && /plan|limit|request/i.test(act.error) && <PlanHint error={act.error} />}
+      {topUp && (
+        <RechargeModal title={`Add ${rupees(topUp)} for this booking`} amounts={[topUp]}
+          intro={<p style={{ margin: 0 }}>{rupees(companion.hourly_rate_paise)} an hour × {hours} hour{hours > 1 ? 's' : ''} = <b>{rupees(total)}</b>. Your wallet has {rupees(wallet?.available_paise) || '₹0'}, so you need <b>{rupees(topUp)}</b> more.</p>}
+          onClose={() => setTopUp(null)} onDone={() => { setTopUp(null); reloadWallet() }} />
+      )}
       <Err>{act.error}</Err>
     </form>
   )

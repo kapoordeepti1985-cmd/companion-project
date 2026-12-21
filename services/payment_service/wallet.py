@@ -24,7 +24,7 @@ from . import razorpay
 
 log = logging.getLogger("wallet")
 router = APIRouter()
-MIN_RECHARGE, MAX_RECHARGE = 10_000, 10_000_000      # ₹100 to ₹1,00,000
+MIN_RECHARGE, MAX_RECHARGE = 5_000, 10_000_000       # ₹50 to ₹1,00,000
 DEFAULT_RATES = {"chat_rate_min_paise": 500, "chat_rate_max_paise": 5000, "chat_rate_default_paise": 1000}
 
 

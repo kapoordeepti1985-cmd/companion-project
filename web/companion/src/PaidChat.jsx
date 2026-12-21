@@ -2,13 +2,13 @@
 // online; she has a minute to accept; then a running timer that turns red in the last minute. The server takes one
 // minute at a time from the wallet and ends the chat if either person leaves; this bar only shows it.
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { get, post } from '@shared/api.js'
 import { useAuth } from '@shared/auth.jsx'
 import { rupees } from '@shared/format.js'
 import { Err, useAction } from '@shared/ui.jsx'
 import * as ws from '@shared/ws.js'
 import { StatusDot } from '@shared/presence.jsx'
+import { CHAT_PACKS, RechargeModal } from './Wallet.jsx'
 
 const fmt = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
 
@@ -19,6 +19,7 @@ export default function PaidChatBar({ conv, onLock, tick }) {
   const [offset, setOffset] = useState(0)
   const [, setNow] = useState(Date.now())
   const [ended, setEnded] = useState(null)
+  const [ask, setAsk] = useState(false)
   const act = useAction()
   const take = (x) => { setSt(x); if (x?.server_time) setOffset(new Date(x.server_time).getTime() - Date.now()) }
   const load = useCallback(() => get(`/conversations/${id}/session`).then(take).catch(() => {}), [id])
@@ -38,7 +39,11 @@ export default function PaidChatBar({ conv, onLock, tick }) {
   const now = Date.now() + offset
   const other = conv.other_name || 'She'
   const why = ended && endText(ended, other, isSeeker)
-  const back = encodeURIComponent(`/chats/${id}`)
+  const recharge = ask && (
+    <RechargeModal title={`Chat with ${other}`} rate={st.rate_paise} amounts={CHAT_PACKS} onClose={() => setAsk(false)}
+      intro={<p style={{ margin: 0 }}>Chatting with <b>{other}</b> costs <b>{rate} a minute</b>.</p>}
+      onDone={() => { setAsk(false); load() }} />
+  )
   if (st.free) return <div className="paid-bar free">🎟️ <span>Chat is free while your booking is confirmed.</span></div>
   if (!isSeeker) {
     if (st.state === 'requested') {
@@ -64,6 +69,7 @@ export default function PaidChatBar({ conv, onLock, tick }) {
         <div className="grow"><b>Waiting for {other} to accept…</b> <span className="small muted">· {rate}/min. Nothing is charged until she accepts.</span></div>
         <button className="ghost small" disabled={act.busy} onClick={() => act.run(async () => take(await post(`/conversations/${id}/session/end`)))}>Cancel</button>
         <Err>{act.error}</Err>
+        {recharge}
       </div>
     )
   }
@@ -78,9 +84,10 @@ export default function PaidChatBar({ conv, onLock, tick }) {
           {!can && <div className="small" style={{ color: 'var(--bad)' }}>Not enough in your wallet for one minute.</div>}
           {can && cs !== 'online' && <div className="small muted">{cs === 'busy' ? `${other} is in another chat. Try again in a few minutes.` : `${other} is offline. Try again when she's online.`}</div>}</div>
         {!can
-          ? <Link to={`/wallet?need=${st.rate_paise - st.available_paise}&back=${back}`}><button>Recharge to chat</button></Link>
+          ? <button onClick={() => setAsk(true)}>Add money to chat</button>
           : <button disabled={act.busy || cs !== 'online'} onClick={() => act.run(async () => { setEnded(null); take(await post(`/conversations/${id}/session/start`)) })}>💬 Request chat</button>}
         <Err>{act.error}</Err>
+        {recharge}
       </div>
     )
   }
@@ -91,7 +98,8 @@ export default function PaidChatBar({ conv, onLock, tick }) {
       <span className="paid-timer" aria-label={`${fmt(secs)} left`}>⏱ {fmt(secs)}</span>
       <div className="grow"><b>{rate}/min</b> <span className="small muted">· {st.minutes_billed} min so far</span>
         {low && <div className="small" style={{ color: 'var(--bad)' }}><b>Less than a minute left.</b> Recharge to keep chatting.</div>}</div>
-      {low && <Link to={`/wallet?back=${back}`}><button>Recharge</button></Link>}
+      {low && <button onClick={() => setAsk(true)}>Recharge</button>}
+      {recharge}
       <button className="ghost small" disabled={act.busy} onClick={() => act.run(async () => take(await post(`/conversations/${id}/session/end`)))}>End chat</button>
       <Err>{act.error}</Err>
     </div>

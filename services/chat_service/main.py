@@ -466,9 +466,6 @@ def start_session(conv_id: uuid.UUID, user: CurrentUser = Depends(current_user))
         raise HTTPException(410, "This chat is closed")
     if _current_session(conv_id):
         return _session_view(conv_id, c, user)
-    st = internal.get(settings.payment_url, f"/internal/membership/{user.user_id}")
-    if not st["active"]:
-        raise HTTPException(402, "You need an active plan to chat. Choose a plan to continue.")
     companion = _other(c, user.user_id)
     name = _name(companion)
     status = status_of(companion)
@@ -480,7 +477,7 @@ def start_session(conv_id: uuid.UUID, user: CurrentUser = Depends(current_user))
     w = internal.get(settings.payment_url, f"/internal/wallet/{user.user_id}")
     if w["available_paise"] < rate:
         short = rate - w["available_paise"]
-        raise HTTPException(402, f"Your wallet needs at least one minute ({rate / 100:,.0f} rupees). "
+        raise HTTPException(402, f"Your wallet needs at least one minute (₹{rate / 100:,.0f}). "
                                  f"Please recharge at least ₹{short / 100:,.0f}.")
     s, sid, t = get_store(), new_id(), now()
     s.insert("chat_sessions", {"session_id": sid, "conversation_id": conv_id, "seeker_id": user.user_id, "companion_id": companion,
@@ -730,8 +727,8 @@ def booking_conversation(body: BookingConvIn):
 
 @app.post("/conversations/direct")
 def start_direct(body: DirectIn, user: CurrentUser = Depends(current_user)):
-    """Companion app: open the chat with a companion (needs an active plan). Talking is paid per minute
-    from the wallet, at the companion's own rate; see /conversations/{id}/session."""
+    """Companion app: open the chat with a companion. Free to open (sign-up is free, no plan needed); talking is
+    paid per minute from the wallet at the companion's own rate, see /conversations/{id}/session."""
     if user.app != "companion" or user.role != "seeker":
         raise HTTPException(403, "Only people booking companions can start a chat")
     s = get_store()
@@ -752,13 +749,6 @@ def start_direct(body: DirectIn, user: CurrentUser = Depends(current_user)):
                 return {"conversation_id": str(found["conversation_id"]), "created": False, "spent": 0}
             time.sleep(0.1)
         raise HTTPException(409, "Please try again")
-    try:  # an active plan is needed; the chat itself is paid per minute from the wallet
-        st = internal.get(settings.payment_url, f"/internal/membership/{user.user_id}")
-        if not st["active"]:
-            raise HTTPException(402, "You need an active plan to message companions. Choose a plan to continue.")
-    except HTTPException:
-        s.delete("conversations_by_ref", {"ref_id": ref})   # no plan: undo the claim
-        raise
     names = internal.post(settings.profile_url, "/internal/profiles/batch", {"ids": [str(user.user_id), str(body.user_id)]})
     made = create_conversation(ConvIn(app="companion", kind="direct", ref_id=ref, members=[
         Member(user_id=user.user_id, name=names.get(str(user.user_id), {}).get("display_name", "")),

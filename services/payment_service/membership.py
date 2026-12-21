@@ -321,16 +321,17 @@ def internal_status(user_id: uuid.UUID):
     return status_for(user_id)
 
 
+FREE_REQUESTS_PER_DAY = 5   # booking requests a day without a plan (stops spam; each request also needs the money)
+
+
 @router.post("/internal/membership/{user_id}/use-request", dependencies=[Depends(require_internal)])
 def use_request(user_id: uuid.UUID):
-    m = active_membership(user_id)
-    if not m:
-        raise HTTPException(402, "You need an active plan to send booking requests. Choose a plan to continue.")
-    limit = m.get("requests_per_day") or 0
+    m = active_membership(user_id)   # a plan is optional now: sign-up is free and the wallet pays
+    limit = (m.get("requests_per_day") or 0) if m else FREE_REQUESTS_PER_DAY
     s, day = get_store(), _today()
     used = requests_today(user_id)
     if used >= limit:
-        raise HTTPException(429, f"You've sent {used} booking request{'s' if used != 1 else ''} today, the limit on your plan. Try again tomorrow or upgrade your plan.")
+        raise HTTPException(429, f"You've sent {used} booking request{'s' if used != 1 else ''} today, the daily limit. Please try again tomorrow.")
     s.insert("request_counts", {"user_id": user_id, "day": day, "count": used + 1})
     return {"requests_today": used + 1, "requests_per_day": limit}
 

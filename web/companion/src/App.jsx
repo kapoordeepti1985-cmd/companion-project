@@ -52,7 +52,7 @@ function Gate() {
   const isCompanion = user.role === 'companion'
   const links = isCompanion
     ? [['/', 'Dashboard'], ['/my-bookings', 'Bookings'], ['/chats', 'Chats'], ['/wallet', 'Earnings'], ['/profile', 'Profile']]
-    : [['/', 'Explore'], ['/my-bookings', 'My bookings'], ['/chats', 'Chats'], ['/ai-chats', 'AI Saathi'], ['/membership', 'Membership'], ['/wallet', 'Wallet'], ['/profile', 'Profile']]
+    : [['/', 'Explore'], ['/my-bookings', 'My bookings'], ['/chats', 'Chats'], ['/membership', 'Membership'], ['/wallet', 'Wallet'], ['/profile', 'Profile']]
   return (
     <Shell title={site.brand} links={links} extra={<><OnlineSwitch />{isCompanion && <ChatRequests />}</>}>
       <Routes>

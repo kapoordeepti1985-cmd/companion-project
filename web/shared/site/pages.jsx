@@ -241,7 +241,7 @@ function MembershipPlans({ site }) {
       <div className="lp-wrap">
         <p className="lp-kicker">Membership</p>
         <h2 className="lp-h2">Choose your plan</h2>
-        <p className="lp-lead">Browsing profiles is free. A plan lets you message companions and send booking requests, and its price goes into your wallet. Chat is paid per minute from the wallet at each companion's own rate, and a booking takes rate × hours.</p>
+        <p className="lp-lead">Browsing and signing up are free. A plan is optional: its price goes into your wallet. Chat is paid per minute from the wallet at each companion's own rate, and a booking takes rate × hours.</p>
         <PlanCards plans={data.plans} pickLabel={user ? 'Choose plan' : 'Sign up to choose'} onPick={() => nav(user ? '/membership' : '/signin?role=seeker')} />
       </div>
     </section>
@@ -857,51 +857,37 @@ function Discover({ site }) {
   )
 }
 
-// Book / Message on a profile: not signed in → sign in (then come back here);
-// signed in without a plan → Membership page (then come back here); with a plan → go ahead.
+// Book / Message on a profile: not signed in → sign in (free; then come back here); signed in → go ahead.
+// Sign-up is free: the profile page shows the cost (booking total, or the chat rate) and asks for money there.
 function ProfileActions({ site, id, uid, name }) {
   const { user } = useAuth()
   const nav = useNavigate()
   const [params, setParams] = useSearchParams()
-  const [plan, setPlan] = useState(undefined) // undefined = checking, null = none
   const [note, setNote] = useState('')
   const here = `/discover/${id}`
-  useEffect(() => {
-    if (!user || user.role !== 'seeker') { setPlan(null); return }
-    let live = true
-    get('/memberships/me').then((m) => live && setPlan(m)).catch(() => live && setPlan(null))
-    return () => { live = false }
-  }, [user?.user_id]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Checks, in order: 1) signed in  2) plan active  3) booking requests left today. Money is checked on the next page.
   const act = async (what) => {
     const back = encodeURIComponent(`${here}?go=${what}`)
     if (!user) return nav(`/signin?role=seeker&next=${back}`)
     if (user.role !== 'seeker') return setNote('You are signed in as a companion. Booking and messaging are for people who book companions.')
-    if (plan === undefined) return
-    if (!plan?.active) return nav(`/membership?need=plan&back=${back}`)
     if (!uid) return setNote(`This profile can't take requests yet. Open Explore to message and book companions.`)
-    if (what === 'book') {
-      if (plan.requests_today >= plan.requests_per_day) return nav(`/membership?need=requests&back=${back}`)
-      return nav(`/c/${uid}#book`)
-    }
-    return nav(`/c/${uid}?go=message`)   // chat is paid per minute from the wallet; the chat page shows the rate
+    if (what === 'book') return nav(`/c/${uid}#book`)
+    return nav(`/c/${uid}?go=message`)   // chat is paid per minute from the wallet; that page asks for money if needed
   }
   // coming back after signing in: carry on with what they clicked
   const go = params.get('go')
   useEffect(() => {
-    if (go && user && plan !== undefined) { setParams({}, { replace: true }); act(go) }
-  }, [go, user?.user_id, plan]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (go && user) { setParams({}, { replace: true }); act(go) }
+  }, [go, user?.user_id]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <div className="lp-ctas lp-profile-ctas">
         <button type="button" className="lp-btn" onClick={() => act('book')}>Send a booking request →</button>
         <button type="button" className="lp-btn lp-btn-ghost" onClick={() => act('message')}>💬 Message</button>
       </div>
-      {!user && <p className="lp-small lp-muted">Browsing is free. Sign in and choose a plan to message or book.</p>}
+      {!user && <p className="lp-small lp-muted">Browsing and signing up are free. You pay only for chat minutes and bookings, from your wallet.</p>}
       {user?.role === 'seeker' && plan === null && <p className="lp-small lp-muted">You need a plan to message or book. <Link to={`/membership?back=${encodeURIComponent(here)}`}><b>See plans →</b></Link></p>}
       {user?.role === 'seeker' && plan && !plan.active && <p className="lp-small lp-muted">You need a plan to message or book. <Link to={`/membership?back=${encodeURIComponent(here)}`}><b>See plans →</b></Link></p>}
-      {user?.role === 'seeker' && plan?.active && <p className="lp-small lp-muted">{plan.membership.plan_name} plan · wallet ₹{Math.floor((plan.wallet_available_paise || 0) / 100).toLocaleString('en-IN')} · {plan.requests_per_day - plan.requests_today} booking requests left today</p>}
-      {note && <p className="lp-note-box">{note} {plan?.active && <Link to="/"><b>Open Explore →</b></Link>}</p>}
+      {note && <p className="lp-note-box">{note} {user && <Link to="/"><b>Open Explore →</b></Link>}</p>}
     </>
   )
 }

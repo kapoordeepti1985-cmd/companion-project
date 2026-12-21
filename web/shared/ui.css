@@ -294,3 +294,13 @@ input[readonly] { background: #f7f6fa; color: var(--muted); }
 .chat-req .row { justify-content: center; gap: .6rem; margin-top: .6rem; }
 .chat-req button.accept { background: #16a34a; } .chat-req button.decline { background: #fff; color: #dc2626; border: 1px solid #fecaca; }
 .paid-bar.waiting { background: #fffbeb; border-color: #fde68a; }
+/* recharge pop-up packs (₹50 / ₹100 / ₹200 / ₹500) */
+.recharge-packs { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: .6rem; }
+.recharge-pack { display: flex; flex-direction: column; align-items: center; gap: .15rem; padding: .9rem .5rem; border-radius: 14px;
+  background: #fff; color: #0f172a; border: 1.5px solid #e2e8f0; position: relative; }
+.recharge-pack b { font-size: 1.25rem; } .recharge-pack span { font-size: .8rem; color: #64748b; font-weight: 500; }
+.recharge-pack:hover { border-color: var(--brand, #c026d3); }
+.recharge-pack.hot { border-color: var(--brand, #c026d3); background: #fdf4ff; }
+.recharge-pack em { position: absolute; top: -.6rem; font-style: normal; font-size: .68rem; font-weight: 700; background: var(--brand, #c026d3); color: #fff; padding: .05rem .45rem; border-radius: 999px; }
+.cost-table { width: 100%; border-collapse: collapse; } .cost-table td { padding: .45rem 0; border-bottom: 1px solid #f1f5f9; }
+.cost-table td:last-child { text-align: right; font-weight: 600; } .cost-table tr.total td { font-size: 1.1rem; border-bottom: 0; }

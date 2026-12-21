@@ -41,7 +41,7 @@ def test_plan_and_recharge_fill_the_wallet(clients):
     u, plan = _plan_buyer(clients, "wal1@test.in")
     w = pay.get("/wallet/me", headers=H(u)).json()
     assert w["balance_paise"] == plan["price_paise"] and w["ledger"][0]["kind"] == "plan"
-    assert pay.post("/wallet/recharge", json={"amount_paise": 5000, "test_card_last4": "4242"}, headers=H(u)).status_code == 422  # min ₹100
+    assert pay.post("/wallet/recharge", json={"amount_paise": 4900, "test_card_last4": "4242"}, headers=H(u)).status_code == 422  # min ₹50
     assert pay.post("/wallet/recharge", json={"amount_paise": 50000, "test_card_last4": "0002"}, headers=H(u)).status_code == 402
     r = pay.post("/wallet/recharge", json={"amount_paise": 50000, "test_card_last4": "4242"}, headers=H(u)).json()
     assert r["balance_paise"] == plan["price_paise"] + 50000
@@ -263,3 +263,29 @@ def test_chat_request_missed_declined_and_companion_leaving(clients, monkeypatch
     assert pay.get("/wallet/me", headers=H(u)).json()["available_paise"] == before
     assert "chat_ended_left" in [n["kind"] for n in chat.get("/notifications", headers=H(u)).json()]
     assert pay.get("/wallet/me", headers=H(comp)).json()["balance_paise"] == 0     # her share was taken back
+
+
+def test_free_sign_up_no_plan_needed_to_book_or_chat(clients, monkeypatch):
+    """Sign-up is free: with no plan, a person recharges the wallet (from ₹50) and can book and chat."""
+    b, pay, chat = clients["booking_service"], clients["payment_service"], clients["chat_service"]
+    from chat_service import main as cm
+    comp = _companion(clients, "walc8@test.in", "Tara", 100000, chat_rate=1000)
+    u = sign_up(clients, "companion", "wal9@test.in", "seeker", "Free")
+    assert not pay.get("/memberships/me", headers=H(u)).json()["active"]
+    assert pay.post("/wallet/recharge", json={"amount_paise": 5000, "test_card_last4": "4242"}, headers=H(u)).status_code == 200
+    # chat: ₹50 is five minutes at ₹10/min
+    monkeypatch.setattr(cm, "is_connected", lambda uid: True)
+    chat.put("/chat/availability", json={"online": True}, headers=H(comp))
+    conv = chat.post("/conversations/direct", json={"user_id": comp["user"]["user_id"]}, headers=H(u)).json()["conversation_id"]
+    st = chat.get(f"/conversations/{conv}/session", headers=H(u)).json()
+    assert st["minutes_left"] == 5
+    assert chat.post(f"/conversations/{conv}/session/start", headers=H(u)).json()["state"] == "requested"
+    chat.post(f"/conversations/{conv}/session/end", headers=H(u))
+    # booking: ₹1,000 needed, the message says how much more
+    base = {"companion_id": comp["user"]["user_id"], "day": DAY, "activity_slug": "coffee_conversation", "public_place_confirmed": True,
+            "place_name": "Cafe", "place_address": "Shop 4, Great India Place", "place_area": "Sector 18",
+            "place_city": "Noida", "place_pincode": "201301", "start": "15:00", "hours": 1}
+    r = b.post("/bookings", headers=H(u), json=base)
+    assert r.status_code == 402 and "₹950" in r.json()["detail"]
+    pay.post("/wallet/recharge", json={"amount_paise": 95000, "test_card_last4": "4242"}, headers=H(u))
+    assert b.post("/bookings", headers=H(u), json=base).status_code == 200

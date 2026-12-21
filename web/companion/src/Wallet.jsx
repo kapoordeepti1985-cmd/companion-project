@@ -1,5 +1,5 @@
 // Wallet: balance, money held for booking requests, recharge, and every entry (the log).
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { get, post } from '@shared/api.js'
 import { useAuth } from '@shared/auth.jsx'
@@ -10,9 +10,10 @@ import { TestCard } from './Membership.jsx'
 import { TransactionList } from './Transactions.jsx'
 import { site } from './site.js'
 
-const PACKS = [10000, 20000, 50000, 100000, 200000, 500000]
+const PACKS = [5000, 10000, 20000, 50000, 100000, 200000, 500000]
+export const CHAT_PACKS = [5000, 10000, 20000, 50000]   // ₹50, ₹100, ₹200, ₹500: asked when starting a chat
 export const LEDGER = {
-  recharge: ['💳', 'Recharge'], plan: ['⭐', 'Plan'], chat: ['💬', 'Chat'], chat_earning: ['💰', 'Chat earning'],
+  recharge: ['💳', 'Recharge'], chat_refund: ['↩️', 'Chat minute refunded'], plan: ['⭐', 'Plan'], chat: ['💬', 'Chat'], chat_earning: ['💰', 'Chat earning'],
   booking_hold: ['⏳', 'Held for booking request'], booking_release: ['↩️', 'Returned'], booking: ['📅', 'Booking paid'],
   refund: ['↩️', 'Refund'], payout: ['🏦', 'Paid out to UPI'], admin: ['🛠️', 'Adjusted by admin'],
 }
@@ -81,9 +82,9 @@ export default function Wallet() {
           <div className="wallet-packs">
             {PACKS.map((p) => <button key={p} type="button" className={need && p >= need && PACKS.find((x) => x >= need) === p ? 'wallet-pack hot' : 'wallet-pack'} disabled={act.busy} onClick={() => start(p)}>{rupees(p)}</button>)}
           </div>
-          <form className="row" onSubmit={(e) => { e.preventDefault(); const v = Math.round(Number(custom) * 100); if (v >= 10000) start(v) }}>
-            <label>Other amount (₹)<input type="number" min={100} max={100000} value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="e.g. 750" style={{ width: 160 }} /></label>
-            <button className="ghost" disabled={act.busy || Number(custom) < 100}>Recharge</button>
+          <form className="row" onSubmit={(e) => { e.preventDefault(); const v = Math.round(Number(custom) * 100); if (v >= 5000) start(v) }}>
+            <label>Other amount (₹)<input type="number" min={50} max={100000} value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="e.g. 750" style={{ width: 160 }} /></label>
+            <button className="ghost" disabled={act.busy || Number(custom) < 50}>Recharge</button>
           </form>
           <Err>{act.error}</Err>
         </div>
@@ -102,5 +103,55 @@ export default function Wallet() {
         </Modal>
       )}
     </div>
+  )
+}
+
+// Recharge pop-up used where money is needed: starting a chat (₹50 / ₹100 / ₹200 / ₹500, each with the minutes it
+// buys at her rate) or sending a booking request (the amount still missing). Razorpay when it is on, else the test card.
+export function RechargeModal({ title, intro, amounts, rate, onClose, onDone }) {
+  const [w, setW] = useState(null)
+  const [pick, setPick] = useState(null)
+  const [err, setErr] = useState(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { get('/wallet/me').then(setW).catch((e) => setErr(e.message)) }, [])
+  const done = (paise) => { onDone?.(paise) }
+  const choose = async (paise) => {
+    setErr(null)
+    if (w?.razorpay) {
+      setBusy(true)
+      try {
+        const o = await post('/wallet/recharge', { amount_paise: paise })
+        const res = await payWithRazorpay({ ...o.razorpay, name: site.brand })
+        await post('/wallet/recharge/verify', { order_id: o.order_id, ...res })
+        done(paise)
+      } catch (e) { setErr(e.message) } finally { setBusy(false) }
+    } else setPick(paise)
+  }
+  return (
+    <Modal title={pick ? `Add ${rupees(pick)} to your wallet` : title} onClose={onClose}>
+      {!w ? (err ? <Err>{err}</Err> : <Loading />) : pick ? (
+        <TestCard plan={{ price_paise: pick }} onBack={() => setPick(null)} pay={async (last4) => {
+          await post('/wallet/recharge', { amount_paise: pick, test_card_last4: last4 })
+          done(pick)
+        }} />
+      ) : (
+        <div className="stack">
+          {intro && <div>{intro}</div>}
+          <p className="small muted" style={{ margin: 0 }}>Your wallet: <b>{rupees(w.available_paise) || '₹0'}</b>. Choose an amount to add:</p>
+          {!w.razorpay && !w.test_payments && <p className="warn">Online payments are not switched on yet.</p>}
+          <div className="recharge-packs">
+            {amounts.map((p, i) => (
+              <button key={p} type="button" className={i === 1 && amounts.length > 2 ? 'recharge-pack hot' : 'recharge-pack'} disabled={busy} onClick={() => choose(p)}>
+                <b>{rupees(p)}</b>
+                {rate ? <span>{Math.floor((p + (w.available_paise || 0)) / rate)} min chat</span> : null}
+                {i === 1 && amounts.length > 2 && <em>Popular</em>}
+              </button>
+            ))}
+          </div>
+          {w.test_payments && <p className="test-note small">🧪 Test mode: no real money is taken.</p>}
+          <Err>{err}</Err>
+        </div>
+      )}
+    </Modal>
   )
 }

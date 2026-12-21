@@ -35,8 +35,8 @@ def test_plans_credits_and_limits(clients):
     plans = pay.get("/membership-plans").json()
     assert len(plans["plans"]) == 3 and plans["credits_per_chat"] == 1
 
-    # no plan: can't start a chat
-    assert chat.post("/conversations/direct", json={"user_id": cid}, headers=H(seeker)).status_code == 402
+    # sign-up is free: no plan needed to open a chat (talking is paid per minute from the wallet)
+    assert chat.post("/conversations/direct", json={"user_id": cid}, headers=H(seeker)).status_code == 200
 
     # admin makes a tiny plan: 1 credit, 1 request a day
     r = pay.post("/admin/plans", json={"name": "Trial", "price_paise": 9900, "days": 7, "credits": 1, "requests_per_day": 1,
@@ -47,9 +47,9 @@ def test_plans_credits_and_limits(clients):
     r = pay.post("/memberships/checkout", json={"plan_id": trial["plan_id"], "billing_name": "Neha", "pincode": "400001"}, headers=H(seeker))
     assert r.status_code == 200 and r.json()["credits"] == 1
 
-    # opening chats is free with a plan (talking is paid per minute from the wallet, see test_wallet)
+    # opening chats is free (talking is paid per minute from the wallet, see test_wallet); the chat opened before is reused
     r = chat.post("/conversations/direct", json={"user_id": cid}, headers=H(seeker)).json()
-    assert r["created"] and r["spent"] == 0
+    assert r["spent"] == 0
     again = chat.post("/conversations/direct", json={"user_id": cid}, headers=H(seeker)).json()
     assert again["conversation_id"] == r["conversation_id"]
     assert chat.post(f"/conversations/{r['conversation_id']}/messages", json={"body": "Hi!"}, headers=H(seeker)).status_code == 402
