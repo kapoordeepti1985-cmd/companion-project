@@ -1162,6 +1162,8 @@ CREATE TABLE IF NOT EXISTS site_settings (
   grievance_officer text,
   grievance_designation text,
   grievance_email text,
+  support_whatsapp text,
+  support_telegram text,
   updated_by uuid,
   updated_at timestamptz,
   _expires_at timestamptz,
@@ -1181,6 +1183,8 @@ ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS privacy_email text;
 ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS grievance_officer text;
 ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS grievance_designation text;
 ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS grievance_email text;
+ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS support_whatsapp text;
+ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS support_telegram text;
 ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS updated_by uuid;
 ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS updated_at timestamptz;
 ALTER TABLE site_settings ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
@@ -1715,6 +1719,16 @@ ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS refunded_paise bigint;
 ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS status text;
 ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
+CREATE TABLE IF NOT EXISTS favorites (
+  user_id uuid NOT NULL,
+  companion_id uuid NOT NULL,
+  created_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT favorites_pkey PRIMARY KEY (user_id, companion_id)
+);
+ALTER TABLE favorites ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE favorites ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
 CREATE TABLE IF NOT EXISTS chat_availability (
   user_id uuid NOT NULL,
   online boolean,
@@ -1944,6 +1958,10 @@ DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_chat_
 CREATE INDEX IF NOT EXISTS fk_chat_sessions_active_session_id_idx ON chat_sessions_active (session_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_chat_availability_user_id') THEN ALTER TABLE chat_availability ADD CONSTRAINT fk_chat_availability_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
 CREATE INDEX IF NOT EXISTS fk_chat_availability_user_id_idx ON chat_availability (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_favorites_user_id') THEN ALTER TABLE favorites ADD CONSTRAINT fk_favorites_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_favorites_user_id_idx ON favorites (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_favorites_companion_id') THEN ALTER TABLE favorites ADD CONSTRAINT fk_favorites_companion_id FOREIGN KEY (companion_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_favorites_companion_id_idx ON favorites (companion_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_ai_settings_updated_by') THEN ALTER TABLE ai_settings ADD CONSTRAINT fk_ai_settings_updated_by FOREIGN KEY (updated_by) REFERENCES users (user_id) ON DELETE SET NULL; END IF; END $$;
 CREATE INDEX IF NOT EXISTS fk_ai_settings_updated_by_idx ON ai_settings (updated_by);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_ai_chats_by_user_user_id') THEN ALTER TABLE ai_chats_by_user ADD CONSTRAINT fk_ai_chats_by_user_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;

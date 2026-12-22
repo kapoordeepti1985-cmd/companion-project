@@ -1,3 +1,5 @@
+import { useAuth } from '@shared/auth.jsx'
+import { SaveButton } from './Saved.jsx'
 import { brandSettings } from '@shared/brand.js'
 import { StatusDot, usePresence } from '@shared/presence.jsx'
 import PlacePicker, { EMPTY_PLACE } from './PlacePicker.jsx'
@@ -15,6 +17,7 @@ export default function CompanionDetail() {
   const nav = useNavigate()
   const [c, err] = useLoad(() => get(`/companions/${id}`), [id])
   const statusOf = usePresence([id])
+  const { user } = useAuth()
   const clickedRef = useRef(null)
   useEffect(() => {
     if (!c || clickedRef.current === id) return
@@ -36,7 +39,7 @@ export default function CompanionDetail() {
               <h1 style={{ margin: 0 }}>{p.display_name}{p.age ? `, ${p.age}` : ''} {p.is_verified && <span title="Verified" className="ok">✓</span>}</h1>
               <SafetyButton userId={id} name={p.display_name} onBlocked={() => nav('/')} />
             </div>
-            <StatusDot status={statusOf(id)} label />
+            <div className="row" style={{ gap: '.6rem' }}><StatusDot status={statusOf(id)} label />{user?.role === 'seeker' && <SaveButton id={id} name={p.display_name} />}</div>
             <p className="muted">{p.city}{p.languages?.length ? ` · Speaks ${p.languages.join(', ')}` : ''}</p>
             <p><b>{rupees(c.hourly_rate_paise)}</b> an hour · {c.min_hours} to {c.max_hours} hours ·{' '}
               {c.chat_rate_paise ? <><b>{rupees(c.chat_rate_paise)}</b>/min chat · </> : null}
@@ -119,6 +122,22 @@ function MessageButton({ id, name, chatRate, isAi }) {
           intro={<p style={{ margin: 0 }}>Chatting with <b>{name}</b> costs <b>{rupees(chatRate)} a minute</b>. You only pay for the minutes you chat, after she accepts.</p>}
           onDone={() => { setAsk(false); act.run(go) }} />
       )}
+    </div>
+  )
+}
+
+// The cancellation rules, with this booking's amounts, right where they confirm.
+function RefundRules({ policy, total }) {
+  const p = policy || { full_refund_hours: 24, late_refund_percent: 50 }
+  return (
+    <div className="refund-rules">
+      <b>If plans change</b>
+      <table className="cost-table"><tbody>
+        <tr><td>You cancel {p.full_refund_hours}+ hours before the start</td><td>{rupees(total)} back (100%)</td></tr>
+        <tr><td>You cancel less than {p.full_refund_hours} hours before</td><td>{rupees(Math.floor(total * p.late_refund_percent / 100))} back ({p.late_refund_percent}%)</td></tr>
+        <tr><td>She cancels, declines or doesn&apos;t answer</td><td>{rupees(total)} back (100%)</td></tr>
+      </tbody></table>
+      <span className="small muted">Refunds go back to your wallet. <Link to="/pricing">Full rules</Link></span>
     </div>
   )
 }
@@ -224,6 +243,7 @@ function BookingForm({ companion, id }) {
                 <tr className="total"><td>Total</td><td>{rupees(total)}</td></tr>
                 <tr><td>Your wallet</td><td>{rupees(have) || '₹0'}</td></tr>
               </tbody></table>
+              <RefundRules policy={companion.refund_policy} total={total} />
               {short > 0 ? (
                 <>
                   <p className="need-plan" style={{ margin: 0 }}>{rupees(total)} − {rupees(have) || '₹0'} in your wallet = add <b>{rupees(short)}</b> to send this request.

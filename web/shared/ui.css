@@ -383,3 +383,19 @@ input[readonly] { background: #f7f6fa; color: var(--muted); }
   .bk-card { flex-direction: column; align-items: flex-start; }
   .bk-right { width: 100%; flex-direction: row; align-items: center; justify-content: space-between; }
 }
+
+/* saved companions and availability chips */
+.fav-photo { position: relative; }
+.save-btn { display: inline-flex; align-items: center; gap: .35rem; background: #fff; color: #be123c; border: 1px solid #fecdd3; border-radius: 999px; padding: .3rem .7rem; font-weight: 600; font-size: .85rem; }
+.save-btn.on { background: #fff1f2; }
+.save-btn.small { position: absolute; top: .5rem; right: .5rem; padding: .3rem .45rem; box-shadow: 0 2px 8px rgba(0,0,0,.15); line-height: 1; }
+.avail-chips { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .35rem; }
+.avail-chip { font-size: .75rem; font-weight: 600; padding: .15rem .5rem; border-radius: 999px; background: #ecfdf5; color: #047857; }
+.refund-rules { background: #f8fafc; border-radius: 10px; padding: .7rem .8rem; display: flex; flex-direction: column; gap: .3rem; }
+.refund-rules .cost-table td { font-size: .85rem; }
+/* help button: WhatsApp / Telegram */
+.support-fab { position: fixed; right: 1rem; bottom: 1rem; z-index: 40; display: flex; flex-direction: column; align-items: flex-end; gap: .5rem; }
+.support-btn { display: inline-flex; align-items: center; gap: .4rem; border-radius: 999px; padding: .65rem 1rem; background: #16a34a; color: #fff; font-weight: 700; box-shadow: 0 8px 24px rgba(22,163,74,.35); border: 0; }
+.support-menu { background: #fff; color: #0f172a; border-radius: 14px; padding: .9rem; width: 250px; box-shadow: 0 16px 40px rgba(15,23,42,.2); display: flex; flex-direction: column; gap: .45rem; }
+.support-link { display: block; text-align: center; padding: .55rem; border-radius: 10px; font-weight: 700; color: #fff; text-decoration: none; }
+.support-wa { background: #25d366; } .support-tg { background: #229ed9; }

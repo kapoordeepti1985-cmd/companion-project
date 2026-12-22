@@ -727,13 +727,14 @@ const words = (site) => site.profileMode === 'dating'
   ? { liveTitle: ['People', 'Near You'], liveLead: 'Real people, real vibes. Singles near you who want to make a plan.', people: 'people', person: 'person', featured: ['People', 'near you'], discoverTitle: 'Meet people near you', discoverLead: 'Browse verified singles by city and interest. Like someone, and if they like you back, you can chat.', more: 'More people in', back: '← Everyone', joinFor: 'Would love to', cta: ['💗 Like', '/signin'], cta2: ['💬 Message', '/signin'], note: 'Chat opens only after you both like each other. Phone numbers stay hidden until you both choose to share.' }
   : { liveTitle: ['Live', 'Profiles'], liveLead: 'Real people. Real vibes. Verified companions ready for your next plan.', people: 'companions', person: 'companion', featured: ['Featured', 'companions'], discoverTitle: 'Find your companion', discoverLead: 'Browse verified companions by city, activity and price. Send a request; contact details stay hidden until they accept.', more: 'More companions in', back: '← All companions', joinFor: 'Happy to join you for', cta: ['Send a booking request →', '/signin?role=seeker'], cta2: ['💬 Message', '/signin?role=seeker'], note: 'Public places only. Phone numbers stay hidden until both of you choose to share.' }
 
-export function ProfileCard({ p, to, dating, note, badge, views }) {
+export function ProfileCard({ p, to, dating, note, badge, views, action }) {
   return (
     <Link to={to} className="lp-pcard">
       <div className="lp-pcard-img">
         <img src={img(p.photo, 420)} alt="" loading="lazy" />
         {p.online && <span className="lp-online" title="Online now" />}
         {badge ? <span className="lp-aibadge">{badge}</span> : p.verified && <span className="lp-vbadge">✓ Verified</span>}
+        {action}
       </div>
       <div className="lp-pcard-body">
         <b>{p.name}, {p.age}</b>

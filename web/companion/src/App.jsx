@@ -1,3 +1,4 @@
+import Saved from './Saved.jsx'
 import { brandSettings } from '@shared/brand.js'
 import { useEffect } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
@@ -72,7 +73,7 @@ function Gate() {
   const isCompanion = user.role === 'companion'
   const links = isCompanion
     ? [['/', 'Dashboard'], ['/my-bookings', 'Bookings'], ['/chats', 'Chats'], ['/wallet', 'Earnings'], ['/profile', 'Profile']]
-    : [['/', 'Explore'], ['/my-bookings', 'My bookings'], ['/chats', 'Chats'], ['/wallet', 'Wallet'], ['/profile', 'Profile']]
+    : [['/', 'Explore'], ['/saved', 'Saved'], ['/my-bookings', 'My bookings'], ['/chats', 'Chats'], ['/wallet', 'Wallet'], ['/profile', 'Profile']]
   return (
     <Shell title={site.brand} links={links} extra={<><OnlineSwitch />{isCompanion && <ChatRequests />}</>}>
       <Routes>
@@ -86,6 +87,7 @@ function Gate() {
         <Route path="/ai-chats" element={<AiHome />} />
         <Route path="/transactions" element={<Transactions />} />
         <Route path="/wallet" element={<Wallet />} />
+        {!isCompanion && <Route path="/saved" element={<Saved />} />}
         <Route path="/saathi-chat/:id" element={<AiChat />} />
         <Route path="/signin" element={<AfterSignIn />} />
         {!isCompanion && site.membership && <Route path="/membership" element={<Membership />} />}

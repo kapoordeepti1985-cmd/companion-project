@@ -1,3 +1,4 @@
+import { AvailabilityChips, SaveButton } from './Saved.jsx'
 import { StatusDot, usePresence, useLiveProfiles } from '@shared/presence.jsx'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -140,8 +141,11 @@ export default function Explore() {
               const cityName = c.city || cities?.find((x) => x.city_id === c.city_id)?.name || loc.city
               return (
                 <Link key={c.user_id} to={`/c/${c.user_id}`} className="card" style={{ textDecoration: 'none', color: 'inherit' }}>
-                  {c.cover_photo ? <img src={c.cover_photo} alt={c.display_name} style={{ width: '100%', aspectRatio: '3/4', objectFit: 'cover', borderRadius: 10 }} />
-                    : <Avatar name={c.display_name} size={80} />}
+                  <div className="fav-photo">
+                    {c.cover_photo ? <img src={c.cover_photo} alt={c.display_name} style={{ width: '100%', aspectRatio: '3/4', objectFit: 'cover', borderRadius: 10 }} />
+                      : <Avatar name={c.display_name} size={80} />}
+                    {user?.role === 'seeker' && <SaveButton id={c.user_id} name={c.display_name} small />}
+                  </div>
                   <div className="spread" style={{ marginTop: '.5rem' }}>
                     <b>{c.display_name} {c.is_verified && <span title="Verified">✓</span>}</b>
                   </div>
@@ -149,6 +153,7 @@ export default function Explore() {
                     <span className="small muted">{cityName ? `📍 ${cityName}` : ''}</span>
                     <span className="small muted">👁 {viewCount(c.user_id)}</span>
                   </div>
+                  <AvailabilityChips c={c} />
                   <div className="spread" style={{ marginTop: '.2rem' }}>
                     <StatusDot status={statusOf(c.user_id)} label />
                   </div>
@@ -163,7 +168,8 @@ export default function Explore() {
         <>
           <p className="muted" style={{ margin: '1rem 0' }}>{sample.length} companions{loc.city ? ` near ${loc.city}` : ''}</p>
           <div className="lp-pgrid">
-            {sample.slice(0, shown).map((p) => <ProfileCard key={p.id} p={p} to={p.uid ? `/c/${p.uid}` : `/discover/${p.id}`} note={loc.city ? 'near you' : null} badge={p.uid ? null : 'AI Preview'} views={viewCount(p.uid || p.id)} />)}
+            {sample.slice(0, shown).map((p) => <ProfileCard key={p.id} p={p} to={p.uid ? `/c/${p.uid}` : `/discover/${p.id}`} note={loc.city ? 'near you' : null} badge={p.uid ? null : 'AI Preview'} views={viewCount(p.uid || p.id)}
+              action={p.uid && user?.role === 'seeker' ? <SaveButton id={p.uid} name={p.name} small /> : null} />)}
           </div>
           {shown < sample.length && <div className="lp-center"><button className="lp-btn lp-btn-ghost" onClick={() => setShown(shown + 24)}>Show more</button></div>}
           <p className="small muted" style={{ marginTop: '1.5rem' }}>AI Preview profiles let you try chatting instantly. Every real booking is for platonic company in a public place.</p>

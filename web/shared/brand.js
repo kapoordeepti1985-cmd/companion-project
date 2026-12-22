@@ -91,6 +91,10 @@ export async function applyBrand(app, ...texts) {
   if (!merged.company_name && (merged.brand_name || defaultBrand)) merged.company_name = merged.brand_name || defaultBrand
   for (const k of ['privacy_email', 'grievance_email']) if (!merged[k] && merged.support_email) merged[k] = merged.support_email
   current = merged
+  if (!merged.support_phone) {   // no phone yet: drop "Phone: [optional phone number]." instead of showing the placeholder
+    const drop = (t) => t.split(' Phone: [optional phone number].').join('')
+    texts.forEach((t) => rewrite(t, drop))
+  }
   if (merged.hide_sample_profiles && texts[0]) texts[0].demoProfiles = null   // Admin → AI: "Hide AI profiles"
   if (Array.isArray(texts[0]?.helpline) && !merged.support_phone) {
     texts[0].helpline = texts[0].helpline.filter((h) => !String(h[0]).startsWith('['))   // no support phone yet: no row

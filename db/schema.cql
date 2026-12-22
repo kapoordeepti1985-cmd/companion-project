@@ -755,6 +755,8 @@ CREATE TABLE IF NOT EXISTS site_settings (
   grievance_officer      text,
   grievance_designation  text,
   grievance_email        text,
+  support_whatsapp       text,               -- number for the WhatsApp support button (digits, with country code)
+  support_telegram       text,               -- Telegram username for the support button
   updated_by             uuid,
   updated_at             timestamp
 );
@@ -1088,6 +1090,13 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
   end_reason        text,       -- 'ended' | 'balance' | 'idle' | 'closed' | 'cancelled' | 'declined' | 'missed' | 'companion_left' | 'seeker_left'
   refunded_paise    bigint,     -- given back when the companion left mid-minute
   status            text        -- 'requested' | 'active' | 'ended'
+);
+
+CREATE TABLE IF NOT EXISTS favorites (            -- companions a person saved (❤️ on the card)
+  user_id       uuid,
+  companion_id  uuid,
+  created_at    timestamp,
+  PRIMARY KEY (user_id, companion_id)
 );
 
 CREATE TABLE IF NOT EXISTS chat_availability (  -- a companion's "Online for chat" switch

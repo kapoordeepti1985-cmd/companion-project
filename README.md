@@ -357,6 +357,17 @@ Not tested:
 - There is no push notification to phones; notifications show while the app is open.
 - Booking expiry happens when a booking is next read, not on a timer. A slot held by an expired booking frees itself on the next booking attempt.
 
+### Saved companions, availability and help (Saathi)
+
+- **Saved (❤️):** people who book can save companions from any card or profile; **Saved** in the menu lists them.
+- **Availability chips:** listing cards show "Available today" / "This weekend" from the companion's free hours and bookings.
+- **Refund rules at checkout:** the booking cost pop-up shows the cancellation rules with this booking's amounts
+  (`CANCEL_FULL_REFUND_HOURS`, `LATE_CANCEL_REFUND_PERCENT`).
+- **Help button:** set a WhatsApp number and/or Telegram username in Admin → Website settings; a "Help" button then
+  appears on every page.
+- **Grievance page:** acknowledges complaints within 24 hours and resolves them within 15 days (IT Rules 2021), with the
+  appeal route to gac.gov.in. Fill the grievance officer's name, designation and email in Admin → Website settings.
+
 ### Backing up the database
 
 `db/postgres-schema.sql` is the full structure (every table). To save the data too, with Docker running:

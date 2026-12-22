@@ -184,6 +184,8 @@ const SETTINGS = [
   ['company_name', 'Company name', 'Legal name, e.g. "Example Technologies Pvt Ltd"'],
   ['support_email', 'Support email', ''],
   ['support_phone', 'Support phone', ''],
+  ['support_whatsapp', 'Support WhatsApp number', 'With country code, e.g. 919876543210. Shows a "Chat on WhatsApp" help button on every page'],
+  ['support_telegram', 'Support Telegram username', 'e.g. saathi_support. Adds "Chat on Telegram" to the help button'],
   ['registered_address', 'Registered address', ''],
   ['registered_pincode', 'Registered office pincode', 'The state fills in automatically'],
   ['registered_state', 'Registered office state', ''],

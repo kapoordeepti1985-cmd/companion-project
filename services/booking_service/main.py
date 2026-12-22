@@ -298,6 +298,8 @@ def list_companions(city_id: int, activity: str | None = None, gender: str | Non
             c = s.get("companion_profiles", {"user_id": r["user_id"]})
             item = jsonable(r)
             item["services"] = sorted(_approved_services(r["user_id"], c["activity_slugs"])) if c else [slug]
+            item.update(_availability_chips(r["user_id"]) if c and c.get("accepting") else
+                        {"available_today": False, "available_weekend": False})
             out.append(item)
     out.sort(key=lambda x: (-(x["rating_avg"] or 0), x["hourly_rate_paise"]))
     return out
@@ -320,6 +322,7 @@ def companion_detail(companion_id: uuid.UUID, user: CurrentUser = Depends(_compa
                           "rules": item.get("rules", {})})
     chat_rate = internal.get(settings.payment_url, f"/internal/wallet/rate/{companion_id}")["rate_paise"]
     return {"profile": p, "hourly_rate_paise": c["hourly_rate_paise"], "chat_rate_paise": chat_rate, "min_hours": c["min_hours"],
+            "refund_policy": refund_policy(),
             "max_hours": c["max_hours"], "accepting": c["accepting"], "services": services_,
             "rating_avg": (c["rating_sum"] / c["rating_count"]) if c["rating_count"] else None,
             "rating_count": c["rating_count"],
@@ -387,11 +390,51 @@ def _locked_blocks(companion_id, day) -> set[int]:
     return taken
 
 
-@app.get("/companions/{companion_id}/slots")
-def slots(companion_id: uuid.UUID, day: dt.date, user: CurrentUser = Depends(_companion_app)):
+def refund_policy() -> dict:
+    """The cancellation rules the cancel endpoint applies, so the booking form shows the same numbers."""
+    return {"full_refund_hours": settings.cancel_full_refund_hours, "late_refund_percent": settings.late_cancel_refund_percent,
+            "accept_hours": settings.booking_accept_hours}
+
+
+# ---------------- saved companions (favourites) ----------------
+
+@app.get("/favorites")
+def list_favorites(user: CurrentUser = Depends(_companion_app)):
+    """The companions this person saved, newest first, with what a listing card needs."""
+    s, out = get_store(), []
+    rows = sorted(s.select("favorites", {"user_id": user.user_id}), key=lambda x: x["created_at"], reverse=True)
+    people = internal.post(settings.profile_url, "/internal/profiles/batch", {"ids": [str(f["companion_id"]) for f in rows]}) if rows else {}
+    for f in rows:
+        c = s.get("companion_profiles", {"user_id": f["companion_id"]})
+        p = people.get(str(f["companion_id"]))
+        if not c or c.get("kyc_status") != "approved" or not p:
+            continue
+        out.append({"user_id": str(f["companion_id"]), "saved_at": f["created_at"].isoformat(),
+                    "display_name": p["display_name"], "cover_photo": p.get("cover_photo"), "city": p.get("city"),
+                    "is_verified": p.get("is_verified"), "rating_avg": c.get("rating_avg"),
+                    **(_availability_chips(f["companion_id"]) if c.get("accepting") else {"available_today": False, "available_weekend": False})})
+    return out
+
+
+@app.put("/favorites/{companion_id}")
+def add_favorite(companion_id: uuid.UUID, user: CurrentUser = Depends(_companion_app)):
+    if user.role != "seeker":
+        raise HTTPException(403, "Only people who book can save companions")
     c = get_store().get("companion_profiles", {"user_id": companion_id})
-    if not c or c["kyc_status"] != "approved":
+    if not c or c.get("kyc_status") != "approved":
         raise HTTPException(404, "Companion not found")
+    get_store().insert("favorites", {"user_id": user.user_id, "companion_id": companion_id, "created_at": now()}, if_not_exists=True)
+    return {"saved": True}
+
+
+@app.delete("/favorites/{companion_id}")
+def remove_favorite(companion_id: uuid.UUID, user: CurrentUser = Depends(_companion_app)):
+    get_store().delete("favorites", {"user_id": user.user_id, "companion_id": companion_id})
+    return {"saved": False}
+
+
+def _free_starts(companion_id, day: dt.date) -> list[int]:
+    """Start times (minutes after midnight) that can still be booked on this day."""
     earliest = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=settings.booking_lead_hours)
     taken = _locked_blocks(companion_id, day)
     free = []
@@ -401,7 +444,24 @@ def slots(companion_id: uuid.UUID, day: dt.date, user: CurrentUser = Depends(_co
             if m not in taken and _local_dt(day, m) >= earliest:
                 free.append(m)
             m += BLOCK
-    free = sorted(set(free))
+    return sorted(set(free))
+
+
+def _availability_chips(companion_id) -> dict:
+    """For listing cards: free today? free this weekend (the coming Saturday and Sunday)?"""
+    today = dt.datetime.now(TZ).date()
+    sat = today + dt.timedelta(days=(5 - today.weekday()) % 7)
+    weekend = [d for d in (sat, sat + dt.timedelta(days=1)) if d >= today] if today.weekday() != 6 else [today]
+    return {"available_today": bool(_free_starts(companion_id, today)),
+            "available_weekend": any(_free_starts(companion_id, d) for d in weekend)}
+
+
+@app.get("/companions/{companion_id}/slots")
+def slots(companion_id: uuid.UUID, day: dt.date, user: CurrentUser = Depends(_companion_app)):
+    c = get_store().get("companion_profiles", {"user_id": companion_id})
+    if not c or c["kyc_status"] != "approved":
+        raise HTTPException(404, "Companion not found")
+    free = _free_starts(companion_id, day)
     return {"day": day.isoformat(), "free_starts": [f"{m // 60:02d}:{m % 60:02d}" for m in free],
             "min_hours": c["min_hours"], "max_hours": c["max_hours"], "hourly_rate_paise": c["hourly_rate_paise"],
             "accepting": c["accepting"]}

@@ -1,3 +1,4 @@
+import SupportButton from '../SupportButton.jsx'
 import { BrandLogo } from './Logo.jsx'
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
@@ -46,6 +47,7 @@ export default function SiteLayout({ site, children }) {
         </div>
       </header>
       <main>{children}</main>
+      <SupportButton brand={site.brand} />
       <SiteFooter site={site} />
       <CookieConsent />
     </div>

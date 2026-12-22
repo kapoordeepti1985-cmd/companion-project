@@ -7,7 +7,7 @@ const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/apple-touch-icon.
 const SKIP_PREFIXES = [
   '/auth/', '/profiles/', '/site/', '/admin/', '/companions', '/services', '/bookings',
   '/payments/', '/wallet/', '/memberships/', '/membership-plans', '/conversations',
-  '/notifications', '/chat/', '/config', '/ai/', '/media/', '/ws', '/client-errors',
+  '/notifications', '/chat/', '/config', '/favorites', '/ai/', '/media/', '/ws', '/client-errors',
   '/activities', '/cities', '/verification', '/safety',
 ]
 

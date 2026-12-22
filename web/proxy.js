@@ -13,7 +13,7 @@ export const proxy = {
   '^/(discovery|swipes|likes|matches)(/|$|\\?)': svc(8003),
   '^/(conversations|notifications|config|chat)(/|$|\\?)': svc(8004),
   '^/ws': svc(8004, { ws: true }),
-  '^/(companions|services|bookings)(/|$|\\?)': svc(8005),
+  '^/(companions|services|bookings|favorites)(/|$|\\?)': svc(8005),
   '^/admin/(companions|service-approvals|disputes|bookings)': svc(8005),
   '^/payments/': svc(8006),
   '^/admin/(payments|payouts|refunds|plans|payment-settings|membership-orders|members|wallets)': svc(8006),

@@ -1,3 +1,4 @@
+import SupportButton from './SupportButton.jsx'
 import { BrandLogo } from './site/Logo.jsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
@@ -88,6 +89,7 @@ export default function Shell({ title, links, extra, children }) {
       </header>
       {toast && <div className="card" style={{ position: 'fixed', bottom: '1rem', right: '1rem', zIndex: 40, maxWidth: 320 }}>{toast}</div>}
       {children}
+      <SupportButton brand={title} />
     </div>
   )
 }

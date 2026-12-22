@@ -151,6 +151,8 @@ FOREIGN_KEYS = [
     ("chat_sessions", ("companion_id",), *U, "CASCADE"),
     ("chat_sessions_active", ("session_id",), "chat_sessions", ("session_id",), "CASCADE"),
     ("chat_availability", ("user_id",), *U, "CASCADE"),
+    ("favorites", ("user_id",), *U, "CASCADE"),
+    ("favorites", ("companion_id",), *U, "CASCADE"),
     # AI Saathi
     ("ai_settings", ("updated_by",), *U, "SET NULL"),
     ("ai_chats_by_user", ("user_id",), *U, "CASCADE"),

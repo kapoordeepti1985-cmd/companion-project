@@ -6,6 +6,7 @@ import datetime as dt
 import hashlib
 import os
 import random
+import re
 import uuid
 
 from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
@@ -787,7 +788,7 @@ SITE_FLAGS = ("signups_are_test",)
 SITE_FIELDS = ("brand_name", "company_name", "support_email", "support_phone", "registered_address",
                "registered_pincode", "registered_state",
                "postal_address", "jurisdiction_city", "privacy_email", "grievance_officer",
-               "grievance_designation", "grievance_email")
+               "grievance_designation", "grievance_email", "support_whatsapp", "support_telegram")
 APPS = ("dating", "companion")
 
 
@@ -805,6 +806,8 @@ class SiteSettingsIn(BaseModel):
     grievance_officer: str = Field("", max_length=80)
     grievance_designation: str = Field("", max_length=80)
     grievance_email: str = Field("", max_length=120)
+    support_whatsapp: str = Field("", max_length=20)
+    support_telegram: str = Field("", max_length=40)
 
 
 def _site_settings(app_name: str, admin: bool = False) -> dict:
@@ -843,6 +846,16 @@ def save_site_settings(body: SiteSettingsIn, admin: CurrentUser = Depends(requir
         if not found:
             raise HTTPException(400, "Registered pincode not found")
         values["registered_state"] = values["registered_state"] or found["state"]
+    wa = re.sub(r"[^\d]", "", values["support_whatsapp"])
+    if wa and len(wa) == 10:
+        wa = "91" + wa   # an Indian mobile number without the country code
+    if wa and not 11 <= len(wa) <= 15:
+        raise HTTPException(400, "WhatsApp number: enter the mobile number with country code, e.g. 919876543210")
+    values["support_whatsapp"] = wa
+    tg = values["support_telegram"].lstrip("@")
+    if tg and not re.fullmatch(r"[A-Za-z0-9_]{5,32}", tg):
+        raise HTTPException(400, "Telegram: enter the username, e.g. saathi_support")
+    values["support_telegram"] = tg
     for f in ("support_email", "privacy_email", "grievance_email"):
         v = values[f]
         if v and ("@" not in v or "." not in v.split("@")[-1]):
