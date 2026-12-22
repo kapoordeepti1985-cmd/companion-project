@@ -152,6 +152,7 @@ FOREIGN_KEYS = [
     ("chat_sessions_active", ("session_id",), "chat_sessions", ("session_id",), "CASCADE"),
     ("chat_availability", ("user_id",), *U, "CASCADE"),
     ("favorites", ("user_id",), *U, "CASCADE"),
+    ("deletion_requests", ("user_id",), *U, "CASCADE"),
     ("favorites", ("companion_id",), *U, "CASCADE"),
     # AI Saathi
     ("ai_settings", ("updated_by",), *U, "SET NULL"),
@@ -168,7 +169,7 @@ UNIQUES = [("booking_payments", ("payment_id",)), ("ai_personas", ("persona_id",
 # Rules the database itself enforces, whatever the code does.
 CHECKS = [
     ("users", "users_role_ck", "role IN ('member','seeker','companion','admin')"),
-    ("users", "users_status_ck", "status IN ('active','paused','suspended','banned','deleted')"),
+    ("users", "users_status_ck2", "status IN ('active','paused','suspended','banned','deleted','deactivated')"),
     ("users", "users_prefers_ck", "prefers IS NULL OR prefers IN ('women','men','anyone')"),
     ("users", "users_pincode_ck", "pincode IS NULL OR pincode ~ '^[1-9][0-9]{5}$'"),
     ("bookings", "bookings_status_ck", "status IN ('requested','accepted','paid','in_progress','completed','declined','expired','cancelled','no_show','disputed')"),
@@ -196,6 +197,7 @@ CHECKS = [
     ("wallet_recharges", "wallet_recharges_ck", "amount_paise > 0 AND status IN ('created','paid','failed')"),
     ("chat_sessions", "chat_sessions_ck2", "rate_paise > 0 AND minutes_billed >= 0 AND status IN ('requested','active','ended')"),
     ("chat_availability", "chat_availability_ck", "missed >= 0"),
+    ("deletion_requests", "deletion_requests_ck", "status IN ('pending','deleted','restored')"),
     ("companion_profiles", "companion_chat_rate_ck", "chat_rate_paise IS NULL OR chat_rate_paise > 0"),
     ("ai_personas", "ai_personas_age_ck", "age BETWEEN 21 AND 70"),
     ("ai_personas", "ai_personas_gender_ck", "gender IN ('female','male')"),
@@ -306,7 +308,7 @@ CREATE INDEX IF NOT EXISTS idx_site_visits_dedup ON site_visits (app, ip_address
 """
 
 # Old check rules that were replaced (a changed rule gets a new name, and the old one is removed here).
-DROPPED_CHECKS = [("chat_sessions", "chat_sessions_ck")]
+DROPPED_CHECKS = [("chat_sessions", "chat_sessions_ck"), ("users", "users_status_ck")]
 
 
 def _guard(name: str, sql: str) -> str:

@@ -370,10 +370,13 @@ Not tested:
 
 ### Deleting an account
 
-People delete their own account from Profile → "Delete my account" (Spark: Settings). Open bookings must be finished or
-cancelled and the wallet emptied first (support refunds what's left); companions wait until their earnings are paid
-out. The name, photos and profile text are removed, the person leaves every list and is signed out everywhere, and the
-email can be used again. Booking, payment and safety records are kept, without the name, as the law requires.
+People ask to delete their own account from Profile → "Delete my account" (Spark: Settings). Open bookings must be
+finished or cancelled and the wallet emptied first (support refunds what's left); companions wait until their earnings
+are paid out. The account is **deactivated** straight away: signed out everywhere, hidden from every list, and it can't
+sign in. Nothing is erased yet. An admin reviews it in Admin → People → Deletion requests and either presses
+**Delete for good** (name, photos and profile text erased, email free again; booking, payment and safety records kept
+without the name, as the law requires) or **Restore**. The person gets an email at each step; the first one says
+deletion usually happens within 7 days, so review the list at least weekly. Only an admin can delete an account.
 
 ### Backing up the database
 

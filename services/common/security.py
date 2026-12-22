@@ -66,6 +66,8 @@ def user_from_token(token: str) -> CurrentUser:
 
 _status_cache: dict = {}
 STATUS_CHECK_SECONDS = 30
+# 'deactivated': the person asked to delete the account; it is closed while an admin reviews the request.
+BLOCKED_STATUSES = ("suspended", "banned", "deleted", "deactivated")
 
 
 def _blocked(user_id: uuid.UUID) -> bool:
@@ -80,7 +82,7 @@ def _blocked(user_id: uuid.UUID) -> bool:
         row = get_store().get("users", {"user_id": user_id})
     except Exception:
         return hit[0] if hit else False
-    blocked = bool(row) and row.get("status") in ("suspended", "banned", "deleted")
+    blocked = bool(row) and row.get("status") in BLOCKED_STATUSES
     _status_cache[user_id] = (blocked, time.monotonic())
     return blocked
 

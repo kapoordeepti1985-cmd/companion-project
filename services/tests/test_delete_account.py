@@ -25,13 +25,39 @@ def test_self_delete_checks_then_erases(clients):
     uid = _u.UUID(u["user"]["user_id"])
     get_store().update("wallets", {"user_id": uid}, {"balance_paise": 0, "held_paise": 0})   # as if refunded by support
     assert a.request("DELETE", "/auth/me", headers=H(u), json={"confirm": "nope"}).status_code == 400
-    assert a.request("DELETE", "/auth/me", headers=H(u), json={"confirm": "DELETE"}).json() == {"deleted": True}
+    r = a.request("DELETE", "/auth/me", headers=H(u), json={"confirm": "DELETE", "reason": "Found a friend"})
+    assert r.json() == {"deactivated": True, "status": "deletion_requested"}
 
-    # gone: signed out, name erased, email free to sign up again
+    # deactivated, not deleted: signed out, can't sign in, hidden, but the data is still there
     assert a.get("/auth/me", headers=H(u)).status_code in (401, 403)
+    assert get_store().get("users", {"user_id": uid})["status"] == "deactivated"
+    assert get_store().get("profiles", {"user_id": uid})["display_name"] == "Kabir"
+    code = a.post("/auth/otp/request", json={"app": "companion", "email": "del2@test.in"}).json()["dev_code"]
+    r = a.post("/auth/otp/verify", json={"app": "companion", "email": "del2@test.in", "code": code})
+    assert r.status_code == 403 and "deactivated" in r.json()["detail"]
+
+    # only an admin deletes (or restores)
+    admin = sign_up(clients, "companion", "admin@test.in", "seeker", "Admin")
+    reqs = a.get("/admin/deletion-requests", headers=H(admin)).json()
+    assert [x["user_id"] for x in reqs] == [str(uid)] and reqs[0]["reason"] == "Found a friend" and reqs[0]["blockers"] == []
+    assert a.post(f"/admin/deletion-requests/{uid}/delete", headers=H(u)).status_code in (401, 403)
+    assert a.post(f"/admin/deletion-requests/{uid}/delete", headers=H(admin)).json() == {"deleted": True}
     assert get_store().get("profiles", {"user_id": uid})["display_name"] == "Deleted user"
-    again = sign_up(clients, "companion", "del2@test.in", "seeker", "Kabir again")
+    assert get_store().get("users", {"user_id": uid})["status"] == "deleted"
+    assert a.get("/admin/deletion-requests", headers=H(admin)).json() == []
+    again = sign_up(clients, "companion", "del2@test.in", "seeker", "Kabir again")   # the email is free again
     assert again["user"]["user_id"] != u["user"]["user_id"]
+
+
+def test_admin_can_restore_a_deactivated_account(clients):
+    a = clients["auth_service"]
+    u = sign_up(clients, "companion", "del5@test.in", "seeker", "Neel")
+    admin = sign_up(clients, "companion", "admin@test.in", "seeker", "Admin")
+    a.request("DELETE", "/auth/me", headers=H(u), json={"confirm": "DELETE"})
+    uid = u["user"]["user_id"]
+    assert a.post(f"/admin/deletion-requests/{uid}/restore", headers=H(admin)).json() == {"restored": True}
+    code = a.post("/auth/otp/request", json={"app": "companion", "email": "del5@test.in"}).json()["dev_code"]
+    assert a.post("/auth/otp/verify", json={"app": "companion", "email": "del5@test.in", "code": code}).status_code == 200
 
 
 def test_companion_with_unpaid_earnings_cannot_delete_yet(clients):

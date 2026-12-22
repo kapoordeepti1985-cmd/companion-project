@@ -31,7 +31,7 @@ def _send_notice_job(p: dict):
     """Emails for notifications (booking requested, accepted, auto-rejected, money held or returned…)."""
     from common import notices
     u = get_store().get("users", {"user_id": uuid.UUID(p["user_id"])})
-    if not u or not u.get("email") or u["email"].endswith(".test") or u.get("status") in ("deleted", "banned"):
+    if not u or not u.get("email") or u["email"].endswith(".test") or u.get("status") in ("deleted", "banned", "deactivated"):
         return
     msg = notices.render(p["kind"], p.get("payload") or {}, u)
     if msg:
@@ -188,6 +188,8 @@ def verify_code(body: OtpVerify, request: Request, response: Response):
     link = s.get("users_by_email", {"app": app_name, "email": email})
     if link:
         user = s.get("users", {"user_id": link["user_id"]})
+        if user["status"] == "deactivated":
+            raise HTTPException(403, "This account is deactivated because you asked to delete it. To keep it, write to us through the Contact page.")
         if user["status"] in ("banned", "deleted", "suspended"):
             raise HTTPException(403, "This account can't sign in")
         return {"needs_signup": False, **_issue(user, response)}
@@ -244,7 +246,7 @@ def refresh(request: Request, response: Response, body: RefreshIn | None = None)
         raise HTTPException(401, "Sign in again")
     s.delete("sessions", {"refresh_hash": sess["refresh_hash"]})  # rotate
     user = s.get("users", {"user_id": sess["user_id"]})
-    if not user or user["status"] in ("banned", "deleted", "suspended"):
+    if not user or user["status"] in ("banned", "deleted", "suspended", "deactivated"):
         raise HTTPException(403, "This account can't sign in")
     return _issue(user, response)
 
@@ -306,6 +308,7 @@ def set_prefers(body: PrefersIn, user: CurrentUser = Depends(current_user)):
 
 class DeleteMeIn(BaseModel):
     confirm: str = ""   # the person types DELETE
+    reason: str | None = Field(default=None, max_length=500)
 
 
 def _rs(paise: int) -> str:
@@ -344,12 +347,11 @@ def deletion_check(user: CurrentUser = Depends(current_user)):
 
 @app.delete("/auth/me")
 def delete_me(request: Request, response: Response, body: DeleteMeIn | None = None, user: CurrentUser = Depends(current_user)):
-    """The person deletes their own account (stores require this inside the app). Their name, photos and words are
-    removed, they leave every list, they are signed out everywhere, and the email is freed to sign up again.
-    Booking, payment and safety records are kept as the law requires, without their name."""
+    """The person asks to delete their account. It is deactivated straight away (signed out everywhere, hidden from
+    every list, can't sign in) and an admin reviews the request; only an admin deletes the data."""
     s = get_store()
     u = s.get("users", {"user_id": user.user_id})
-    if not u or u.get("status") == "deleted":
+    if not u or u.get("status") in ("deleted", "deactivated"):
         raise HTTPException(404, "Account not found")
     if body is not None and body.confirm and body.confirm.strip().upper() != "DELETE":
         raise HTTPException(400, "Type DELETE to confirm")
@@ -358,33 +360,126 @@ def delete_me(request: Request, response: Response, body: DeleteMeIn | None = No
         if blockers:
             raise HTTPException(409, " ".join(blockers))
         internal.post(settings.booking_url, f"/internal/account/{user.user_id}/close")
-    internal.post(settings.profile_url, f"/internal/profiles/{user.user_id}/erase")
-    email = u["email"]
-    s.update("users", {"user_id": user.user_id}, {"status": "deleted"})
-    s.delete("users_by_email", {"app": u["app"], "email": email})
-    for row in s.scan("sessions", limit=100000):   # signed out on every device
-        if row.get("user_id") == user.user_id:
-            s.delete("sessions", {"refresh_hash": row["refresh_hash"]})
+    internal.post(settings.profile_url, f"/internal/profiles/{user.user_id}/hide")
+    prof = internal.post(settings.profile_url, "/internal/profiles/batch", {"ids": [str(user.user_id)]}).get(str(user.user_id)) or {}
+    s.update("users", {"user_id": user.user_id}, {"status": "deactivated"})
+    s.insert("deletion_requests", {"user_id": user.user_id, "app": u["app"], "email": u["email"],
+                                   "display_name": prof.get("display_name"), "reason": (body.reason if body else None),
+                                   "status": "pending", "requested_at": now()})
+    _sign_out_everywhere(user.user_id, response)
+    audit.record(user, "account.deletion_requested", "user", user.user_id, {"app": u["app"]}, request)
+    log.info("user %s asked to delete their account (deactivated, waiting for an admin)", user.user_id)
+    if u["email"] and not u["email"].endswith(".test"):
+        jobs.enqueue("email.account", {"app": u["app"], "email": u["email"], "kind": "requested"})
+    return {"deactivated": True, "status": "deletion_requested"}
+
+
+def _sign_out_everywhere(user_id, response: Response | None = None) -> None:
     from common import security
-    security._status_cache.pop(user.user_id, None)   # this token stops working now, not in 30 seconds
-    clear_auth_cookies(response)
-    audit.record(user, "account.delete_self", "user", user.user_id, {"app": u["app"]}, request)
-    log.info("user %s deleted their own account", user.user_id)
-    if email and not email.endswith(".test"):
-        jobs.enqueue("email.deleted", {"app": u["app"], "email": email})
+    s = get_store()
+    for row in s.scan("sessions", limit=100000):
+        if row.get("user_id") == user_id:
+            s.delete("sessions", {"refresh_hash": row["refresh_hash"]})
+    security._status_cache.pop(user_id, None)   # this token stops working now, not in 30 seconds
+    if response is not None:
+        clear_auth_cookies(response)
+
+
+def erase_account(user_id: uuid.UUID) -> dict:
+    """Admin only: removes the person's data and closes the account for good. The email is freed."""
+    s = get_store()
+    u = s.get("users", {"user_id": user_id})
+    if not u:
+        raise HTTPException(404, "No such user")
+    if u["app"] == "companion":
+        internal.post(settings.booking_url, f"/internal/account/{user_id}/close")
+    internal.post(settings.profile_url, f"/internal/profiles/{user_id}/erase")
+    s.update("users", {"user_id": user_id}, {"status": "deleted"})
+    s.delete("users_by_email", {"app": u["app"], "email": u["email"]})
+    _sign_out_everywhere(user_id)
+    return u
+
+
+# ---------------- admin: deletion requests ----------------
+
+@app.get("/admin/deletion-requests")
+def admin_deletion_requests(status: str = "pending", admin: CurrentUser = Depends(require_admin)):
+    """People who asked to delete their account (their account is already deactivated)."""
+    rows = [r for r in get_store().scan("deletion_requests", limit=100000) if r["app"] == admin.app and r["status"] == status]
+    out = []
+    for r in sorted(rows, key=lambda x: x["requested_at"]):
+        item = jsonable(r)
+        u = get_store().get("users", {"user_id": r["user_id"]}) or {}
+        item["role"] = u.get("role")
+        if r["app"] == "companion" and status == "pending":   # anything still open since the request?
+            try:
+                item["blockers"] = deletion_blockers(r["user_id"])
+            except HTTPException:
+                item["blockers"] = ["Couldn't check bookings and wallet right now"]
+        out.append(item)
+    return out
+
+
+@app.post("/admin/deletion-requests/{user_id}/delete")
+def admin_approve_deletion(user_id: uuid.UUID, request: Request, admin: CurrentUser = Depends(require_admin)):
+    """Deletes the account for good: name, photos and profile text are erased; records stay without the name."""
+    s = get_store()
+    r = s.get("deletion_requests", {"user_id": user_id})
+    if not r or r["status"] != "pending" or r["app"] != admin.app:
+        raise HTTPException(404, "No pending request for this account")
+    if r["app"] == "companion":
+        blockers = deletion_blockers(user_id)
+        if blockers:
+            raise HTTPException(409, "Settle these first: " + " ".join(blockers))
+    u = erase_account(user_id)
+    s.update("deletion_requests", {"user_id": user_id}, {"status": "deleted", "decided_by": admin.user_id, "decided_at": now()})
+    audit.record(admin, "user.delete", "user", user_id, {"email": u["email"], "on_request": True}, request)
+    if u["email"] and not u["email"].endswith(".test"):
+        jobs.enqueue("email.account", {"app": u["app"], "email": u["email"], "kind": "deleted"})
     return {"deleted": True}
 
 
-@jobs.handler("email.deleted")
-def _send_deleted_job(p: dict):
+@app.post("/admin/deletion-requests/{user_id}/restore")
+def admin_restore_account(user_id: uuid.UUID, request: Request, admin: CurrentUser = Depends(require_admin)):
+    """The person changed their mind (or the request wasn't theirs): the account works again."""
+    s = get_store()
+    r = s.get("deletion_requests", {"user_id": user_id})
+    if not r or r["status"] != "pending" or r["app"] != admin.app:
+        raise HTTPException(404, "No pending request for this account")
+    s.update("users", {"user_id": user_id}, {"status": "active"})
+    internal.post(settings.profile_url, f"/internal/profiles/{user_id}/show")
+    s.update("deletion_requests", {"user_id": user_id}, {"status": "restored", "decided_by": admin.user_id, "decided_at": now()})
+    from common import security
+    security._status_cache.pop(user_id, None)
+    audit.record(admin, "user.restore", "user", user_id, {"email": r["email"]}, request)
+    if r["email"] and not r["email"].endswith(".test"):
+        jobs.enqueue("email.account", {"app": r["app"], "email": r["email"], "kind": "restored"})
+    return {"restored": True}
+
+
+@jobs.handler("email.account")
+def _send_account_job(p: dict):
     from common.email_html import layout
     from common.notices import _brand, _site_url
     brand, url = _brand(p["app"]), _site_url(p["app"])
-    paras = [f"Your {brand} account has been deleted, as you asked. Your profile, photos and name are gone, and you have been signed out everywhere.",
-             "Records of past bookings and payments are kept for as long as the law requires, without your name on them.",
-             "If you didn't ask for this, reply to this email or contact us straight away."]
-    html = layout(brand=brand, site_url=url, title="Your account was deleted", greeting="Hi,", paragraphs=paras, tone="warn")
-    mailer.send(p["email"], f"Your {brand} account was deleted", "\n\n".join(["Hi,", *paras]) + "\n", html)
+    msgs = {
+        "requested": ("We received your request to delete your account",
+                      [f"Your {brand} account is now deactivated: you are signed out everywhere and your profile is hidden.",
+                       "Our team will review the request and delete your account and data, usually within 7 days. We'll email you when it's done.",
+                       "Changed your mind, or didn't ask for this? Reply to this email or write to us through the Contact page before then."],
+                      "warn"),
+        "deleted": ("Your account was deleted",
+                    [f"Your {brand} account has been deleted, as you asked. Your profile, photos and name are gone.",
+                     "Records of past bookings and payments are kept for as long as the law requires, without your name on them."],
+                    "warn"),
+        "restored": ("Your account is active again",
+                     [f"Your {brand} account has been restored and the deletion request cancelled. You can sign in as usual."],
+                     "success"),
+    }
+    title, paras, tone = msgs[p["kind"]]
+    html = layout(brand=brand, site_url=url, title=title, greeting="Hi,", paragraphs=paras, tone=tone,
+                  cta=("Sign in", url + "/signin") if p["kind"] == "restored" else None)
+    mailer.send(p["email"], f"{title} · {brand}", "\n\n".join(["Hi,", *paras]) + "\n", html)
 
 
 # ---------------- internal ----------------
@@ -534,8 +629,9 @@ def admin_delete_user(user_id: uuid.UUID, request: Request, admin: CurrentUser =
     """Closes the account. The email is freed so the person could sign up again;
     ban instead if they should not come back."""
     u = _target(user_id, admin)
+    erase_account(user_id)   # name, photos and profile text removed; records kept without the name
     s = get_store()
-    s.update("users", {"user_id": user_id}, {"status": "deleted"})
-    s.delete("users_by_email", {"app": u["app"], "email": u["email"]})
+    if (s.get("deletion_requests", {"user_id": user_id}) or {}).get("status") == "pending":
+        s.update("deletion_requests", {"user_id": user_id}, {"status": "deleted", "decided_by": admin.user_id, "decided_at": now()})
     audit.record(admin, "user.delete", "user", user_id, {"email": u["email"]}, request)
     return {"deleted": True}

@@ -131,5 +131,5 @@ export const site = {
 site.legal = legalPages({
   brand: site.brand,
   what: 'your likes, passes and matches',
-  deleteSteps: 'Sign in, open Settings and press Delete my account. This cannot be undone.',
+  deleteSteps: 'Sign in, open Settings and press Delete my account. Your account is deactivated straight away and our team deletes it, usually within 7 days. We email you when it is done.',
 })

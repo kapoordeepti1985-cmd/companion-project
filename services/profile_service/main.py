@@ -590,9 +590,27 @@ def internal_batch(body: Ids):
     return out
 
 
+@app.post("/internal/profiles/{user_id}/hide", dependencies=[Depends(require_internal)])
+def internal_hide(user_id: uuid.UUID):
+    """Deactivated (deletion requested): out of discovery and lists, but nothing is deleted yet."""
+    p = get_store().get("profiles", {"user_id": user_id})
+    if p:
+        _reindex(p, {**p, "geohash5": None})
+    return {"hidden": True}
+
+
+@app.post("/internal/profiles/{user_id}/show", dependencies=[Depends(require_internal)])
+def internal_show(user_id: uuid.UUID):
+    """An admin restored the account: back in discovery."""
+    p = get_store().get("profiles", {"user_id": user_id})
+    if p:
+        _reindex(None, p)
+    return {"shown": True}
+
+
 @app.post("/internal/profiles/{user_id}/erase", dependencies=[Depends(require_internal)])
 def internal_erase(user_id: uuid.UUID):
-    """Account deletion: remove the person's name, words and photos, and take them out of discovery.
+    """Admin deletes the account: remove the person's name, words and photos, and take them out of discovery.
     Bookings, payments and reports are kept (the law requires records), but they no longer show who it was."""
     s = get_store()
     p = s.get("profiles", {"user_id": user_id})
@@ -603,8 +621,7 @@ def internal_erase(user_id: uuid.UUID):
         except OSError:
             pass
     if p:
-        if p.get("geohash5"):
-            s.delete("profiles_by_geohash", {"app": p["app"], "geohash5": p["geohash5"], "user_id": user_id})
+        _reindex(p, {**p, "geohash5": None})
         s.update("profiles", {"user_id": user_id}, {"display_name": "Deleted user", "bio": None, "job_title": None,
                                                     "languages": None, "relationship_goal": None, "height_cm": None,
                                                     "lat": None, "lon": None, "geohash5": None,

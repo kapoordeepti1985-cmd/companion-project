@@ -1719,6 +1719,29 @@ ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS refunded_paise bigint;
 ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS status text;
 ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
+CREATE TABLE IF NOT EXISTS deletion_requests (
+  user_id uuid NOT NULL,
+  app text,
+  email text,
+  display_name text,
+  reason text,
+  status text,
+  requested_at timestamptz,
+  decided_by uuid,
+  decided_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT deletion_requests_pkey PRIMARY KEY (user_id)
+);
+ALTER TABLE deletion_requests ADD COLUMN IF NOT EXISTS app text;
+ALTER TABLE deletion_requests ADD COLUMN IF NOT EXISTS email text;
+ALTER TABLE deletion_requests ADD COLUMN IF NOT EXISTS display_name text;
+ALTER TABLE deletion_requests ADD COLUMN IF NOT EXISTS reason text;
+ALTER TABLE deletion_requests ADD COLUMN IF NOT EXISTS status text;
+ALTER TABLE deletion_requests ADD COLUMN IF NOT EXISTS requested_at timestamptz;
+ALTER TABLE deletion_requests ADD COLUMN IF NOT EXISTS decided_by uuid;
+ALTER TABLE deletion_requests ADD COLUMN IF NOT EXISTS decided_at timestamptz;
+ALTER TABLE deletion_requests ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
 CREATE TABLE IF NOT EXISTS favorites (
   user_id uuid NOT NULL,
   companion_id uuid NOT NULL,
@@ -1960,6 +1983,8 @@ DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_chat_
 CREATE INDEX IF NOT EXISTS fk_chat_availability_user_id_idx ON chat_availability (user_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_favorites_user_id') THEN ALTER TABLE favorites ADD CONSTRAINT fk_favorites_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
 CREATE INDEX IF NOT EXISTS fk_favorites_user_id_idx ON favorites (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_deletion_requests_user_id') THEN ALTER TABLE deletion_requests ADD CONSTRAINT fk_deletion_requests_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_deletion_requests_user_id_idx ON deletion_requests (user_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_favorites_companion_id') THEN ALTER TABLE favorites ADD CONSTRAINT fk_favorites_companion_id FOREIGN KEY (companion_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
 CREATE INDEX IF NOT EXISTS fk_favorites_companion_id_idx ON favorites (companion_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_ai_settings_updated_by') THEN ALTER TABLE ai_settings ADD CONSTRAINT fk_ai_settings_updated_by FOREIGN KEY (updated_by) REFERENCES users (user_id) ON DELETE SET NULL; END IF; END $$;
@@ -1977,8 +2002,9 @@ CREATE INDEX IF NOT EXISTS fk_ai_usage_user_id_idx ON ai_usage (user_id);
 
 -- check constraints
 ALTER TABLE IF EXISTS chat_sessions DROP CONSTRAINT IF EXISTS chat_sessions_ck;
+ALTER TABLE IF EXISTS users DROP CONSTRAINT IF EXISTS users_status_ck;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_role_ck') THEN ALTER TABLE users ADD CONSTRAINT users_role_ck CHECK (role IN ('member','seeker','companion','admin')); END IF; END $$;
-DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_status_ck') THEN ALTER TABLE users ADD CONSTRAINT users_status_ck CHECK (status IN ('active','paused','suspended','banned','deleted')); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_status_ck2') THEN ALTER TABLE users ADD CONSTRAINT users_status_ck2 CHECK (status IN ('active','paused','suspended','banned','deleted','deactivated')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_prefers_ck') THEN ALTER TABLE users ADD CONSTRAINT users_prefers_ck CHECK (prefers IS NULL OR prefers IN ('women','men','anyone')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_pincode_ck') THEN ALTER TABLE users ADD CONSTRAINT users_pincode_ck CHECK (pincode IS NULL OR pincode ~ '^[1-9][0-9]{5}$'); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'bookings_status_ck') THEN ALTER TABLE bookings ADD CONSTRAINT bookings_status_ck CHECK (status IN ('requested','accepted','paid','in_progress','completed','declined','expired','cancelled','no_show','disputed')); END IF; END $$;
@@ -2006,6 +2032,7 @@ DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'wallet_h
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'wallet_recharges_ck') THEN ALTER TABLE wallet_recharges ADD CONSTRAINT wallet_recharges_ck CHECK (amount_paise > 0 AND status IN ('created','paid','failed')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chat_sessions_ck2') THEN ALTER TABLE chat_sessions ADD CONSTRAINT chat_sessions_ck2 CHECK (rate_paise > 0 AND minutes_billed >= 0 AND status IN ('requested','active','ended')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chat_availability_ck') THEN ALTER TABLE chat_availability ADD CONSTRAINT chat_availability_ck CHECK (missed >= 0); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'deletion_requests_ck') THEN ALTER TABLE deletion_requests ADD CONSTRAINT deletion_requests_ck CHECK (status IN ('pending','deleted','restored')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'companion_chat_rate_ck') THEN ALTER TABLE companion_profiles ADD CONSTRAINT companion_chat_rate_ck CHECK (chat_rate_paise IS NULL OR chat_rate_paise > 0); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_personas_age_ck') THEN ALTER TABLE ai_personas ADD CONSTRAINT ai_personas_age_ck CHECK (age BETWEEN 21 AND 70); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_personas_gender_ck') THEN ALTER TABLE ai_personas ADD CONSTRAINT ai_personas_gender_ck CHECK (gender IN ('female','male')); END IF; END $$;

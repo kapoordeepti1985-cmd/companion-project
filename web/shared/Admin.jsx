@@ -13,7 +13,8 @@ export default function AdminPage({ groups = {}, UserExtra = null }) {
       ['visits', 'Website visits', SiteVisitsAdmin],
       ['clicks', 'Profile views', ProfileClicksAdmin],
       ['verify', 'Selfie checks', Verifications, '/admin/verifications'],
-      ['reports', 'Reports', Reports, '/admin/reports'], ...(groups.people || [])]],
+      ['reports', 'Reports', Reports, '/admin/reports'],
+      ['deletions', 'Deletion requests', DeletionRequests, '/admin/deletion-requests'], ...(groups.people || [])]],
     ['Bookings & money', groups.money || []],
     ['Support', [['messages', 'Messages', Messages, '/admin/contact'], ['audit', 'Audit log', AuditLog], ['errors', 'Error log', ErrorLog]]],
     ['Settings', [...(groups.settings || []), ['settings', 'Website settings', SiteSettings]]],
@@ -566,6 +567,51 @@ function ErrorLog() {
             ))}</tbody>
           </table>
         </div>
+      )}
+    </div>
+  )
+}
+
+
+// People who asked to delete their account. Their account is already deactivated (signed out, hidden, can't sign in).
+// Only an admin deletes it: name, photos and profile text are erased; booking and payment records stay, without the name.
+function DeletionRequests() {
+  const [status, setStatus] = useState('pending')
+  const [rows, err, reload] = useLoad(() => get(`/admin/deletion-requests?status=${status}`), [status])
+  const act = useAction()
+  const go = (r, how) => {
+    const q = how === 'delete'
+      ? `Delete ${r.email} for good? Their name, photos and profile text are erased. This can't be undone.`
+      : `Restore ${r.email}? Their account works again and they get an email.`
+    if (window.confirm(q)) act.run(async () => { await post(`/admin/deletion-requests/${r.user_id}/${how}`); reload() })
+  }
+  return (
+    <div className="card stack">
+      <p className="small muted" style={{ margin: 0 }}>These people asked to delete their account. It is deactivated while you review. Delete within 7 days (the
+        person was told so), or restore it if they changed their mind or the request wasn't theirs.</p>
+      <div className="row"><select value={status} onChange={(e) => setStatus(e.target.value)}>
+        <option value="pending">Waiting for review</option><option value="deleted">Deleted</option><option value="restored">Restored</option>
+      </select></div>
+      <Err>{err || act.error}</Err>
+      {!rows ? <Loading /> : !rows.length ? <p className="muted">Nothing here.</p> : (
+        <table className="admin-table"><thead><tr><th>Person</th><th>Asked</th><th>Reason</th><th>{status === 'pending' ? 'Before deleting' : 'Done'}</th><th /></tr></thead>
+          <tbody>{rows.map((r) => {
+            const days = Math.floor((Date.now() - new Date(r.requested_at).getTime()) / 86400000)
+            return (
+              <tr key={r.user_id}>
+                <td><b>{r.display_name || '—'}</b><div className="small muted">{r.email} · {r.role}</div></td>
+                <td>{when(r.requested_at)}{status === 'pending' && <div className={days >= 7 ? 'small warn' : 'small muted'}>{days} day{days === 1 ? '' : 's'} ago</div>}</td>
+                <td className="small">{r.reason || <span className="muted">—</span>}</td>
+                <td className="small">{status === 'pending'
+                  ? (r.blockers?.length ? <span className="warn">{r.blockers.join(' ')}</span> : <span className="ok">Nothing open</span>)
+                  : when(r.decided_at)}</td>
+                <td>{status === 'pending' && <div className="row">
+                  <button className="small danger" disabled={act.busy || r.blockers?.length > 0} onClick={() => go(r, 'delete')}>Delete for good</button>
+                  <button className="small ghost" disabled={act.busy} onClick={() => go(r, 'restore')}>Restore</button>
+                </div>}</td>
+              </tr>
+            )
+          })}</tbody></table>
       )}
     </div>
   )

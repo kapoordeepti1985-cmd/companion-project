@@ -24,7 +24,7 @@ export default function Settings() {
     })
   }
   const deleteAccount = () => act.run(async () => {
-    if (!confirm('Delete your account and profile? This cannot be undone.')) return
+    if (!confirm('Delete your account? It is deactivated now (you are signed out and hidden) and our team deletes it, usually within 7 days.')) return
     await del('/auth/me'); await logout()
   })
   return (

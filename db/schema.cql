@@ -1092,6 +1092,18 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
   status            text        -- 'requested' | 'active' | 'ended'
 );
 
+CREATE TABLE IF NOT EXISTS deletion_requests (    -- a person asked to delete their account; only an admin deletes it
+  user_id       uuid PRIMARY KEY,
+  app           text,
+  email         text,
+  display_name  text,
+  reason        text,
+  status        text,        -- 'pending' | 'deleted' | 'restored'
+  requested_at  timestamp,
+  decided_by    uuid,
+  decided_at    timestamp
+);
+
 CREATE TABLE IF NOT EXISTS favorites (            -- companions a person saved (❤️ on the card)
   user_id       uuid,
   companion_id  uuid,
