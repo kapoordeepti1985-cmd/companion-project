@@ -7,7 +7,7 @@ import { useAuth } from '@shared/auth.jsx'
 import { rupees, statusText, when } from '@shared/format.js'
 import { Avatar, Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
 import { payWithRazorpay } from '@shared/razorpay.js'
-import { TestCard } from './Membership.jsx'
+import { TestCard } from './TestCard.jsx'
 
 const ACTIVE = ['requested', 'accepted', 'paid', 'in_progress', 'disputed']
 

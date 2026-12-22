@@ -6,7 +6,7 @@ import { useAuth } from '@shared/auth.jsx'
 import { rupees, when } from '@shared/format.js'
 import { payWithRazorpay } from '@shared/razorpay.js'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
-import { TestCard } from './Membership.jsx'
+import { TestCard } from './TestCard.jsx'
 import { TransactionList } from './Transactions.jsx'
 import { site } from './site.js'
 

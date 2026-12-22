@@ -3,6 +3,7 @@ selfie verification. Port 8002."""
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import os
 import random
 import uuid
@@ -32,6 +33,16 @@ log = logging.getLogger("profile")
 _clicks_ready = False
 
 
+def _iso(v):
+    return v.isoformat() if hasattr(v, "isoformat") else v
+
+
+def _tuples(conn):
+    """A cursor that returns plain tuples (the store's connections return dicts), for the SQL below that reads r[0], r[1]."""
+    from psycopg.rows import tuple_row
+    return conn.cursor(row_factory=tuple_row)
+
+
 def _ensure_clicks_table(s) -> None:
     global _clicks_ready
     if _clicks_ready or not hasattr(s, "pool"):
@@ -52,6 +63,8 @@ def _ensure_clicks_table(s) -> None:
             """)
             c.execute("CREATE INDEX IF NOT EXISTS idx_profile_clicks_app_key ON profile_clicks (app, profile_key)")
             c.execute("CREATE INDEX IF NOT EXISTS idx_profile_clicks_viewer ON profile_clicks (viewer_user_id)")
+            c.execute("ALTER TABLE profile_clicks ADD COLUMN IF NOT EXISTS viewer_key text")
+            c.execute("CREATE INDEX IF NOT EXISTS idx_profile_clicks_dedup ON profile_clicks (app, profile_key, viewer_key, created_at)")
             c.execute("""
                 CREATE TABLE IF NOT EXISTS site_visits (
                   visit_id bigserial PRIMARY KEY,
@@ -83,6 +96,7 @@ def _ensure_clicks_table(s) -> None:
             ):
                 c.execute(f"ALTER TABLE site_visits ADD COLUMN IF NOT EXISTS {col}")
             c.execute("CREATE INDEX IF NOT EXISTS idx_site_visits_app_created ON site_visits (app, created_at)")
+            c.execute("CREATE INDEX IF NOT EXISTS idx_site_visits_dedup ON site_visits (app, ip_address, created_at)")
         _clicks_ready = True
         log.info("profile_clicks and site_visits tables ready")
     except Exception:
@@ -798,6 +812,9 @@ def _site_settings(app_name: str, admin: bool = False) -> dict:
     out = {f: (row.get(f) or "") for f in SITE_FIELDS}
     if app_name == "companion":
         out["maps_key"] = settings.google_maps_api_key  # browser key, locked to the website's addresses in Google Cloud
+    ai = get_store().get("ai_settings", {"app": app_name}) or {}
+    out["hide_sample_profiles"] = bool(ai.get("hide_ai_profiles"))   # Admin → AI: "Hide AI profiles" also hides the sample profiles
+    out["hide_ai_chat"] = bool(ai.get("hide_ai_chat"))
     if admin:
         out["signups_are_test"] = settings.signups_are_test   # from .env (SIGNUPS_ARE_TEST)
         out["production"] = settings.production
@@ -934,19 +951,29 @@ def record_profile_click(profile_key: str, request: Request, body: ProfileClickI
     pname = _profile_display_name(s, key, (body.profile_name if body else "").strip())
     vname = _viewer_display_name(s, viewer)
     source = ((body.source if body else "profile") or "profile")[:32]
+    vkey = _viewer_key(viewer, request)
+    since = now() - dt.timedelta(hours=VIEW_WINDOW_HOURS)
     if hasattr(s, "pool"):
         _ensure_clicks_table(s)
         with s.pool.connection() as c, c.transaction():
+            seen = c.execute(
+                """SELECT 1 FROM profile_clicks WHERE app = %s AND profile_key = %s AND viewer_key = %s
+                   AND created_at > %s LIMIT 1""", (app_name, key, vkey, since)).fetchone()
+            if seen:   # the same person or address again: counted once, so views can't be pumped up
+                return {"recorded": False, "reason": "already counted"}
             c.execute(
-                """INSERT INTO profile_clicks (app, profile_key, profile_name, viewer_user_id, viewer_name, source)
-                   VALUES (%s, %s, %s, %s, %s, %s)""",
-                (app_name, key, pname, viewer.user_id if viewer else None, vname, source),
+                """INSERT INTO profile_clicks (app, profile_key, profile_name, viewer_user_id, viewer_name, source, viewer_key)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                (app_name, key, pname, viewer.user_id if viewer else None, vname, source, vkey),
             )
     else:
+        if any(x["app"] == app_name and x["profile_key"] == key and x.get("viewer_key") == vkey and x["created_at"] > since
+               for x in _MEM_CLICKS):
+            return {"recorded": False, "reason": "already counted"}
         _MEM_CLICKS.append({
             "app": app_name, "profile_key": key, "profile_name": pname,
             "viewer_user_id": str(viewer.user_id) if viewer else None,
-            "viewer_name": vname, "source": source, "created_at": now(),
+            "viewer_name": vname, "source": source, "created_at": now(), "viewer_key": vkey,
         })
     log.info("profile_click recorded app=%s key=%s viewer=%s source=%s", app_name, key, viewer.user_id if viewer else "anonymous", source)
     return {"recorded": True}
@@ -956,13 +983,13 @@ def _clicks_for_profile(s, app_name: str, profile_key: str) -> dict:
     if hasattr(s, "pool"):
         _ensure_clicks_table(s)
         with s.pool.connection() as c:
-            row = c.execute(
+            row = _tuples(c).execute(
                 """SELECT COUNT(*)::int, COUNT(DISTINCT COALESCE(viewer_user_id::text, 'anonymous'))::int
                    FROM profile_clicks WHERE app = %s AND profile_key = %s""",
                 (app_name, profile_key),
             ).fetchone()
             total, unique = (row[0] or 0, row[1] or 0) if row else (0, 0)
-            rows = c.execute(
+            rows = _tuples(c).execute(
                 """SELECT viewer_user_id, COALESCE(MAX(viewer_name), 'Anonymous'), COUNT(*)::int AS clicks, MAX(created_at) AS last_at
                    FROM profile_clicks
                    WHERE app = %s AND profile_key = %s
@@ -975,7 +1002,7 @@ def _clicks_for_profile(s, app_name: str, profile_key: str) -> dict:
                 "viewer_user_id": str(r[0]) if r[0] else None,
                 "viewer_name": r[1] or "Anonymous",
                 "clicks": r[2],
-                "last_clicked_at": jsonable(r[3]),
+                "last_clicked_at": _iso(r[3]),
             } for r in rows]
             return {"profile_key": profile_key, "total_clicks": total, "unique_viewers": unique, "viewers": viewers}
     items = [x for x in _MEM_CLICKS if x["app"] == app_name and x["profile_key"] == profile_key]
@@ -988,7 +1015,7 @@ def _clicks_for_profile(s, app_name: str, profile_key: str) -> dict:
             g["last_clicked_at"] = x["created_at"]
     viewers = sorted(grouped.values(), key=lambda v: (-v["clicks"], str(v["last_clicked_at"])))
     for v in viewers:
-        v["last_clicked_at"] = jsonable(v["last_clicked_at"])
+        v["last_clicked_at"] = _iso(v["last_clicked_at"])
     return {"profile_key": profile_key, "total_clicks": len(items), "unique_viewers": len(grouped), "viewers": viewers}
 
 
@@ -1013,13 +1040,21 @@ class SiteVisitIn(BaseModel):
 
 
 def _client_ip(request: Request) -> str:
-    xff = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
-    if xff:
-        return xff[:64]
-    xri = (request.headers.get("x-real-ip") or "").strip()
-    if xri:
-        return xri[:64]
-    return (request.client.host if request.client else "")[:64]
+    """The address nginx saw (X-Real-IP). X-Forwarded-For is not used: a visitor can put anything in it."""
+    from common.web import client_ip
+    return client_ip(request)
+
+
+VIEW_WINDOW_HOURS = 6      # one view per person (or address) per profile in this time
+VISIT_WINDOW_MINUTES = 30  # one visit per address per page in this time
+
+
+def _viewer_key(viewer, request: Request) -> str:
+    """Signed-in: the user. Signed-out: a one-way hash of the address (the address itself isn't kept for views)."""
+    if viewer:
+        return f"u:{viewer.user_id}"
+    salt = settings.data_encryption_key or settings.jwt_secret
+    return "ip:" + hashlib.sha256(f"{salt}:{_client_ip(request)}".encode()).hexdigest()[:32]
 
 
 def _parse_ua(ua: str) -> tuple[str, str, str]:
@@ -1098,7 +1133,7 @@ def admin_profile_clicks(range: str = "all", admin: CurrentUser = Depends(requir
             clauses.append("created_at < %s"); params.append(end)
         where = " AND ".join(clauses)
         with s.pool.connection() as c:
-            rows = c.execute(
+            rows = _tuples(c).execute(
                 f"""SELECT profile_key, COALESCE(MAX(NULLIF(profile_name, '')), profile_key) AS pname,
                            COUNT(*)::int AS total_clicks,
                            COUNT(DISTINCT COALESCE(viewer_user_id::text, 'anonymous'))::int AS unique_viewers,
@@ -1115,7 +1150,7 @@ def admin_profile_clicks(range: str = "all", admin: CurrentUser = Depends(requir
                 "profile_name": r[1],
                 "total_clicks": r[2],
                 "unique_viewers": r[3],
-                "last_clicked_at": jsonable(r[4]),
+                "last_clicked_at": _iso(r[4]),
             } for r in rows]
             return {"range": rkey, "total_clicks": sum(p["total_clicks"] for p in profiles), "profiles": profiles}
     items = [x for x in _MEM_CLICKS if x["app"] == admin.app and _in_range(x["created_at"], start, end)]
@@ -1156,9 +1191,13 @@ def record_site_visit(request: Request, body: SiteVisitIn | None = None):
     region = (request.headers.get("x-geo-region") or request.headers.get("cf-region") or "")[:64]
     city = (request.headers.get("x-geo-city") or request.headers.get("cf-ipcity") or "")[:64]
     vname = _viewer_display_name(s, viewer)
+    since = now() - dt.timedelta(minutes=VISIT_WINDOW_MINUTES)
     if hasattr(s, "pool"):
         _ensure_clicks_table(s)
         with s.pool.connection() as c, c.transaction():
+            if c.execute("""SELECT 1 FROM site_visits WHERE app = %s AND ip_address = %s AND path IS NOT DISTINCT FROM %s
+                            AND created_at > %s LIMIT 1""", (app_name, ip_addr, path, since)).fetchone():
+                return {"recorded": False, "reason": "already counted"}   # reloads and scripts don't inflate visits
             c.execute(
                 """INSERT INTO site_visits (
                        app, viewer_user_id, viewer_name, path, referrer,
@@ -1170,6 +1209,8 @@ def record_site_visit(request: Request, body: SiteVisitIn | None = None):
                  ua, device, browser, os_name, screen, viewport),
             )
     else:
+        if any(v["app"] == app_name and v["ip_address"] == ip_addr and v["path"] == path and v["created_at"] > since for v in _MEM_VISITS):
+            return {"recorded": False, "reason": "already counted"}
         _MEM_VISITS.append({
             "app": app_name,
             "viewer_user_id": str(viewer.user_id) if viewer else None,
@@ -1215,7 +1256,7 @@ def admin_site_visits(range: str = "today", admin: CurrentUser = Depends(require
                     q += " AND created_at >= %s"; p.append(st)
                 if en is not None:
                     q += " AND created_at < %s"; p.append(en)
-                r = c.execute(q, tuple(p)).fetchone()
+                r = _tuples(c).execute(q, tuple(p)).fetchone()
                 return (r[0] or 0, r[1] or 0, r[2] or 0) if r else (0, 0, 0)
             total, signed_in, anon = _count(start, end)
             dq = """SELECT visit_id, viewer_user_id, viewer_name, path, referrer, ip_address,
@@ -1228,7 +1269,7 @@ def admin_site_visits(range: str = "today", admin: CurrentUser = Depends(require
             if end is not None:
                 dq += " AND created_at < %s"; dp.append(end)
             dq += " ORDER BY created_at DESC LIMIT 100"
-            rows = c.execute(dq, tuple(dp)).fetchall()
+            rows = _tuples(c).execute(dq, tuple(dp)).fetchall()
             recent = [{
                 "visit_id": r[0],
                 "viewer_user_id": str(r[1]) if r[1] else None,
@@ -1246,7 +1287,7 @@ def admin_site_visits(range: str = "today", admin: CurrentUser = Depends(require
                 "os_name": r[13] or "",
                 "screen": r[14] or "",
                 "viewport": r[15] or "",
-                "created_at": jsonable(r[16]),
+                "created_at": _iso(r[16]),
             } for r in rows]
             return {
                 "range": rkey,
@@ -1265,7 +1306,7 @@ def admin_site_visits(range: str = "today", admin: CurrentUser = Depends(require
     recent = [{
         **{k: v for k, v in x.items() if k != "app" and k != "user_agent"},
         "visit_id": idx + 1,
-        "created_at": jsonable(x["created_at"]),
+        "created_at": _iso(x["created_at"]),
     } for idx, x in enumerate(sorted(in_r, key=lambda r: r["created_at"], reverse=True)[:100])]
     return {
         "range": rkey,
@@ -1289,7 +1330,7 @@ def public_profile_clicks(app: str = "companion"):
     if hasattr(s, "pool"):
         _ensure_clicks_table(s)
         with s.pool.connection() as c:
-            rows = c.execute(
+            rows = _tuples(c).execute(
                 "SELECT profile_key, COUNT(*)::int FROM profile_clicks WHERE app = %s GROUP BY profile_key",
                 (app,),
             ).fetchall()

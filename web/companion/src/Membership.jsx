@@ -1,3 +1,4 @@
+import { TestCard } from './TestCard.jsx'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { get, post } from '@shared/api.js'
@@ -127,35 +128,6 @@ function Checkout({ plan, user, test, onClose, onDone }) {
 }
 
 // Test mode only: a card form that accepts any number. Only the last 4 digits are sent to the server.
-export function TestCard({ plan, pay, onBack }) {
-  const [c, setC] = useState({ number: '', exp: '', cvv: '', name: '' })
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(null)
-  const digits = c.number.replace(/\D/g, '')
-  const fmtNum = (v) => v.replace(/\D/g, '').slice(0, 19).replace(/(.{4})/g, '$1 ').trim()
-  const fmtExp = (v) => { const d = v.replace(/\D/g, '').slice(0, 4); return d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d }
-  const submit = async (e) => {
-    e.preventDefault()
-    if (digits.length < 12) return setError('Enter a card number (any 12 to 19 digits in test mode)')
-    setBusy(true); setError(null)
-    await new Promise((r) => setTimeout(r, 1200)) // feels like a real payment
-    try { await pay(digits.slice(-4)) } catch (err) { setError(err.message); setBusy(false) }
-  }
-  return (
-    <form className="form-gap" onSubmit={submit} autoComplete="off">
-      <p className="test-note">🧪 <b>Test mode, no real card is charged.</b> Type any number, e.g. 4242 4242 4242 4242. Use 4000 0000 0000 0002 to see a declined card. Don't enter a real card.</p>
-      <label>Card number<input inputMode="numeric" autoComplete="off" value={c.number} onChange={(e) => setC({ ...c, number: fmtNum(e.target.value) })} placeholder="4242 4242 4242 4242" required /></label>
-      <div className="pin-grid two">
-        <label>Expiry (MM/YY)<input inputMode="numeric" autoComplete="off" value={c.exp} onChange={(e) => setC({ ...c, exp: fmtExp(e.target.value) })} placeholder="12/30" required pattern="\d{2}/\d{2}" /></label>
-        <label>CVV<input inputMode="numeric" autoComplete="off" type="password" maxLength={4} value={c.cvv} onChange={(e) => setC({ ...c, cvv: e.target.value.replace(/\D/g, '') })} placeholder="123" required minLength={3} /></label>
-      </div>
-      <label>Name on card<input autoComplete="off" value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} required /></label>
-      <Err>{error}</Err>
-      <button className="wide-btn" disabled={busy}>{busy ? 'Processing payment…' : `Pay ${rupees(plan.price_paise)}`}</button>
-      {onBack && <button type="button" className="ghost" onClick={onBack} disabled={busy}>← Back</button>}
-    </form>
-  )
-}
 
 // Small helper for other pages: turns "needs a plan" errors into a link to this page.
 export function PlanHint({ error }) {

@@ -1,3 +1,4 @@
+import { brandSettings } from '@shared/brand.js'
 import { StatusDot, usePresence } from '@shared/presence.jsx'
 import PlacePicker, { EMPTY_PLACE } from './PlacePicker.jsx'
 import { useEffect, useRef, useState } from 'react'
@@ -44,7 +45,7 @@ export default function CompanionDetail() {
         </div>
         {p.bio && <p>{p.bio}</p>}
         <div>{c.services.map((s) => <span key={s.slug} className="tag">{s.name}</span>)}</div>
-        {!p.is_fake && <ProfileAiChat id={id} name={p.display_name} />}
+        {!p.is_fake && !brandSettings().hide_ai_chat && <ProfileAiChat id={id} name={p.display_name} />}
         <MessageButton id={id} name={p.display_name} chatRate={c.chat_rate_paise} isAi={Boolean(p.is_fake)} />
       </div>
       {c.accepting ? <div id="book"><BookingForm companion={c} id={id} /></div> : <div className="card muted">{p.display_name} isn't taking bookings right now.</div>}

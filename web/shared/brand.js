@@ -86,7 +86,15 @@ export async function applyBrand(app, ...texts) {
     try { s = JSON.parse(localStorage.getItem(`${KEY}-${app}`) || 'null') } catch { s = null }
   }
   const merged = { ...envDefaults(), ...(s || {}) }
+  // Fallbacks so the public site never shows a raw [placeholder] for these: the company name falls back to the
+  // brand, the privacy and grievance emails to the support email. Admin → Website settings lists what is missing.
+  if (!merged.company_name && (merged.brand_name || defaultBrand)) merged.company_name = merged.brand_name || defaultBrand
+  for (const k of ['privacy_email', 'grievance_email']) if (!merged[k] && merged.support_email) merged[k] = merged.support_email
   current = merged
+  if (merged.hide_sample_profiles && texts[0]) texts[0].demoProfiles = null   // Admin → AI: "Hide AI profiles"
+  if (Array.isArray(texts[0]?.helpline) && !merged.support_phone) {
+    texts[0].helpline = texts[0].helpline.filter((h) => !String(h[0]).startsWith('['))   // no support phone yet: no row
+  }
   const fix = makeReplacer(defaultBrand, merged)
   if (fix) texts.forEach((t) => rewrite(t, fix))
   if (current.brand_name) document.title = document.title.replace(defaultBrand, current.brand_name)

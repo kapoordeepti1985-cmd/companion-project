@@ -1,3 +1,4 @@
+import { brandSettings } from '@shared/brand.js'
 import { useEffect } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AfterSignIn, AuthProvider, SignIn, useAuth } from '@shared/auth.jsx'
@@ -87,7 +88,7 @@ function Gate() {
         <Route path="/wallet" element={<Wallet />} />
         <Route path="/saathi-chat/:id" element={<AiChat />} />
         <Route path="/signin" element={<AfterSignIn />} />
-        {!isCompanion && <Route path="/membership" element={<Membership />} />}
+        {!isCompanion && site.membership && <Route path="/membership" element={<Membership />} />}
         {user.admin && <Route path="/admin" element={<AdminPage groups={adminGroups} UserExtra={UserActivity} />} />}
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
@@ -115,7 +116,7 @@ function ProfileAiButton({ userId, name }) {
   const nav = useNavigate()
   const [profile] = useLoad(() => get(`/profiles/${userId}`), [userId])
   const act = useAction()
-  if (!profile) return null
+  if (!profile || brandSettings().hide_ai_chat) return null   // Admin → AI: "Hide AI chat"
   const enabled = !!profile.ai_simulation_enabled
   return <>
     <button className="ghost small" disabled={!enabled || act.busy} title={enabled ? '' : 'The profile owner has not enabled an AI simulation'} onClick={() => act.run(async () => {

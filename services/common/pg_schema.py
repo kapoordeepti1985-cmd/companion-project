@@ -275,6 +275,8 @@ CREATE TABLE IF NOT EXISTS profile_clicks (
 );
 CREATE INDEX IF NOT EXISTS idx_profile_clicks_app_key ON profile_clicks (app, profile_key);
 CREATE INDEX IF NOT EXISTS idx_profile_clicks_viewer ON profile_clicks (viewer_user_id);
+ALTER TABLE profile_clicks ADD COLUMN IF NOT EXISTS viewer_key text;   -- user id, or a hash of the address: one view each
+CREATE INDEX IF NOT EXISTS idx_profile_clicks_dedup ON profile_clicks (app, profile_key, viewer_key, created_at);
 
 CREATE TABLE IF NOT EXISTS site_visits (
   visit_id bigserial PRIMARY KEY,
@@ -298,6 +300,7 @@ CREATE TABLE IF NOT EXISTS site_visits (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_site_visits_app_created ON site_visits (app, created_at);
+CREATE INDEX IF NOT EXISTS idx_site_visits_dedup ON site_visits (app, ip_address, created_at);
 """
 
 # Old check rules that were replaced (a changed rule gets a new name, and the old one is removed here).

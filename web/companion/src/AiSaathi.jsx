@@ -334,7 +334,7 @@ export function AdminAi() {
         <form className="stack" onSubmit={saveSettings}>
           <label style={{ fontWeight: 400 }}><input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} /> AI Saathi is on</label>
           <label style={{ fontWeight: 400 }}><input type="checkbox" checked={form.hide_ai_chat} onChange={(e) => setForm({ ...form, hide_ai_chat: e.target.checked })} /> Hide AI chat</label>
-          <label style={{ fontWeight: 400 }}><input type="checkbox" checked={form.hide_ai_profiles} onChange={(e) => setForm({ ...form, hide_ai_profiles: e.target.checked })} /> Hide AI profiles</label>
+          <label style={{ fontWeight: 400 }}><input type="checkbox" checked={form.hide_ai_profiles} onChange={(e) => setForm({ ...form, hide_ai_profiles: e.target.checked })} /> Hide AI profiles (also hides the sample profiles on the website)</label>
           <label>Free messages per user per day<input type="number" min={0} max={10000} value={form.daily_messages} onChange={(e) => setForm({ ...form, daily_messages: e.target.value })} style={{ maxWidth: 140 }} /></label>
           <button disabled={act.busy} style={{ alignSelf: 'flex-start' }}>Save settings</button>
         </form>

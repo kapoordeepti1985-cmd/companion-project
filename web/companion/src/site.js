@@ -5,12 +5,15 @@ import { DEMO_PROFILES } from '@shared/site/demo-profiles.js'
 
 // Everything on Saathi's public website. Change the words here.
 // Cities match the starter list in services/profile_service/main.py.
+// Platform fee in percent. Must equal COMMISSION_PERCENT on the server (services/tests/test_fee.py checks).
+const PLATFORM_FEE_PCT = 20
+
 const CITIES = ['Delhi', 'Noida', 'Gurugram', 'Ghaziabad', 'Mumbai', 'Pune', 'Bengaluru', 'Hyderabad',
   'Chennai', 'Kolkata', 'Ahmedabad', 'Jaipur', 'Lucknow', 'Chandigarh', 'Indore', 'Kochi']
 
 export const site = {
   brand: 'Saathi',
-  commissionPct: 20, // single source of truth for pricing & earnings calculator
+  commissionPct: PLATFORM_FEE_PCT, // pricing page and earnings calculator
   membership: false, // pay-per-booking model (Membership nav removed)
   registerLabel: 'Find a companion',
   // Sample profiles for client demos. Remove this line before launch.
@@ -24,7 +27,7 @@ export const site = {
   },
   footerTagline: home.footerTagline,
   nav: [['/', 'Home'], ['/discover', 'Discover'], ['/pricing', 'Pricing'], ['/contact', 'Contact']],
-  // All 24 services, same names as services/services_catalogue.json: [name, group, photo, line]
+  // All services, same names as services/services_catalogue.json: [name, group, photo, line]
   services: [
     ['Coffee and conversation', 'Everyday', P.cafeTable, 'An easy hour or two of good talk'],
     ['Movies', 'Everyday', P.movies, 'Never watch alone again'],
@@ -55,7 +58,7 @@ export const site = {
   helpline: [['112', 'Emergency', 'Police, fire, ambulance'], ['181', "Women's helpline", 'Free, all India'], ['1930', 'Cyber crime helpline', 'Online fraud and scams'], ['[support]', 'Saathi support', 'Report a booking or a person']],
   // Platform fee: must equal COMMISSION_PERCENT on the server (a test checks both say the same).
   pricing: (() => {
-    const pct = 20
+    const pct = PLATFORM_FEE_PCT
     return {
       title: 'Pay only for the time you book',
       lead: 'No subscriptions and no credit packs. Browse free, then pay the companion\'s hourly rate when a booking is confirmed.',
@@ -89,9 +92,9 @@ export const site = {
       ['Platonic, always', 'Clear rules and quick bans keep Saathi about company, nothing else.'],
       ['Verified people', 'Every companion passes a selfie check and is approved by our team before being listed.'],
       ['Fair to companions', 'Companions set their own rate and keep their share of every booking.'],
-      ['Clear money', 'Prices are shown up front, payments are confirmed by our team, and refund rules are written down.'],
+      ['Clear money', 'Prices are shown up front, payments go through a secure payment gateway, and refund rules are written down.'],
     ],
-    team: 'Saathi is built by [company name], a small team based in Noida, Uttar Pradesh. [Add a line about the founders here.]',
+    team: 'Saathi is built by [company name], a small team based in Noida, Uttar Pradesh.',
   },
 
   contact: {

@@ -27,7 +27,7 @@ export default function Explore() {
   const loc = useMyCity()
   const [cities] = useLoad(() => get('/cities'))
   const [services] = useLoad(() => get('/services'))
-  const [filters, setFilters] = useState({ activity: '', max_rupees: '' })
+  const [filters, setFilters] = useState({ activity: '' })
   const [shown, setShown] = useState(24)
   // Local browse filter initialized from the saved profile preference.
   // Changing it here only filters this session — it does NOT overwrite the DB profile.
@@ -38,9 +38,8 @@ export default function Explore() {
   // Real companions from the booking service, in the detected city.
   const cityId = cities?.find((c) => c.name === loc.city)?.city_id
   const [real, err] = useLoad(() => (cityId ? get('/companions' + qs({
-    city_id: cityId, activity: filters.activity,
-    max_rate_paise: filters.max_rupees ? Number(filters.max_rupees) * 100 : '',
-  })) : Promise.resolve([])), [cityId, filters.activity, filters.max_rupees])
+    city_id: cityId, activity: filters.activity,   // no price filter: prices are shown on the profile, not the cards
+  })) : Promise.resolve([])), [cityId, filters.activity])
 
   const [clicksData] = useLoad(() => get('/site/profile-clicks?app=companion').catch(() => ({})))
   const [aiMeta] = useLoad(() => get('/ai/personas').catch(() => ({})))
@@ -77,7 +76,7 @@ export default function Explore() {
     const people = site.demoProfiles || []
     const here = loc.city
     const list = people
-      .filter((p) => (!svcName || p.activities.includes(svcName)) && (!filters.max_rupees || p.rate <= Number(filters.max_rupees)))
+      .filter((p) => (!svcName || p.activities.includes(svcName)))
       .filter((p) => !realIds.has(p.uid))   // already shown under "Bookable now"
       .map((p) => ({ ...p, originalCity: p.city, city: here || p.city }))
     const filtered = filterByPreference(list, prefers)
@@ -91,7 +90,7 @@ export default function Explore() {
       if (vb !== va) return vb - va
       return joinedTs(b) - joinedTs(a) || String(b.id).localeCompare(String(a.id))
     })
-  }, [loc.city, prefers, svcName, filters.max_rupees, realIds, clicksData]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loc.city, prefers, svcName, realIds, clicksData]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const pickPref = (v) => {
     setActivePref(v)
@@ -129,7 +128,6 @@ export default function Explore() {
             ))}
           </select>
         </label>
-        <label>Max ₹ an hour<input type="number" min={100} step={100} value={filters.max_rupees} onChange={(e) => set('max_rupees', e.target.value)} style={{ width: 120 }} /></label>
       </div>
       {svc?.note && <p className="small warn">{svc.note}</p>}
       <Err>{err}</Err>

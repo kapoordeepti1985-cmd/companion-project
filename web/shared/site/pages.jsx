@@ -487,7 +487,7 @@ function Contact({ site }) {
             <p><b>Urgent safety problem?</b> If anyone is in danger, call <b>112</b> first. Women's helpline: <b>181</b>. Then report the person inside the app so we can act fast.</p>
             <p><b>Complaints</b> go to our <Link to="/legal/grievance">Grievance Officer</Link>.</p>
             <p><b>Delete your account:</b> <Link to="/legal/delete-account">see how</Link>.</p>
-            <p><b>Email:</b> {c.email}</p>
+            {c.email && !c.email.startsWith('[') && <p><b>Email:</b> {c.email}</p>}
           </div>
         </div>
       </section>

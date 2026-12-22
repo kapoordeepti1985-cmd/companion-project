@@ -195,6 +195,9 @@ const SETTINGS = [
   ['grievance_email', 'Grievance email', ''],
 ]
 
+// Legal pages (Terms, Privacy, Grievance) need these by law (IT Rules 2021, DPDP Act 2023).
+const REQUIRED_FOR_LAUNCH = ['company_name', 'support_email', 'registered_address', 'jurisdiction_city', 'grievance_officer', 'grievance_designation']
+
 function SiteSettings() {
   const [saved, err] = useLoad(() => get('/admin/site-settings'))
   const [form, setForm] = useState(null)
@@ -211,8 +214,10 @@ function SiteSettings() {
       setDone(true)
     })
   }
+  const missing = SETTINGS.filter(([k]) => REQUIRED_FOR_LAUNCH.includes(k) && !String(form[k] || '').trim()).map(([, label]) => label)
   return (
     <form className="card stack" onSubmit={save} style={{ maxWidth: 640 }}>
+      {missing.length > 0 && <p className="warn">Fill these before launch. Until then the Terms, Privacy and Contact pages show [placeholders] in their place: <b>{missing.join(', ')}</b>.</p>}
       <p className="muted small">These replace the names and contact details across the whole website, including legal pages. Visitors see the change when they next open or refresh a page.</p>
       {SETTINGS.map(([k, label, hint]) => k === 'registered_pincode' ? (
         <PincodeInput key={k} label={label} value={form[k] || ''}

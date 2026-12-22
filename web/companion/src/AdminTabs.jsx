@@ -1,3 +1,4 @@
+import { site } from './site.js'
 import { mapsLink } from '@shared/maps.js'
 import { fullAddress } from './Bookings.jsx'
 import { useState } from 'react'
@@ -268,17 +269,30 @@ export function AllPayments({ userId }) {
   )
 }
 
+function UserWallet({ userId }) {
+  const [w, err] = useLoad(() => get(`/admin/wallets/${userId}`), [userId])
+  if (err) return <Err>{err}</Err>
+  if (!w) return <Loading />
+  return (
+    <div className="card stack">
+      <p style={{ margin: 0 }}><b>{rupees(w.available_paise) || '₹0'}</b> available{w.held_paise ? ` · ${rupees(w.held_paise)} held for booking requests` : ''}. Adjust or pay out from Money → Wallets.</p>
+      <Ledger rows={w.ledger} />
+    </div>
+  )
+}
+
 // Shown when an admin opens a user from the Users tab.
 export function UserActivity({ user }) {
   return (
     <div>
-      {user.role === 'seeker' && <MemberPanel userId={user.user_id} />}
+      {site.membership && user.role === 'seeker' && <MemberPanel userId={user.user_id} />}
+      <h3>Wallet</h3>
+      <UserWallet userId={user.user_id} />
       <h3>Bookings</h3>
       <AllBookings userId={user.user_id} />
       <h3>Booking payments</h3>
       <AllPayments userId={user.user_id} />
-      <h3>Membership payments</h3>
-      <MembershipOrders userId={user.user_id} />
+      {site.membership && <><h3>Membership payments</h3><MembershipOrders userId={user.user_id} /></>}
     </div>
   )
 }
@@ -490,14 +504,14 @@ export const adminGroups = {
   money: [
     ['bookings', 'All bookings', AllBookings],
     ['allpayments', 'Booking payments', AllPayments],
-    ['memberships', 'Membership payments', MembershipOrders],
+    ...(site.membership ? [['memberships', 'Membership payments', MembershipOrders]] : []),   // plans are off (pay per booking)
     ['wallets', 'Wallets', Wallets],
     ['payouts', 'Payouts to companions', Payouts, '/admin/payouts?status=held'],
     ['refunds', 'Refunds', Refunds, '/admin/refunds?status=pending'],
     ['disputes', 'Disputes', Disputes, '/admin/disputes'],
   ],
   settings: [
-    ['plans', 'Membership plans', Plans],
+    ...(site.membership ? [['plans', 'Membership plans', Plans]] : []),
     ['paysettings', 'Payments & Razorpay', PaymentSettings],
     ['ai', 'AI Saathi', AdminAi],
   ],

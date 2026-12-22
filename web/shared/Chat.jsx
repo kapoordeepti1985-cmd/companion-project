@@ -222,7 +222,6 @@ function Room({ id, headerExtra, Paywall, onChange }) {
         </form>
       )}
       <Err>{act.error}</Err>
-      {act.error && /plan/i.test(act.error) && <a href="/membership" className="small"><b>See plans →</b></a>}
     </div>
   )
 }
