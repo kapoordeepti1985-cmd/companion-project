@@ -129,8 +129,4 @@ function Checkout({ plan, user, test, onClose, onDone }) {
 
 // Test mode only: a card form that accepts any number. Only the last 4 digits are sent to the server.
 
-// Small helper for other pages: turns "needs a plan" errors into a link to this page.
-export function PlanHint({ error }) {
-  if (!error || !/plan|credit|limit/i.test(String(error))) return null
-  return <p className="need-plan small">{String(error)} <Link to="/membership"><b>See plans →</b></Link></p>
-}
+

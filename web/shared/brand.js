@@ -91,6 +91,11 @@ export async function applyBrand(app, ...texts) {
   if (!merged.company_name && (merged.brand_name || defaultBrand)) merged.company_name = merged.brand_name || defaultBrand
   for (const k of ['privacy_email', 'grievance_email']) if (!merged[k] && merged.support_email) merged[k] = merged.support_email
   current = merged
+  if (!merged.support_email) {   // no support email yet: point to the Contact page instead of showing [support email]
+    const noEmail = (t) => t.split('email [support email]').join('write to us through the Contact page')
+      .split('[support email]').join('our support team (see the Contact page)')
+    texts.forEach((t) => rewrite(t, noEmail))
+  }
   if (!merged.support_phone) {   // no phone yet: drop "Phone: [optional phone number]." instead of showing the placeholder
     const drop = (t) => t.split(' Phone: [optional phone number].').join('')
     texts.forEach((t) => rewrite(t, drop))

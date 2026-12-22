@@ -815,7 +815,7 @@ export function LocationBar({ site, loc }) {
 
 export function LiveProfiles({ site }) {
   useLiveProfiles(site.demoProfiles)
-  const people = site.demoProfiles
+  const people = site.demoProfiles || []   // hidden by Admin → AI: "Hide AI profiles"
   const paused = useRef(false)
   const a = useRef(null)
   const b = useRef(null)
@@ -889,7 +889,7 @@ function Services({ site }) {
 function Discover({ site }) {
   const { user } = useAuth()
   useLiveProfiles(site.demoProfiles)
-  const people = site.demoProfiles
+  const people = site.demoProfiles || []   // hidden by Admin → AI: "Hide AI profiles"
   useMeta(`Discover companions — ${site.brand}`, 'Browse verified companions by city, activity and price.')
   const [params] = useSearchParams()
   const loc = useMyCity()
@@ -1017,7 +1017,7 @@ function ProfileActions({ site, id, uid, name, profile }) {
 function ProfileView({ site }) {
   useLiveProfiles(site.demoProfiles)
   const { id } = useParams()
-  const p = site.demoProfiles.find((x) => x.id === id)
+  const p = (site.demoProfiles || []).find((x) => x.id === id)
   const clickedRef = useRef(null)
   useEffect(() => {
     if (!p) return
@@ -1028,7 +1028,7 @@ function ProfileView({ site }) {
   }, [p])
   useMeta(p ? `${p.name} — ${site.brand}` : site.brand, p?.bio)
   if (!p) return <Navigate to="/discover" />
-  const similar = site.demoProfiles.filter((x) => x.id !== p.id && x.city === p.city).slice(0, 12)
+  const similar = (site.demoProfiles || []).filter((x) => x.id !== p.id && x.city === p.city).slice(0, 12)
   return (
     <>
       <section className="lp-sec">
