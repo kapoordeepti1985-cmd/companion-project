@@ -630,6 +630,16 @@ def admin_payouts_send_due(admin: CurrentUser = Depends(require_admin)):
     return {"sent": sent, "skipped": skipped}
 
 
+@app.get("/internal/account/{user_id}/money", dependencies=[Depends(require_internal)])
+def internal_account_money(user_id: uuid.UUID):
+    """Account deletion: money that still belongs to this person (wallet, held, earnings not yet paid out)."""
+    from .wallet import balances
+    s = get_store()
+    w = balances(user_id)
+    unpaid = sum(r["amount_paise"] for r in s.select("payouts_by_status", {"status": "held"}) if r["companion_id"] == user_id)
+    return {"balance_paise": w["balance_paise"], "held_paise": w["held_paise"], "unpaid_payouts_paise": unpaid}
+
+
 def payout_failed(reference_id: str, payout_id: str, reason: str) -> bool:
     """Razorpay couldn't send (or reversed) a payout: the money is the companion's again, waiting for a retry."""
     s = get_store()

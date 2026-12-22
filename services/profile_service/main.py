@@ -590,6 +590,29 @@ def internal_batch(body: Ids):
     return out
 
 
+@app.post("/internal/profiles/{user_id}/erase", dependencies=[Depends(require_internal)])
+def internal_erase(user_id: uuid.UUID):
+    """Account deletion: remove the person's name, words and photos, and take them out of discovery.
+    Bookings, payments and reports are kept (the law requires records), but they no longer show who it was."""
+    s = get_store()
+    p = s.get("profiles", {"user_id": user_id})
+    for row in s.select("photos_by_user", {"user_id": user_id}):
+        s.delete("photos_by_user", {"user_id": user_id, "position": row["position"]})
+        try:
+            os.remove(os.path.join(settings.media_dir, row["storage_key"]))
+        except OSError:
+            pass
+    if p:
+        if p.get("geohash5"):
+            s.delete("profiles_by_geohash", {"app": p["app"], "geohash5": p["geohash5"], "user_id": user_id})
+        s.update("profiles", {"user_id": user_id}, {"display_name": "Deleted user", "bio": None, "job_title": None,
+                                                    "languages": None, "relationship_goal": None, "height_cm": None,
+                                                    "lat": None, "lon": None, "geohash5": None,
+                                                    "ai_simulation_enabled": False, "updated_at": now()})
+    log.info("profile %s erased for account deletion", user_id)
+    return {"erased": True}
+
+
 @app.get("/internal/blocked/{user_id}", dependencies=[Depends(require_internal)])
 def internal_blocked(user_id: uuid.UUID):
     return {"ids": [str(x) for x in _blocked_ids(user_id)]}

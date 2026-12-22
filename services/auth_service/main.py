@@ -6,10 +6,12 @@ import hmac
 import re
 import uuid
 
+import logging
+
 from fastapi import Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from common import audit, crypto, jobs, mailer, pincodes
+from common import audit, crypto, internal, jobs, mailer, pincodes
 from common.config import settings
 from common.security import (REFRESH_COOKIE, CurrentUser, clear_auth_cookies, current_user, require_admin, set_auth_cookies, decode, hash_secret, make_access_token,
                              make_signup_token, new_otp, new_refresh_token, require_internal)
@@ -39,6 +41,7 @@ def _send_notice_job(p: dict):
 @app.on_event("startup")
 def _start_jobs():
     jobs.start_worker()
+log = logging.getLogger("auth")
 APPS = {"dating": {"member"}, "companion": {"seeker", "companion"}}
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MAX_CODES_PER_10_MIN = 5
@@ -301,13 +304,87 @@ def set_prefers(body: PrefersIn, user: CurrentUser = Depends(current_user)):
     return _public_user(s.get("users", {"user_id": user.user_id}), user.admin)
 
 
+class DeleteMeIn(BaseModel):
+    confirm: str = ""   # the person types DELETE
+
+
+def _rs(paise: int) -> str:
+    return f"₹{paise / 100:,.0f}"
+
+
+def deletion_blockers(user_id) -> list[str]:
+    """What has to be settled first: open bookings, and money that still belongs to the person."""
+    out = []
+    if True:   # noqa: SIM108
+        try:
+            n = internal.get(settings.booking_url, f"/internal/account/{user_id}/open-bookings")["open"]
+            if n:
+                out.append(f"You have {n} booking{'s' if n > 1 else ''} still open (requested, upcoming or under review). "
+                           "Cancel or finish them first.")
+            m = internal.get(settings.payment_url, f"/internal/account/{user_id}/money")
+            if m["balance_paise"] > 0:
+                out.append(f"Your wallet still has {_rs(m['balance_paise'])}. Use it, or ask us for a refund through the Contact page, "
+                           "before deleting the account.")
+            if m["unpaid_payouts_paise"] > 0:
+                out.append(f"{_rs(m['unpaid_payouts_paise'])} of your earnings hasn't been sent to your bank yet. "
+                           "Wait until it is paid out.")
+        except HTTPException as e:
+            if e.status_code >= 500:
+                raise HTTPException(503, "We couldn't check your bookings and wallet right now. Please try again in a minute.")
+            raise
+    return out
+
+
+@app.get("/auth/me/deletion-check")
+def deletion_check(user: CurrentUser = Depends(current_user)):
+    """Shown before the delete button: what (if anything) has to be done first."""
+    blockers = deletion_blockers(user.user_id) if user.app == "companion" else []
+    return {"can_delete": not blockers, "blockers": blockers}
+
+
 @app.delete("/auth/me")
-def delete_me(user: CurrentUser = Depends(current_user)):
+def delete_me(request: Request, response: Response, body: DeleteMeIn | None = None, user: CurrentUser = Depends(current_user)):
+    """The person deletes their own account (stores require this inside the app). Their name, photos and words are
+    removed, they leave every list, they are signed out everywhere, and the email is freed to sign up again.
+    Booking, payment and safety records are kept as the law requires, without their name."""
     s = get_store()
     u = s.get("users", {"user_id": user.user_id})
+    if not u or u.get("status") == "deleted":
+        raise HTTPException(404, "Account not found")
+    if body is not None and body.confirm and body.confirm.strip().upper() != "DELETE":
+        raise HTTPException(400, "Type DELETE to confirm")
+    if u["app"] == "companion":
+        blockers = deletion_blockers(user.user_id)
+        if blockers:
+            raise HTTPException(409, " ".join(blockers))
+        internal.post(settings.booking_url, f"/internal/account/{user.user_id}/close")
+    internal.post(settings.profile_url, f"/internal/profiles/{user.user_id}/erase")
+    email = u["email"]
     s.update("users", {"user_id": user.user_id}, {"status": "deleted"})
-    s.delete("users_by_email", {"app": u["app"], "email": u["email"]})
+    s.delete("users_by_email", {"app": u["app"], "email": email})
+    for row in s.scan("sessions", limit=100000):   # signed out on every device
+        if row.get("user_id") == user.user_id:
+            s.delete("sessions", {"refresh_hash": row["refresh_hash"]})
+    from common import security
+    security._status_cache.pop(user.user_id, None)   # this token stops working now, not in 30 seconds
+    clear_auth_cookies(response)
+    audit.record(user, "account.delete_self", "user", user.user_id, {"app": u["app"]}, request)
+    log.info("user %s deleted their own account", user.user_id)
+    if email and not email.endswith(".test"):
+        jobs.enqueue("email.deleted", {"app": u["app"], "email": email})
     return {"deleted": True}
+
+
+@jobs.handler("email.deleted")
+def _send_deleted_job(p: dict):
+    from common.email_html import layout
+    from common.notices import _brand, _site_url
+    brand, url = _brand(p["app"]), _site_url(p["app"])
+    paras = [f"Your {brand} account has been deleted, as you asked. Your profile, photos and name are gone, and you have been signed out everywhere.",
+             "Records of past bookings and payments are kept for as long as the law requires, without your name on them.",
+             "If you didn't ask for this, reply to this email or contact us straight away."]
+    html = layout(brand=brand, site_url=url, title="Your account was deleted", greeting="Hi,", paragraphs=paras, tone="warn")
+    mailer.send(p["email"], f"Your {brand} account was deleted", "\n\n".join(["Hi,", *paras]) + "\n", html)
 
 
 # ---------------- internal ----------------

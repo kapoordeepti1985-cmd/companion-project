@@ -64,3 +64,22 @@ def test_dev_proxy_sends_every_route_to_its_service():
         if got != SERVICE_PORT[svc]:
             wrong.append(f"{path} -> {got} (should be {SERVICE_PORT[svc]})")
     assert not wrong, "web/proxy.js: " + ", ".join(sorted(set(wrong)))
+
+
+def test_page_addresses_never_go_to_the_api():
+    """A page the browser can open directly (refresh, bookmark, email link) must not share its address with an API
+    route, or the person sees raw JSON instead of the page."""
+    text = (ROOT / "web" / "proxy.js").read_text()
+    rules = [pat.replace("\\\\", "\\") for pat, _ in re.findall(r"'(\^[^']+)'\s*:\s*svc\((\d+)", text)]
+    pages = set()
+    for f in list((ROOT / "web").glob("*/src/App.jsx")) + [ROOT / "web" / "shared" / "site" / "pages.jsx"]:
+        pages |= set(re.findall(r'path="(/[^"]*)"', f.read_text()))
+    from common import notices
+    src = Path(notices.__file__).read_text()
+    links = set(re.findall(r'"(/[a-z][a-z0-9/-]*)"\),', src)) | {"/your-matches", "/liked-you", "/wallet", "/chats"}
+    clash = []
+    for p in sorted(pages | links):
+        sample = re.sub(r":[a-zA-Z]+", "x1", p)
+        if any(re.search(r, sample) for r in rules):
+            clash.append(p)
+    assert not clash, f"these page addresses are sent to the API instead of the website: {clash}"

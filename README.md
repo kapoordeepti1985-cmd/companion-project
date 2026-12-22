@@ -368,6 +368,13 @@ Not tested:
 - **Grievance page:** acknowledges complaints within 24 hours and resolves them within 15 days (IT Rules 2021), with the
   appeal route to gac.gov.in. Fill the grievance officer's name, designation and email in Admin → Website settings.
 
+### Deleting an account
+
+People delete their own account from Profile → "Delete my account" (Spark: Settings). Open bookings must be finished or
+cancelled and the wallet emptied first (support refunds what's left); companions wait until their earnings are paid
+out. The name, photos and profile text are removed, the person leaves every list and is signed out everywhere, and the
+email can be used again. Booking, payment and safety records are kept, without the name, as the law requires.
+
 ### Backing up the database
 
 `db/postgres-schema.sql` is the full structure (every table). To save the data too, with Docker running:

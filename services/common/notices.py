@@ -84,6 +84,10 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
                 [f"The request from {seeker} for {act} wasn't answered within {hrs} hours, so it was turned down automatically.",
                  "Answer requests quickly to get more bookings, and switch off \"accepting bookings\" when you're busy."],
                 None, "warn", "Open your dashboard", None),
+            "booking_refunded": ("Booking cancelled: money back in your wallet",
+                [f"The booking for {act} was cancelled. {_rs(payload.get('amount_paise'))} has been put back in your wallet. "
+                 "You can use it for another booking or a chat."],
+                (_rs(payload.get("amount_paise")), "back in your wallet"), "success", "Open your wallet", None),
             "booking_cancelled": ("A booking was cancelled",
                 [f"The booking for {act} was cancelled. Any refund goes back to the wallet."], None, "warn", "See the booking", None),
             "booking_completed": ("Booking completed",
@@ -98,7 +102,8 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
                      ("Where", place or "The chosen place"), ("Amount", amount)]
             if kind in ("booking_requested", "booking_request_sent"):
                 facts.append(("Reply by", _when(accept_by)))
-            link = f"{url}/" if btn == "Find another companion" else f"{url}/my-bookings/{b['booking_id']}"
+            link = (f"{url}/" if btn == "Find another companion" else f"{url}/wallet" if btn == "Open your wallet"
+                    else f"{url}/my-bookings/{b['booking_id']}")
             m = (subject, paras, hl, tone, btn, note, facts, link)
     who = payload.get("name") or "The companion"
     chat_link = f"/chats/{payload['conversation_id']}" if payload.get("conversation_id") else "/chats"
@@ -131,8 +136,8 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
         "companion_rejected": ("Your profile wasn't approved", ["Your companion profile wasn't approved. Open the app to see what to change."],
                                None, "warn", "Open the app", "/"),
         "payment_not_found": ("We couldn't find your payment", ["Please check the payment on the booking page."], None, "warn", "Open bookings", "/my-bookings"),
-        "new_match": ("You have a new match", ["Someone you liked liked you back. Say hello!"], None, "success", "See your matches", "/matches"),
-        "new_like": ("Someone liked you", ["Open the app to see who."], None, "info", "See who", "/likes"),
+        "new_match": ("You have a new match", ["Someone you liked liked you back. Say hello!"], None, "success", "See your matches", "/your-matches"),
+        "new_like": ("Someone liked you", ["Open the app to see who."], None, "info", "See who", "/liked-you"),
     }
     if not m and kind in simple:
         subject, paras, hl, tone, btn, path = simple[kind]

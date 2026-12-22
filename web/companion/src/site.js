@@ -229,7 +229,7 @@ export const site = {
 site.legal = legalPages({
   brand: site.brand,
   what: 'your bookings, payments, check-ins and reviews',
-  deleteSteps: 'Account deletion inside the Saathi app is coming soon. Until then, email [support email] from the address you signed up with and we will delete it.',
+  deleteSteps: 'Sign in, open Profile, and press "Delete my account" at the bottom. Open bookings must be finished or cancelled first, and any money left in your wallet refunded. Your profile, photos and name are removed straight away and you are signed out on every device.',
   extraTerms: [
     ['Platonic company only', 'Saathi is not a dating, escort or sexual service. Bookings are for company in public places only. Breaking this rule means a permanent ban and may be reported to the police.'],
     ['Bookings and payments', 'Payments are made to [company name] online through our payment gateway (Razorpay). Refunds follow the cancellation rules shown when you book. Companions are independent and set their own rates.'],

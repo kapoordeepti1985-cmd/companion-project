@@ -680,8 +680,7 @@ def accept(booking_id: uuid.UUID, body: AcceptIn = AcceptIn(), user: CurrentUser
     try:  # the amount was held in the wallet when the request was sent: charge it now, the booking is paid
         internal.post(settings.payment_url, "/internal/payments/wallet",
                       {"booking_id": str(booking_id), "amount_paise": b["amount_paise"]})
-        b = get_store().get("bookings", {"booking_id": booking_id})
-        _notify(b["seeker_id"], "booking_paid", {"booking_id": str(booking_id)})
+        b = get_store().get("bookings", {"booking_id": booking_id})   # /internal/bookings/{id}/paid already told both of them
         return _booking_out(b, user)
     except HTTPException as e:
         if e.status_code not in (404, 409):
@@ -731,6 +730,8 @@ def cancel(booking_id: uuid.UUID, body: ReasonIn = ReasonIn(), user: CurrentUser
                 "release_after": (now() + dt.timedelta(hours=settings.payout_hold_hours)).isoformat()})
     other = b["companion_id"] if user.user_id == b["seeker_id"] else b["seeker_id"]
     _notify(other, "booking_cancelled", {"booking_id": str(booking_id)})
+    if refund_paise:   # the person who paid always hears how much came back
+        _notify(b["seeker_id"], "booking_refunded", {"booking_id": str(booking_id), "amount_paise": refund_paise})
     out = _booking_out(b, user)
     out["refund_paise"] = refund_paise
     return out
@@ -921,6 +922,37 @@ def resolve_dispute(booking_id: uuid.UUID, body: ResolveIn, admin: CurrentUser =
 
 
 # ---------------- internal ----------------
+
+OPEN_STATUSES = {"requested", "accepted", "paid", "in_progress", "disputed"}
+
+
+@app.get("/internal/account/{user_id}/open-bookings", dependencies=[Depends(require_internal)])
+def internal_open_bookings(user_id: uuid.UUID):
+    """Bookings that must finish (or be cancelled) before the account can be deleted."""
+    s, n = get_store(), 0
+    for table, col in (("bookings_by_seeker", "seeker_id"), ("bookings_by_companion", "companion_id")):
+        for r in s.select(table, {col: user_id}, limit=1000):
+            b = s.get("bookings", {"booking_id": r["booking_id"]})
+            if b and _expire_if_due(b)["status"] in OPEN_STATUSES:
+                n += 1
+    return {"open": n}
+
+
+@app.post("/internal/account/{user_id}/close", dependencies=[Depends(require_internal)])
+def internal_close_account(user_id: uuid.UUID):
+    """Account deletion: take a companion off every list and remove saved-companion entries."""
+    s = get_store()
+    c = s.get("companion_profiles", {"user_id": user_id})
+    if c:
+        _reindex(c, None)
+        s.update("companion_profiles", {"user_id": user_id}, {"accepting": False})
+    for f in s.select("favorites", {"user_id": user_id}):
+        s.delete("favorites", {"user_id": user_id, "companion_id": f["companion_id"]})
+    for f in s.scan("favorites", limit=100000):
+        if f["companion_id"] == user_id:
+            s.delete("favorites", {"user_id": f["user_id"], "companion_id": user_id})
+    return {"closed": True}
+
 
 @app.get("/internal/bookings/by-user/{user_id}", dependencies=[Depends(require_internal)])
 def internal_bookings_of(user_id: uuid.UUID, role: str = "seeker"):
