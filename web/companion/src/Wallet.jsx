@@ -15,7 +15,7 @@ export const CHAT_PACKS = [5000, 10000, 20000, 50000]   // ₹50, ₹100, ₹200
 export const LEDGER = {
   recharge: ['💳', 'Recharge'], chat_refund: ['↩️', 'Chat minute refunded'], plan: ['⭐', 'Plan'], chat: ['💬', 'Chat'], chat_earning: ['💰', 'Chat earning'],
   booking_hold: ['⏳', 'Held for booking request'], booking_release: ['↩️', 'Returned'], booking: ['📅', 'Booking paid'],
-  refund: ['↩️', 'Refund'], payout: ['🏦', 'Paid out to UPI'], admin: ['🛠️', 'Adjusted by admin'],
+  refund: ['↩️', 'Refund'], payout: ['🏦', 'Sent to your bank'], payout_reversed: ['↩️', 'Payout failed, money put back'], admin: ['🛠️', 'Adjusted by admin'],
 }
 
 export function Ledger({ rows }) {
@@ -71,7 +71,7 @@ export default function Wallet() {
         <div><span className="muted small">{isCompanion ? 'Your earnings' : 'Available'}</span><b className="wallet-big">{rupees(w.available_paise) || '₹0'}</b></div>
         {w.held_paise > 0 && <div><span className="muted small">Held for booking requests</span><b>{rupees(w.held_paise)}</b><span className="small muted">Paid if accepted, returned if not</span></div>}
         {!isCompanion && <div className="muted small" style={{ maxWidth: 360 }}>Chat is paid per minute at each companion's rate. A booking request holds rate × hours; it is paid when she accepts and returned if she declines or doesn't answer within 24 hours.</div>}
-        {isCompanion && <div className="muted small" style={{ maxWidth: 360 }}>Your share of paid chats comes here. Our team sends it to your UPI ID and records each payout here.</div>}
+        {isCompanion && <div className="muted small" style={{ maxWidth: 360 }}>Your share of paid chats comes here. Razorpay sends it to your bank account; every payout is listed here.</div>}
       </div>
       {need > 0 && <p className="need-plan">You need {rupees(need)} more. Choose an amount below.</p>}
       {done && <p className="card ok">{done} {params.get('back') && <Link to={params.get('back')}><b>← Go back</b></Link>}</p>}

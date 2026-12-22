@@ -615,6 +615,8 @@ CREATE TABLE IF NOT EXISTS payouts (               -- money held, then released 
   amount_paise          bigint,
   on_hold               boolean,
   release_after         timestamp,     -- e.g. 24 hours after the booking ends
+  sent_at               timestamp,     -- when Razorpay was asked to send it
+  failure_reason        text,          -- why Razorpay couldn't send it (it goes back to 'held' to retry)
   status                text           -- 'pending' | 'held' | 'released' | 'reversed' | 'failed'
 );
 
@@ -704,10 +706,17 @@ CREATE TABLE IF NOT EXISTS refunds_by_status (    -- admin screen for refunds to
   PRIMARY KEY (status, refund_id)
 );
 
-CREATE TABLE IF NOT EXISTS payout_accounts (      -- where a companion is paid (UPI id), set by the companion
-  companion_id  uuid PRIMARY KEY,
-  upi_id        text,
-  updated_at    timestamp
+CREATE TABLE IF NOT EXISTS payout_accounts (      -- the companion's bank account, where Razorpay sends her earnings
+  companion_id    uuid PRIMARY KEY,
+  upi_id          text,       -- old rows only; payouts now go to the bank account
+  holder_name     text,       -- name on the bank account
+  account_number  text,       -- encrypted
+  account_last4   text,
+  ifsc            text,
+  rzp_mode        text,       -- 'test' | 'live': the Razorpay mode the ids below belong to
+  rzp_contact_id       text,
+  rzp_fund_account_id  text,
+  updated_at      timestamp
 );
 
 CREATE TABLE IF NOT EXISTS companion_service_approvals (  -- care services need a separate admin approval
@@ -870,6 +879,8 @@ CREATE TABLE IF NOT EXISTS payment_settings (      -- set by admins; Razorpay ke
   chat_rate_min_paise      bigint,   -- per-minute chat: lowest rate a companion can set
   chat_rate_max_paise      bigint,   -- highest rate
   chat_rate_default_paise  bigint,   -- used until a companion sets her own
+  razorpayx_account_test   text,     -- RazorpayX account number payouts are sent from (test mode)
+  razorpayx_account_live   text,     -- and in live mode
   updated_by        uuid,
   updated_at        timestamp
 );

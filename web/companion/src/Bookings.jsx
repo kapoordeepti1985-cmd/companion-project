@@ -229,7 +229,7 @@ export function BookingDetail() {
           onClose={() => setModal(null)}
           onSubmit={(reason) => doPost(`/bookings/${id}/cancel`, { reason }, (r) => {
             setModal(null)
-            if (r.refund_paise) setMsg(`Cancelled. A refund of ${rupees(r.refund_paise)} will be sent to the UPI account that paid.`)
+            if (r.refund_paise) setMsg(`Cancelled. A refund of ${rupees(r.refund_paise)} goes back the way you paid (your wallet, or your card or bank through Razorpay).`)
           })} />
       )}
       {modal?.dispute && (
@@ -303,7 +303,7 @@ function PayPanel({ id, onPaid }) {
     return (
       <div className="card stack">
         {head}
-        <p className="muted small">UPI, cards, net banking and wallets, through Razorpay. You get a receipt, and it shows in Payments.</p>
+        <p className="muted small">Secure payment through Razorpay, our payment gateway. You get a receipt, and it shows in Payments.</p>
         <button disabled={act.busy} onClick={() => act.run(async () => {
           const res = await payWithRazorpay({ key: ins.key, order_id: ins.order_id, amount: ins.amount_paise, name: site.brand, description: `Booking ${id.slice(0, 8)}` })
           const r = await post(`/payments/booking/${id}/razorpay`, res)
@@ -348,10 +348,10 @@ function PayoutPanel({ id }) {
   const [info] = useLoad(() => get(`/payments/booking/${id}`), [id])
   const po = info?.payout
   if (!po) return null
-  const text = po.status === 'released' ? `Paid to your UPI ID${po.provider_transfer_id ? ` (reference ${po.provider_transfer_id})` : ''}.`
+  const text = po.status === 'released' ? `Sent to your bank account by Razorpay${po.provider_transfer_id ? ` (reference ${po.provider_transfer_id})` : ''}. It usually arrives within a few hours.`
     : po.on_hold ? 'On hold while a problem report is reviewed.'
       : `Scheduled for after ${when(po.release_after)}.`
-  return <div className="card"><h2>Your payout: {rupees(po.amount_paise)}</h2><p className="muted">{text}</p></div>
+  return <div className="card"><h2>Your payout: {rupees(po.amount_paise)}</h2><p className="small muted" style={{ margin: 0 }}>Your 80% after the 20% platform fee.</p><p className="muted">{text}</p></div>
 }
 
 function Review({ id, name }) {

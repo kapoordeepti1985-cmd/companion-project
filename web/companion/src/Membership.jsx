@@ -100,7 +100,7 @@ function Checkout({ plan, user, test, onClose, onDone }) {
           {test && <p className="test-note">🧪 <b>Test mode:</b> no money is taken. Next you can enter any card number.</p>}
           <Err>{act.error}</Err>
           <button className="wide-btn" disabled={act.busy || !f.state}>{act.busy ? 'Opening payment…' : test ? 'Continue to payment' : `Pay ${rupees(plan.price_paise)}`}</button>
-          {!test && <p className="small muted">Payments are processed securely by Razorpay (UPI, cards, net banking, wallets).</p>}
+          {!test && <p className="small muted">Payments are processed securely by Razorpay, our payment gateway.</p>}
         </form>
       )}
       {step === 'card' && <TestCard plan={plan} onBack={() => setStep('billing')} pay={async (last4) => { const r = await order({ test_card_last4: last4 }); setReceipt(r); setStep('done') }} />}

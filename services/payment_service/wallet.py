@@ -342,12 +342,34 @@ def admin_adjust(user_id: uuid.UUID, body: AdjustIn, request: Request, admin: Cu
 
 class PayoutIn(BaseModel):
     amount_paise: int = Field(gt=0)
-    reference: str = Field(min_length=3, max_length=60)   # UTR of the UPI transfer you made
 
 
 @router.post("/admin/wallets/{user_id}/payout")
 def admin_wallet_payout(user_id: uuid.UUID, body: PayoutIn, request: Request, admin: CurrentUser = Depends(require_admin)):
-    """You sent a companion's chat earnings to her UPI ID: record it (takes it out of her wallet)."""
+    """Sends a companion's chat earnings (already after the platform fee) from her wallet to her bank account
+    through Razorpay. The money leaves the wallet first; if Razorpay refuses, it is put back."""
+    from .main import send_to_bank
     audit.record(admin, "wallet.payout", "user", user_id, body.model_dump(), request)
-    return apply(user_id, -body.amount_paise, 0, "payout", body.reference, f"Paid to your UPI ID (ref {body.reference})",
+    ref = "w:" + uuid.uuid4().hex
+    left = apply(user_id, -body.amount_paise, 0, "payout", ref, "Sent to your bank account by Razorpay",
                  need=body.amount_paise, what="This payout")
+    try:
+        po = send_to_bank(user_id, body.amount_paise, ref, "Saathi chat earnings", ref[2:])
+    except HTTPException:
+        apply(user_id, body.amount_paise, 0, "payout_reversed", ref, "Payout could not be sent: money put back")
+        raise
+    log.info("wallet payout %s for %s: %s", ref, user_id, po.get("id"))
+    return {**left, "payout_id": po["id"], "razorpay_status": po.get("status")}
+
+
+def payout_reversed(ref: str, payout_id: str, reason: str) -> bool:
+    """Razorpay reports a wallet payout failed or was reversed: give the money back to her wallet (once)."""
+    s = get_store()
+    rows = [r for r in s.scan("wallet_ledger", limit=100000) if r.get("ref") == ref]
+    if not rows or any(r.get("kind") == "payout_reversed" for r in rows):
+        return False
+    out = next((r for r in rows if r.get("kind") == "payout"), None)
+    if not out:
+        return False
+    apply(out["user_id"], -out["amount_paise"], 0, "payout_reversed", ref, f"Payout failed ({reason[:60]}): money put back")
+    return True

@@ -1,0 +1,29 @@
+{
+  "name": "Saathi — Book a Companion",
+  "short_name": "Saathi",
+  "description": "Book a verified companion for coffee, a walk, an event, or a city tour. Platonic company in public places.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#d63aa0",
+  "background_color": "#0d0914",
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/logo-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

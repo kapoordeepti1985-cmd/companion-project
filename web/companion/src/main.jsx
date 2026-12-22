@@ -14,3 +14,9 @@ watchErrors()   // crashes in the browser go to Admin → Error log
 Promise.all([applyBrand('companion', site), initAuth()]).finally(() => {
   createRoot(document.getElementById('root')).render(<StrictMode><ErrorBoundary><App /></ErrorBoundary></StrictMode>)
 })
+
+if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {})
+  })
+}

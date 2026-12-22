@@ -289,3 +289,80 @@ def test_free_sign_up_no_plan_needed_to_book_or_chat(clients, monkeypatch):
     assert r.status_code == 402 and "₹950" in r.json()["detail"]
     pay.post("/wallet/recharge", json={"amount_paise": 95000, "test_card_last4": "4242"}, headers=H(u))
     assert b.post("/bookings", headers=H(u), json=base).status_code == 200
+
+
+def test_payouts_go_to_the_bank_through_razorpay(clients, monkeypatch):
+    """Booking share (after the 20% fee) and chat earnings are sent by RazorpayX to her bank account."""
+    import json as _json
+    import uuid as _u
+
+    import httpx
+
+    from common.config import settings
+    from common.store import get_store
+    from payment_service import main as pm
+    from payment_service import razorpay
+    pay = clients["payment_service"]
+    admin = sign_up(clients, "companion", "admin@test.in", "seeker", "Admin")
+    comp = _companion(clients, "walc10@test.in", "Asha", 100000)
+    cid = _u.UUID(comp["user"]["user_id"])
+    calls = []
+
+    def handler(req):
+        body = _json.loads(req.content or b"{}")
+        calls.append((req.url.path, body, req.headers.get("X-Payout-Idempotency")))
+        if req.url.path.endswith("/contacts"):
+            return httpx.Response(200, json={"id": "cont_1"})
+        if req.url.path.endswith("/fund_accounts"):
+            return httpx.Response(200, json={"id": "fa_1"})
+        if req.url.path.endswith("/payouts"):
+            return httpx.Response(200, json={"id": f"pout_{len(calls)}", "status": "processing"})
+        return httpx.Response(404, json={"error": {"description": "nope"}})
+
+    monkeypatch.setattr(settings, "razorpay_test_key_id", "rzp_test_ABCDEFGHIJKLMN")
+    monkeypatch.setattr(settings, "razorpay_test_key_secret", "secret123")
+    monkeypatch.setattr(razorpay, "transport", httpx.MockTransport(handler))
+    st = pay.get("/admin/payment-settings", headers=H(admin)).json()
+    cfg = {k: st[k] for k in ("razorpay_mode", "credits_per_chat", "chat_rate_min_paise", "chat_rate_max_paise", "chat_rate_default_paise")}
+    assert pay.put("/admin/payment-settings", json={**cfg, "razorpay_enabled": True, "test_payments": False}, headers=H(admin)).status_code == 200
+
+    # a held booking payout for her: ₹1,000 booking, she gets ₹800
+    bid = _u.uuid4()
+    s = get_store()
+    seeker = sign_up(clients, "companion", "wal11@test.in", "seeker", "Ravi")
+    s.insert("bookings", {"booking_id": bid, "seeker_id": _u.UUID(seeker["user"]["user_id"]), "companion_id": cid, "status": "completed",
+                          "amount_paise": 100000, "rate_paise": 100000, "commission_paise": 20000,
+                          "starts_at": pm.now() - dt.timedelta(hours=5), "ends_at": pm.now() - dt.timedelta(hours=4)})
+    s.insert("payouts", {"booking_id": bid, "companion_id": cid, "amount_paise": 80000, "status": "held",
+                         "release_after": pm.now() - dt.timedelta(hours=1), "on_hold": False})
+    s.insert("payouts_by_status", {"status": "held", "booking_id": bid, "companion_id": cid, "amount_paise": 80000,
+                                   "release_after": pm.now() - dt.timedelta(hours=1)})
+    assert pay.post(f"/admin/payouts/{bid}/send", headers=H(admin)).status_code == 409          # no bank account yet
+    pay.put("/payments/payout-account", headers=H(comp), json={"holder_name": "Asha Rao", "account_number": "000123456789", "ifsc": "ICIC0000001"})
+    r = pay.post(f"/admin/payouts/{bid}/send", headers=H(admin))
+    assert r.status_code == 400 and "RazorpayX account number" in r.json()["detail"]              # set in Admin, not .env
+    assert pay.put("/admin/payment-settings", json={**cfg, "razorpay_enabled": True, "test_payments": False,
+                                                    "razorpayx_account_test": "2323230011223344"}, headers=H(admin)).status_code == 200
+    r = pay.post(f"/admin/payouts/{bid}/send", headers=H(admin)).json()
+    assert r["status"] == "released" and r["payout_id"] == "pout_3"
+    contact, fund, payout = calls
+    assert fund[1]["bank_account"] == {"name": "Asha Rao", "ifsc": "ICIC0000001", "account_number": "000123456789"}
+    assert payout[1]["amount"] == 80000 and payout[1]["account_number"] == "2323230011223344" and payout[1]["mode"] == "IMPS"
+    assert payout[2] and payout[1]["reference_id"] == f"b:{bid.hex}"
+
+    # Razorpay reports it failed: it goes back to waiting, and a retry sends it again (new idempotency key)
+    assert pm.payout_failed(f"b:{bid.hex}", "pout_3", "Beneficiary bank down")
+    held = [x for x in pay.get("/admin/payouts", headers=H(admin)).json() if x["booking_id"] == str(bid)][0]
+    assert held["failure_reason"] == "Beneficiary bank down"
+    pay.post(f"/admin/payouts/{bid}/send", headers=H(admin))
+    assert calls[-1][0].endswith("/payouts") and calls[-1][2] != payout[2] and len(calls) == 4   # contact reused
+
+    # chat earnings in her wallet go the same way
+    s_ = pay.post(f"/admin/wallets/{cid}/adjust", json={"amount_paise": 50000, "note": "chat earnings"}, headers=H(admin))
+    assert s_.status_code == 200
+    r = pay.post(f"/admin/wallets/{cid}/payout", json={"amount_paise": 30000}, headers=H(admin)).json()
+    assert r["payout_id"] == "pout_5" and r["balance_paise"] == 20000
+    ref = calls[-1][1]["reference_id"]
+    assert pm.payout_failed(ref, "pout_5", "Account closed")
+    assert pay.get(f"/admin/wallets/{cid}", headers=H(admin)).json()["balance_paise"] == 50000   # put back
+    assert not pm.payout_failed(ref, "pout_5", "Account closed")                                  # only once

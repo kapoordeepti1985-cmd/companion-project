@@ -53,7 +53,7 @@ export const site = {
     ['Domestic help and errands', 'Care', P.errands, 'Extra checks and approval'],
   ],
   helpline: [['112', 'Emergency', 'Police, fire, ambulance'], ['181', "Women's helpline", 'Free, all India'], ['1930', 'Cyber crime helpline', 'Online fraud and scams'], ['[support]', 'Saathi support', 'Report a booking or a person']],
-  // PLACEHOLDER: commission not decided yet. Change commissionPct here and the text below follows.
+  // Platform fee: must equal COMMISSION_PERCENT on the server (a test checks both say the same).
   pricing: (() => {
     const pct = 20
     return {
@@ -62,12 +62,12 @@ export const site = {
       photo: P.friendsCafe,
       plans: [
         { name: 'Explore', price: 'Free', text: 'For anyone curious.', items: ['Browse every companion', 'Filter by city, activity and price', 'See rates, ratings and reviews', 'Create an account in a minute'], cta: 'Start exploring', to: '/discover' },
-        { name: 'Book a companion', price: '₹500+', per: '/ hour', hot: 'Most popular', text: 'Pay the rate shown on the profile. Nothing more.', items: ['Pay by UPI once they accept', 'Chat to plan the details', 'Check-in, check-out and SOS', 'Full refund if you cancel 24 hours ahead'], cta: 'Find a companion', to: '/discover' },
-        { name: 'Become a companion', price: 'Free', per: 'to join', text: `Set your rate. Keep ${100 - pct}% of every booking.`, items: ['Your own rate and free times', 'Payouts to your UPI ID', 'Verified badge after approval', 'Decline any request, no reason needed'], cta: 'Apply now', to: '/become-a-companion' },
+        { name: 'Book a companion', price: '₹500+', per: '/ hour', hot: 'Most popular', text: 'Pay the rate shown on the profile. Nothing more.', items: ['Pay online or from your wallet', 'Chat to plan the details', 'Check-in, check-out and SOS', 'Full refund if you cancel 24 hours ahead'], cta: 'Find a companion', to: '/discover' },
+        { name: 'Become a companion', price: 'Free', per: 'to join', text: `Set your rate. Keep ${100 - pct}% of every booking.`, items: ['Your own rate and free times', 'Payouts to your bank account', 'Verified badge after approval', 'Decline any request, no reason needed'], cta: 'Apply now', to: '/become-a-companion' },
       ],
       example: { title: 'A 2-hour coffee at ₹900 an hour', rows: [['Companion\'s rate × 2 hours', '₹1,800'], [`Saathi fee (${pct}%, paid from the companion's share)`, `₹${(1800 * pct / 100).toLocaleString('en-IN')}`], ['Companion receives', `₹${(1800 * (100 - pct) / 100).toLocaleString('en-IN')}`], ['You pay', '₹1,800']] },
       refunds: [['Cancel 24 hours or more before the start', '100%'], ['Cancel less than 24 hours before', '50%'], ['The companion cancels', '100%'], ['A problem is reported and upheld', 'Decided by our team']],
-      faq: [['Are there any hidden fees?', 'No. You pay the hourly rate on the profile multiplied by the hours you book. Food, tickets and travel during the plan are paid separately, as you agree.'], ['How do I pay?', 'When the companion accepts, pay online securely using UPI, card, or your Saathi wallet. Payment is held safely until the booking ends.'], ['When does the companion get paid?', 'After the booking ends and a short hold for problem reports, their share goes to their UPI ID.'], ['Do companions pay to join?', `No. Joining is free. Saathi keeps ${pct}% of each completed booking.`]],
+      faq: [['Are there any hidden fees?', 'No. You pay the hourly rate on the profile multiplied by the hours you book. Food, tickets and travel during the plan are paid separately, as you agree.'], ['How do I pay?', 'When the companion accepts, pay online securely through Razorpay, or from your Saathi wallet. Payment is held safely until the booking ends.'], ['When does the companion get paid?', 'After the booking ends and a short hold for problem reports, Razorpay sends their share to their bank account.'], ['Do companions pay to join?', `No. Joining is free. Saathi keeps ${pct}% of each completed booking.`]],
     }
   })(),
   footerColumns: [
@@ -82,7 +82,7 @@ export const site = {
     lead: 'Saathi connects people with verified companions for everyday plans: a coffee, a city walk, a wedding, a gym session. Platonic, public and paid fairly.',
     story: [
       ['Why Saathi exists', ['Plenty of people skip things they would enjoy simply because they have no one to go with: a concert, a morning walk, exploring a new city, a family wedding. Others have free hours and would happily spend them as good company.',
-        'Saathi brings the two together in a clear, safe way. Companions set their own rates and free times. People book a slot, pay by UPI, and meet in a public place.']],
+        'Saathi brings the two together in a clear, safe way. Companions set their own rates and free times. People book a slot, pay online through our payment gateway, and meet in a public place.']],
       ['What Saathi is not', ['Saathi is not a dating app and not an escort service. Bookings are for platonic company in public places only. Anyone who asks for more is removed, and serious cases are reported to the police.']],
     ],
     values: [
@@ -146,7 +146,7 @@ export const site = {
       body: [
         [null, 'Being a companion suits people who are friendly, reliable and good at making others feel comfortable. Here is how it works.'],
         ['Set your rate and times', ['You choose your hourly rate and the times you are free. Start with a fair rate; once you have good reviews, you can raise it.']],
-        ['Getting paid', ['People pay Saathi by UPI when you accept. After the booking ends and a short hold for problem reports, your share is sent to your UPI ID.']],
+        ['Getting paid', ['People pay Saathi online, through our payment gateway, when you accept. After the booking ends and a short hold for problem reports, Razorpay sends your share to your bank account.']],
         ['What gets you rebooked', ['Arriving on time, sticking to the plan, being a good listener, and replying to requests quickly. Reviews only come from completed bookings, so every booking counts.']],
         ['Stay safe', ['Only accept bookings in public places. Decline anything that feels off, and report it. You never have to explain why you decline.']],
       ],
@@ -164,7 +164,7 @@ export const site = {
     cityPick: (c) => `What you can book in ${c}`,
     cityCta: (c) => `Book a companion in ${c}`,
     activityLabel: (a, c) => `${a} companion in ${c}`,
-    activityLead: (a, c) => `Book a verified companion in ${c} for ${a.toLowerCase()}. Pick a time, pay by UPI, and meet in a public place.`,
+    activityLead: (a, c) => `Book a verified companion in ${c} for ${a.toLowerCase()}. Pick a time, pay online, and meet in a public place.`,
     placeNote: 'Companions set their own rates and free times. Every booking must name a public place.',
     activities: [
       ['coffee-and-conversation', 'Coffee and conversation', 'Good conversation over a coffee, for an hour or two.', ['Pick a cafe you both can reach easily.', 'Mention topics you would enjoy in your booking note.', 'One to two hours is the usual length.'], P.cafeTable],
@@ -179,7 +179,7 @@ export const site = {
   },
 
   join: {
-    banner: { kicker: 'Free to join · Paid to your UPI', title: 'Earn by being good company', text: 'Set your own hourly rate and free times. Meet people for coffee, walks, events and more, always in public. Keep 80% of every booking.', photo: P.monumentPair },
+    banner: { kicker: 'Free to join · Paid to your bank', title: 'Earn by being good company', text: 'Set your own hourly rate and free times. Meet people for coffee, walks, events and more, always in public. Keep 80% of every booking.', photo: P.monumentPair },
     title: 'Earn by being good company',
     photo: P.friendsLawn,
     lead: 'Set your own rate and hours. Meet people for coffee, walks, events and more, always in public, always platonic.',
@@ -190,7 +190,7 @@ export const site = {
     ],
     why: [
       ['Your rate, your hours', 'Choose your hourly rate and mark the times you are free. Accept only the bookings you want.'],
-      ['Paid by UPI', 'People pay Saathi up front. Your share is sent to your UPI ID after each booking.'],
+      ['Paid up front', 'People pay Saathi up front, online. Razorpay sends your share to your bank account after each booking.'],
       ['Protected', 'Public places only, check-ins, an SOS button and a team that acts on reports.'],
       ['Build a reputation', 'Reviews come only from completed bookings, so good companions stand out.'],
     ],
@@ -200,8 +200,8 @@ export const site = {
       ['Set rate and times', 'Choose your hourly rate and mark your free slots. Once approved, you are listed and can take bookings.'],
     ],
     pay: [
-      'The person booking pays Saathi by UPI after you accept. You never handle cash or chase payments.',
-      'After the booking ends, your share is held for a short time in case of a problem report, then sent to your UPI ID.',
+      'The person booking pays Saathi online, through our payment gateway, after you accept. You never handle cash or chase payments.',
+      'After the booking ends, your share is held for a short time in case of a problem report, then Razorpay sends it to your bank account.',
       'Saathi keeps 20% of each completed booking. The other 80% is yours.',
       'If someone cancels late, you still get part of the booking. If you cancel, the person gets a full refund.',
     ],
@@ -229,6 +229,6 @@ site.legal = legalPages({
   deleteSteps: 'Account deletion inside the Saathi app is coming soon. Until then, email [support email] from the address you signed up with and we will delete it.',
   extraTerms: [
     ['Platonic company only', 'Saathi is not a dating, escort or sexual service. Bookings are for company in public places only. Breaking this rule means a permanent ban and may be reported to the police.'],
-    ['Bookings and payments', 'Payments are made to [company name] by UPI. Refunds follow the cancellation rules shown when you book. Companions are independent and set their own rates.'],
+    ['Bookings and payments', 'Payments are made to [company name] online through our payment gateway (Razorpay). Refunds follow the cancellation rules shown when you book. Companions are independent and set their own rates.'],
   ],
 })

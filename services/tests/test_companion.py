@@ -33,7 +33,14 @@ def test_companion_booking_end_to_end(clients, monkeypatch):
         "activity_slugs": ["coffee_conversation", "clubbing_nightlife", "elder_care", "reels_youtube_costar"]})
     assert r.status_code == 200, r.text
     assert r.json()["service_approvals"] == {"elder_care": "pending"}
-    assert pay.put("/payments/payout-account", headers=H(comp), json={"upi_id": "meera@okaxis"}).status_code == 200
+    bank = {"holder_name": "Meera Iyer", "account_number": "1234 5678 9012", "ifsc": "hdfc0001234"}
+    assert pay.put("/payments/payout-account", headers=H(comp), json={**bank, "ifsc": "BAD"}).status_code == 400
+    r = pay.put("/payments/payout-account", headers=H(comp), json=bank).json()
+    assert r == {"bank_added": True, "holder_name": "Meera Iyer", "account_last4": "9012", "ifsc": "HDFC0001234", "updated_at": r["updated_at"]}
+    from common.store import get_store
+    import uuid as _u
+    stored = get_store().get("payout_accounts", {"companion_id": _u.UUID(comp["user"]["user_id"])})
+    assert stored["account_number"].startswith("enc:v1:") and "123456789012" not in stored["account_number"]   # encrypted
     b.put("/companions/me/availability", headers=H(comp),
           json={"rules": [{"weekday": d, "start": "10:00", "end": "24:00"} for d in range(7)]})
 
@@ -88,8 +95,9 @@ def test_companion_booking_end_to_end(clients, monkeypatch):
 
     payouts = pay.get("/admin/payouts", headers=H(admin)).json()
     po = [x for x in payouts if x["booking_id"] == bk1["booking_id"]][0]
-    assert po["amount_paise"] == 80000 and po["companion_upi_id"] == "meera@okaxis"
-    assert pay.post(f"/admin/payouts/{bk1['booking_id']}/mark-paid", headers=H(admin), json={"reference": "UTR998877"}).json()["status"] == "released"
+    assert po["amount_paise"] == 80000 and po["bank"]["account_last4"] == "9012"   # ₹1,000 booking − 20% platform fee
+    r = pay.post(f"/admin/payouts/{bk1['booking_id']}/send", headers=H(admin)).json()   # test payments: simulated
+    assert r["status"] == "released" and r["payout_id"].startswith("test_pout_")
 
     # reviews once per side, rating updated
     assert b.post(f"/bookings/{bk1['booking_id']}/review", headers=H(seeker), json={"rating": 5, "body": "Lovely chat"}).status_code == 200

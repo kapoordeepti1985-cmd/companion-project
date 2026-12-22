@@ -6,6 +6,9 @@ confirming a payment, paying a companion, sending a refund. This service keeps t
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
+import logging
+import re
 import uuid
 
 from fastapi import Depends, HTTPException
@@ -17,12 +20,15 @@ from common.security import CurrentUser, current_user, require_admin, require_in
 from common.store import get_store
 from common.web import create_app, jsonable, new_id, now
 
+from common.crypto import decrypt, encrypt
+
 from . import razorpay
-from .providers import UPI_RE, provider, upi_link
+
+log = logging.getLogger("payments")
 
 app = create_app("payment-service")
 
-from .membership import razorpay_live, router as membership_router, test_payments_on  # noqa: E402
+from .membership import pay_settings, razorpay_live, router as membership_router, test_payments_on  # noqa: E402
 
 app.include_router(membership_router)
 from .wallet import router as wallet_router  # noqa: E402
@@ -60,7 +66,7 @@ def booking_method() -> tuple[str, str]:
 def _method_of(p: dict) -> str:
     if p.get("method"):
         return p["method"]
-    return "razorpay" if (p.get("provider_order_id") or "").startswith("order_") else "upi"
+    return "razorpay" if (p.get("provider_order_id") or "").startswith("order_") else "old"   # very old rows only
 
 
 def _payment_out(p: dict | None, include_instructions: bool) -> dict | None:
@@ -187,7 +193,48 @@ def _refund(booking_id: uuid.UUID, amount_paise: int, reason: str):
         from .wallet import credit
         b = _booking(booking_id)
         credit(uuid.UUID(b["seeker_id"]), amount_paise, "refund", str(booking_id), f"Refund: {reason}")
+    else:
+        try:
+            _send_refund(rid)   # through the gateway straight away; if that fails it waits in Admin → Refunds to retry
+        except HTTPException:
+            pass
     return rid
+
+
+def _mark_refund_sent(refund_id: uuid.UUID, reference: str) -> dict:
+    s = get_store()
+    r = s.get("refunds_by_status", {"status": "pending", "refund_id": refund_id})
+    if not r:
+        raise HTTPException(404, "No pending refund")
+    s.update("refunds_by_payment", {"payment_id": r["payment_id"], "refund_id": refund_id},
+             {"status": "sent", "provider_refund_id": reference})
+    s.delete("refunds_by_status", {"status": "pending", "refund_id": refund_id})
+    s.insert("refunds_by_status", {**r, "status": "sent"})
+    b = _booking(r["booking_id"])
+    _notify(b["seeker_id"], "refund_sent", {"booking_id": str(r["booking_id"]), "amount_paise": r["amount_paise"]})
+    return {"status": "sent"}
+
+
+def _send_refund(refund_id: uuid.UUID) -> dict:
+    """Refunds only through the payment gateway: Razorpay for Razorpay payments, nothing to send for test-card ones."""
+    s = get_store()
+    r = s.get("refunds_by_status", {"status": "pending", "refund_id": refund_id})
+    if not r:
+        raise HTTPException(404, "No pending refund")
+    pay = next((x for x in s.select("booking_payments", {"booking_id": r["booking_id"]})
+                if x["payment_id"] == r["payment_id"]), None)
+    method = _method_of(pay) if pay else None
+    if method == "test_card":
+        return _mark_refund_sent(refund_id, "test")   # test mode: no real money moved
+    if not pay or not (pay.get("provider_payment_id") or "").startswith("pay_"):
+        raise HTTPException(400, "This payment was not made through the payment gateway, so it can't be refunded here.")
+    try:
+        _, mode = razorpay_live()
+        rz = razorpay.refund(mode, pay["provider_payment_id"], r["amount_paise"], r.get("reason") or "")
+    except HTTPException:
+        log.exception("Razorpay refund %s failed; it stays pending for a retry", refund_id)
+        raise
+    return _mark_refund_sent(refund_id, rz["id"])
 
 
 class RefundIn(BaseModel):
@@ -342,8 +389,8 @@ def _method_label(method: str | None, last4: str | None = None, mode: str | None
         return f"Test card •••• {last4}" if last4 else "Test card"
     if method == "test":
         return "Test payment"
-    if method == "upi":
-        return "UPI"
+    if method == "old":
+        return "Online"
     if method == "wallet":
         return "Wallet"
     return method or ""
@@ -393,7 +440,7 @@ def history(user: CurrentUser = Depends(current_user)):
                 items.append({"kind": "payout", "title": f"Earning: {title}", "amount_paise": po["amount_paise"],
                               "status": {"released": "paid to you", "held": "scheduled", "pending": "scheduled"}.get(po["status"], po["status"]) if not po.get("on_hold") else "on hold",
                               "at": (po.get("release_after") or now()).isoformat(), "reference": po.get("provider_transfer_id"),
-                              "method": "UPI payout", "direction": "in", "booking_id": b["booking_id"], "booking_at": b["starts_at"]})
+                              "method": "Bank transfer (Razorpay)", "direction": "in", "booking_id": b["booking_id"], "booking_at": b["starts_at"]})
     items.sort(key=lambda x: x["at"], reverse=True)
     paid = sum(i["amount_paise"] for i in items if i["direction"] == "out" and i["status"] == "paid")
     back = sum(i["amount_paise"] for i in items if i["kind"] == "refund" and i["status"] == "refunded")
@@ -401,25 +448,83 @@ def history(user: CurrentUser = Depends(current_user)):
     return {"items": items, "totals": {"paid_paise": paid, "refunded_paise": back, "earned_paise": earned}}
 
 
+# ---------------- companion bank account and payouts (Razorpay) ----------------
+# The platform keeps COMMISSION_PERCENT (20%) of each booking and chat minute; the rest is sent by Razorpay
+# (RazorpayX payouts) straight to the companion's bank account. No money is sent by hand.
+
+IFSC_RE = re.compile(r"^[A-Z]{4}0[A-Z0-9]{6}$")
+
+
 class PayoutAccountIn(BaseModel):
-    upi_id: str
+    holder_name: str = Field(min_length=3, max_length=120)
+    account_number: str = Field(min_length=1, max_length=30)   # checked below, with a clear message
+    ifsc: str = Field(min_length=1, max_length=20)
+
+
+def _account_out(r: dict | None) -> dict:
+    if not r or not r.get("account_number"):
+        return {"bank_added": False}
+    return {"bank_added": True, "holder_name": r.get("holder_name"), "account_last4": r.get("account_last4"),
+            "ifsc": r.get("ifsc"), "updated_at": r.get("updated_at") and r["updated_at"].isoformat()}
 
 
 @app.put("/payments/payout-account")
 def set_payout_account(body: PayoutAccountIn, user: CurrentUser = Depends(current_user)):
+    """The companion's bank account. Stored encrypted; only the last 4 digits are ever shown."""
     if user.role != "companion":
         raise HTTPException(403, "Companions only")
-    upi = body.upi_id.strip()
-    if not UPI_RE.match(upi):
-        raise HTTPException(400, "That doesn't look like a UPI ID (name@bank)")
-    get_store().insert("payout_accounts", {"companion_id": user.user_id, "upi_id": upi, "updated_at": now()})
-    return {"upi_id": upi}
+    number = re.sub(r"[\s-]", "", body.account_number)
+    ifsc = body.ifsc.strip().upper()
+    holder = " ".join(body.holder_name.split())
+    if not re.fullmatch(r"\d{9,18}", number):
+        raise HTTPException(400, "The account number should be 9 to 18 digits")
+    if not IFSC_RE.match(ifsc):
+        raise HTTPException(400, "That doesn't look like an IFSC code (for example HDFC0001234)")
+    row = {"companion_id": user.user_id, "holder_name": holder, "account_number": encrypt(number),
+           "account_last4": number[-4:], "ifsc": ifsc, "updated_at": now(),
+           "rzp_mode": None, "rzp_contact_id": None, "rzp_fund_account_id": None}   # a new account is registered with Razorpay again
+    get_store().insert("payout_accounts", row)
+    log.info("companion %s saved a bank account ending %s", user.user_id, number[-4:])
+    return _account_out(row)
 
 
 @app.get("/payments/payout-account")
 def get_payout_account(user: CurrentUser = Depends(current_user)):
-    r = get_store().get("payout_accounts", {"companion_id": user.user_id})
-    return {"upi_id": r and r["upi_id"]}
+    return _account_out(get_store().get("payout_accounts", {"companion_id": user.user_id}))
+
+
+def _payout_mode() -> tuple[str, str | None]:
+    """('test'|'live', RazorpayX account number) when Razorpay is on; ('simulate', None) in test payments mode."""
+    on, mode = razorpay_live()
+    if on:
+        acct = (pay_settings().get(f"razorpayx_account_{mode}") or "").strip()
+        if not acct:
+            raise HTTPException(400, f"Add your RazorpayX account number ({mode} mode) in Admin → Payments to send payouts")
+        return mode, acct
+    if test_payments_on():
+        return "simulate", None   # nothing real is sent
+    raise HTTPException(503, "Switch on Razorpay in Admin → Payments to send payouts")
+
+
+def send_to_bank(companion_id, amount_paise: int, reference_id: str, narration: str, idempotency_key: str) -> dict:
+    """Sends money to the companion's bank account through Razorpay. Returns the Razorpay payout ({id, status})."""
+    s = get_store()
+    a = s.get("payout_accounts", {"companion_id": companion_id})
+    if not a or not a.get("account_number"):
+        raise HTTPException(409, "This companion hasn't added a bank account yet")
+    mode, acct = _payout_mode()
+    if mode == "simulate":
+        return {"id": "test_pout_" + hashlib.sha1(idempotency_key.encode()).hexdigest()[:14], "status": "processed"}
+    fund = a.get("rzp_fund_account_id") if a.get("rzp_mode") == mode else None
+    if not fund:   # first payout (or a new account / mode): register her with Razorpay
+        c = razorpay.create_contact(mode, a["holder_name"], None, str(companion_id))
+        f = razorpay.create_bank_fund_account(mode, c["id"], a["holder_name"], a["ifsc"], decrypt(a["account_number"]))
+        fund = f["id"]
+        s.update("payout_accounts", {"companion_id": companion_id},
+                 {"rzp_mode": mode, "rzp_contact_id": c["id"], "rzp_fund_account_id": fund})
+    po = razorpay.create_payout(mode, acct, fund, amount_paise, reference_id, narration, idempotency_key)
+    log.info("payout %s of %s paise to companion %s (%s): %s", po.get("id"), amount_paise, companion_id, reference_id, po.get("status"))
+    return po
 
 
 # ---------------- admin ----------------
@@ -471,37 +576,82 @@ def admin_payouts(status: str = "held", admin: CurrentUser = Depends(require_adm
     s, out, t = get_store(), [], now()
     for r in s.select("payouts_by_status", {"status": status}):
         p = s.get("payouts", {"booking_id": r["booking_id"]}) or {}
-        acct = s.get("payout_accounts", {"companion_id": r["companion_id"]})
         item = jsonable(r)
         item["on_hold"] = bool(p.get("on_hold"))
         item["due"] = status == "held" and not p.get("on_hold") and r["release_after"] <= t
-        item["companion_upi_id"] = acct and acct["upi_id"]
+        item["bank"] = _account_out(s.get("payout_accounts", {"companion_id": r["companion_id"]}))
         item["reference"] = p.get("provider_transfer_id")
-        if acct and item["due"]:
-            item["upi_link"] = upi_link(acct["upi_id"], "", r["amount_paise"], f"Payout {str(r['booking_id'])[:8]}")
+        item["failure_reason"] = p.get("failure_reason")
         out.append(item)
     return out
 
 
-class PaidIn(BaseModel):
+class PaidIn(BaseModel):   # kept for older callers
     reference: str = Field(min_length=4, max_length=40)
 
 
-@app.post("/admin/payouts/{booking_id}/mark-paid")
-def admin_payout_paid(booking_id: uuid.UUID, body: PaidIn, admin: CurrentUser = Depends(require_admin)):
-    audit.record(admin, "payout.paid", "booking", booking_id, body.model_dump())
+def _release(booking_id: uuid.UUID) -> dict:
     s = get_store()
     p = s.get("payouts", {"booking_id": booking_id})
     if not p or p["status"] != "held":
         raise HTTPException(409, "No payout waiting for this booking")
     if p.get("on_hold"):
         raise HTTPException(409, "This payout is on hold because of a dispute")
-    s.update("payouts", {"booking_id": booking_id}, {"status": "released", "provider_transfer_id": body.reference.strip()})
+    key = hashlib.sha1(f"booking:{booking_id}:{p.get('failure_reason') or ''}".encode()).hexdigest()[:32]
+    po = send_to_bank(p["companion_id"], p["amount_paise"], f"b:{booking_id.hex}", "Saathi booking payout", key)   # Razorpay keeps 40 chars
+    s.update("payouts", {"booking_id": booking_id},
+             {"status": "released", "provider_transfer_id": po["id"], "sent_at": now(), "failure_reason": None})
     s.delete("payouts_by_status", {"status": "held", "booking_id": booking_id})
     s.insert("payouts_by_status", {"status": "released", "booking_id": booking_id, "companion_id": p["companion_id"],
                                    "amount_paise": p["amount_paise"], "release_after": p["release_after"]})
     _notify(p["companion_id"], "payout_sent", {"booking_id": str(booking_id), "amount_paise": p["amount_paise"]})
-    return {"status": "released"}
+    return {"status": "released", "payout_id": po["id"], "razorpay_status": po.get("status")}
+
+
+@app.post("/admin/payouts/{booking_id}/send")
+def admin_payout_send(booking_id: uuid.UUID, admin: CurrentUser = Depends(require_admin)):
+    """Sends the companion's share (the booking minus the platform fee) to her bank account through Razorpay."""
+    audit.record(admin, "payout.send", "booking", booking_id)
+    return _release(booking_id)
+
+
+@app.post("/admin/payouts/send-due")
+def admin_payouts_send_due(admin: CurrentUser = Depends(require_admin)):
+    """Sends every payout that is due (hold period over, no dispute, bank account added)."""
+    audit.record(admin, "payout.send_due", "payouts", None)
+    sent, skipped = [], []
+    for r in admin_payouts("held", admin):
+        if not r["due"]:
+            continue
+        try:
+            sent.append({**_release(uuid.UUID(r["booking_id"])), "booking_id": r["booking_id"]})
+        except HTTPException as e:
+            skipped.append({"booking_id": r["booking_id"], "reason": e.detail})
+    return {"sent": sent, "skipped": skipped}
+
+
+def payout_failed(reference_id: str, payout_id: str, reason: str) -> bool:
+    """Razorpay couldn't send (or reversed) a payout: the money is the companion's again, waiting for a retry."""
+    s = get_store()
+    if reference_id.startswith("b:"):
+        try:
+            bid = uuid.UUID(reference_id[2:])
+        except ValueError:
+            return False
+        p = s.get("payouts", {"booking_id": bid})
+        if not p or p.get("provider_transfer_id") != payout_id:
+            return False
+        s.update("payouts", {"booking_id": bid}, {"status": "held", "provider_transfer_id": None, "failure_reason": reason[:200]})
+        s.delete("payouts_by_status", {"status": "released", "booking_id": bid})
+        s.insert("payouts_by_status", {"status": "held", "booking_id": bid, "companion_id": p["companion_id"],
+                                       "amount_paise": p["amount_paise"], "release_after": p["release_after"]})
+        log.warning("payout %s for booking %s failed: %s", payout_id, bid, reason)
+        _notify(p["companion_id"], "payout_failed", {"booking_id": str(bid), "amount_paise": p["amount_paise"], "reason": reason[:200]})
+        return True
+    if reference_id.startswith("w:"):
+        from .wallet import payout_reversed
+        return payout_reversed(reference_id, payout_id, reason)
+    return False
 
 
 @app.get("/admin/refunds")
@@ -509,37 +659,11 @@ def admin_refunds(status: str = "pending", admin: CurrentUser = Depends(require_
     return [jsonable(r) for r in get_store().select("refunds_by_status", {"status": status})]
 
 
-@app.post("/admin/refunds/{refund_id}/mark-sent")
-def admin_refund_sent(refund_id: uuid.UUID, body: PaidIn, admin: CurrentUser = Depends(require_admin)):
-    audit.record(admin, "refund.sent", "refund", refund_id, body.model_dump())
-    s = get_store()
-    r = s.get("refunds_by_status", {"status": "pending", "refund_id": refund_id})
-    if not r:
-        raise HTTPException(404, "No pending refund")
-    s.update("refunds_by_payment", {"payment_id": r["payment_id"], "refund_id": refund_id},
-             {"status": "sent", "provider_refund_id": body.reference.strip()})
-    s.delete("refunds_by_status", {"status": "pending", "refund_id": refund_id})
-    s.insert("refunds_by_status", {**r, "status": "sent"})
-    b = _booking(r["booking_id"])
-    _notify(b["seeker_id"], "refund_sent", {"booking_id": str(r["booking_id"]), "amount_paise": r["amount_paise"]})
-    return {"status": "sent"}
-
-
 @app.post("/admin/refunds/{refund_id}/razorpay")
 def admin_refund_razorpay(refund_id: uuid.UUID, admin: CurrentUser = Depends(require_admin)):
-    """Sends a pending refund back to the customer through Razorpay (for bookings paid with Razorpay)."""
+    """Retries a refund through Razorpay (refunds are sent automatically; this is for ones that failed)."""
     audit.record(admin, "refund.razorpay", "refund", refund_id)
-    s = get_store()
-    r = s.get("refunds_by_status", {"status": "pending", "refund_id": refund_id})
-    if not r:
-        raise HTTPException(404, "No pending refund")
-    pay = next((x for x in s.select("booking_payments", {"booking_id": r["booking_id"]})
-                if x["payment_id"] == r["payment_id"]), None)
-    if not pay or not (pay.get("provider_payment_id") or "").startswith("pay_"):
-        raise HTTPException(400, "This payment was not made with Razorpay. Send it by UPI and use Mark sent.")
-    _, mode = razorpay_live()
-    rz = razorpay.refund(mode, pay["provider_payment_id"], r["amount_paise"], r.get("reason") or "")
-    return admin_refund_sent(refund_id, PaidIn(reference=rz["id"]), admin)
+    return _send_refund(refund_id)
 
 
 # ---------------- admin: every payment ----------------

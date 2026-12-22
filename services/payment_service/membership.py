@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 import uuid
 from zoneinfo import ZoneInfo
 
@@ -289,12 +290,20 @@ def verify(body: VerifyIn, user: CurrentUser = Depends(current_user)):
 
 @router.post("/payments/razorpay/webhook")
 async def razorpay_webhook(request: Request):
-    """Set this URL in the Razorpay dashboard (events: payment.captured, order.paid).
+    """Set this URL in the Razorpay dashboard (events: payment.captured, order.paid) and in RazorpayX
+    (payout.failed, payout.reversed, payout.rejected) with the same webhook secret.
     It activates plans even if the buyer closed the page before it could call /memberships/verify."""
     raw = await request.body()
     if not razorpay.webhook_ok(raw, request.headers.get("x-razorpay-signature", "")):
         raise HTTPException(400, "Bad signature")
     data = await request.json()
+    if str(data.get("event", "")).startswith("payout."):   # RazorpayX: a payout to a companion's bank
+        po = (data.get("payload", {}).get("payout") or {}).get("entity") or {}
+        if data["event"] in ("payout.failed", "payout.reversed", "payout.rejected") and po.get("reference_id"):
+            from .main import payout_failed
+            reason = (po.get("status_details") or {}).get("description") or po.get("failure_reason") or data["event"]
+            payout_failed(po["reference_id"], po.get("id") or "", reason)
+        return {"ok": True}
     pay = (data.get("payload", {}).get("payment") or {}).get("entity") or {}
     rz_order = pay.get("order_id") or ((data.get("payload", {}).get("order") or {}).get("entity") or {}).get("id")
     if data.get("event") not in ("payment.captured", "order.paid") or not rz_order:
@@ -361,6 +370,8 @@ class SettingsIn(BaseModel):
     chat_rate_min_paise: int = Field(default=500, ge=100, le=1_000_000)
     chat_rate_max_paise: int = Field(default=5000, ge=100, le=1_000_000)
     chat_rate_default_paise: int = Field(default=1000, ge=100, le=1_000_000)
+    razorpayx_account_test: str | None = Field(default=None, max_length=30)   # payouts are sent from this account
+    razorpayx_account_live: str | None = Field(default=None, max_length=30)
 
 
 @router.get("/admin/payment-settings")
@@ -388,8 +399,16 @@ def admin_save_settings(body: SettingsIn, admin: CurrentUser = Depends(require_a
         raise HTTPException(400, f"Add the Razorpay {body.razorpay_mode} keys to .env and restart before turning Razorpay on")
     if body.test_payments and body.razorpay_enabled and body.razorpay_mode == "live":
         raise HTTPException(400, "Turn off test payments before taking live payments with Razorpay")
+    values = body.model_dump()
+    for k in ("razorpayx_account_test", "razorpayx_account_live"):
+        if values[k] is None:
+            values.pop(k)   # not sent: keep what is saved
+        else:
+            values[k] = re.sub(r"\s", "", values[k])
+            if values[k] and not re.fullmatch(r"\d{8,25}", values[k]):
+                raise HTTPException(400, "The RazorpayX account number is 8 to 25 digits (Razorpay → RazorpayX → My Account)")
     pay_settings(admin.app)
-    get_store().update("payment_settings", {"app": admin.app}, {**body.model_dump(), "updated_by": admin.user_id,
+    get_store().update("payment_settings", {"app": admin.app}, {**values, "updated_by": admin.user_id,
                                                                   "updated_at": now()})
     return admin_get_settings(admin)
 

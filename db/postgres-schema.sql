@@ -951,6 +951,8 @@ CREATE TABLE IF NOT EXISTS payouts (
   amount_paise bigint,
   on_hold boolean,
   release_after timestamptz,
+  sent_at timestamptz,
+  failure_reason text,
   status text,
   _expires_at timestamptz,
   CONSTRAINT payouts_pkey PRIMARY KEY (booking_id)
@@ -960,6 +962,8 @@ ALTER TABLE payouts ADD COLUMN IF NOT EXISTS provider_transfer_id text;
 ALTER TABLE payouts ADD COLUMN IF NOT EXISTS amount_paise bigint;
 ALTER TABLE payouts ADD COLUMN IF NOT EXISTS on_hold boolean;
 ALTER TABLE payouts ADD COLUMN IF NOT EXISTS release_after timestamptz;
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS sent_at timestamptz;
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS failure_reason text;
 ALTER TABLE payouts ADD COLUMN IF NOT EXISTS status text;
 ALTER TABLE payouts ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
@@ -1094,11 +1098,25 @@ ALTER TABLE refunds_by_status ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 CREATE TABLE IF NOT EXISTS payout_accounts (
   companion_id uuid NOT NULL,
   upi_id text,
+  holder_name text,
+  account_number text,
+  account_last4 text,
+  ifsc text,
+  rzp_mode text,
+  rzp_contact_id text,
+  rzp_fund_account_id text,
   updated_at timestamptz,
   _expires_at timestamptz,
   CONSTRAINT payout_accounts_pkey PRIMARY KEY (companion_id)
 );
 ALTER TABLE payout_accounts ADD COLUMN IF NOT EXISTS upi_id text;
+ALTER TABLE payout_accounts ADD COLUMN IF NOT EXISTS holder_name text;
+ALTER TABLE payout_accounts ADD COLUMN IF NOT EXISTS account_number text;
+ALTER TABLE payout_accounts ADD COLUMN IF NOT EXISTS account_last4 text;
+ALTER TABLE payout_accounts ADD COLUMN IF NOT EXISTS ifsc text;
+ALTER TABLE payout_accounts ADD COLUMN IF NOT EXISTS rzp_mode text;
+ALTER TABLE payout_accounts ADD COLUMN IF NOT EXISTS rzp_contact_id text;
+ALTER TABLE payout_accounts ADD COLUMN IF NOT EXISTS rzp_fund_account_id text;
 ALTER TABLE payout_accounts ADD COLUMN IF NOT EXISTS updated_at timestamptz;
 ALTER TABLE payout_accounts ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
@@ -1351,6 +1369,8 @@ CREATE TABLE IF NOT EXISTS payment_settings (
   chat_rate_min_paise bigint,
   chat_rate_max_paise bigint,
   chat_rate_default_paise bigint,
+  razorpayx_account_test text,
+  razorpayx_account_live text,
   updated_by uuid,
   updated_at timestamptz,
   _expires_at timestamptz,
@@ -1364,6 +1384,8 @@ ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS test_payments boolean;
 ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS chat_rate_min_paise bigint;
 ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS chat_rate_max_paise bigint;
 ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS chat_rate_default_paise bigint;
+ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS razorpayx_account_test text;
+ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS razorpayx_account_live text;
 ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS updated_by uuid;
 ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS updated_at timestamptz;
 ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS _expires_at timestamptz;

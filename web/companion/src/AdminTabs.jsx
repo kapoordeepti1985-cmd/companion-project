@@ -56,25 +56,28 @@ function CareApprovals() {
 function Payouts() {
   const [rows, err, reload] = useLoad(() => get('/admin/payouts?status=held'))
   const act = useAction()
+  const [msg, setMsg] = useState(null)
   if (err) return <Err>{err}</Err>
   if (!rows) return <Loading />
+  const due = rows.filter((r) => r.due && r.bank?.bank_added)
   return (
     <div className="card">
-      <p className="small muted">Send each due payout from your UPI app, then mark it paid with the reference.</p>
+      <p className="small muted">Each payout is the companion's share (the booking minus the 20% platform fee). Razorpay (RazorpayX) sends it to her bank account; nobody sends money by hand. A payout becomes due when the hold time after the booking is over and there is no dispute.</p>
+      {due.length > 0 && <button disabled={act.busy} onClick={() => window.confirm(`Send ${due.length} due payout(s) through Razorpay?`) && act.run(async () => {
+        const r = await post('/admin/payouts/send-due'); setMsg(`Sent ${r.sent.length}${r.skipped.length ? `, skipped ${r.skipped.length}: ${r.skipped.map((x) => x.reason).join('; ')}` : ''}`); reload()
+      })}>Send all due payouts ({due.length})</button>}
+      {msg && <p className="ok small">{msg}</p>}
       {!rows.length && <p className="muted">No payouts waiting.</p>}
       <table><tbody>
         {rows.map((r) => (
           <tr key={r.booking_id}>
-            <td><b>{rupees(r.amount_paise)}</b></td>
-            <td>{r.companion_upi_id || <span className="warn">No UPI ID yet</span>}</td>
-            <td>{r.on_hold ? <span className="warn">On hold (dispute)</span> : r.due ? <span className="ok">Due now</span> : `After ${when(r.release_after)}`}</td>
-            <td className="row">
-              {r.upi_link && <a href={r.upi_link}><button className="small ghost">Open UPI app</button></a>}
-              <button className="small" disabled={act.busy || r.on_hold || !r.due} onClick={() => act.run(async () => {
-                const reference = prompt('UPI reference of the payout you sent')
-                if (reference) { await post(`/admin/payouts/${r.booking_id}/mark-paid`, { reference }); reload() }
-              })}>Mark paid</button>
-            </td>
+            <td><b>{rupees(r.amount_paise)}</b><div className="small muted">Booking {String(r.booking_id).slice(0, 8)}</div></td>
+            <td>{r.bank?.bank_added ? <>{r.bank.holder_name}<div className="small muted">A/c ••••{r.bank.account_last4} · {r.bank.ifsc}</div></> : <span className="warn">No bank account yet</span>}</td>
+            <td>{r.on_hold ? <span className="warn">On hold (dispute)</span> : r.due ? <span className="ok">Due now</span> : `After ${when(r.release_after)}`}
+              {r.failure_reason && <div className="small" style={{ color: 'var(--bad)' }}>Last try failed: {r.failure_reason}</div>}</td>
+            <td><button className="small" disabled={act.busy || r.on_hold || !r.due || !r.bank?.bank_added}
+              onClick={() => window.confirm(`Send ${rupees(r.amount_paise)} to ${r.bank.holder_name} through Razorpay?`) && act.run(async () => { await post(`/admin/payouts/${r.booking_id}/send`); reload() })}>
+              {r.failure_reason ? 'Try again' : 'Send via Razorpay'}</button></td>
           </tr>
         ))}
       </tbody></table>
@@ -90,17 +93,13 @@ function Refunds() {
   if (!rows) return <Loading />
   return (
     <div className="card">
-      <p className="small muted">Send the refund back to the UPI account that paid (your UPI app shows the payer for each payment), then mark it sent.</p>
+      <p className="small muted">Refunds go back automatically: to the wallet, or through Razorpay to the card or bank that paid. Only refunds where Razorpay failed wait here, so you can try again.</p>
       {!rows.length && <p className="muted">No refunds waiting.</p>}
       <table><tbody>
         {rows.map((r) => (
           <tr key={r.refund_id}>
             <td><b>{rupees(r.amount_paise)}</b></td><td>{r.reason}</td><td className="small muted">Booking {String(r.booking_id).slice(0, 8)}</td>
-            <td><button className="small" disabled={act.busy} onClick={() => act.run(async () => {
-              const reference = prompt('UPI reference of the refund you sent')
-              if (reference) { await post(`/admin/refunds/${r.refund_id}/mark-sent`, { reference }); reload() }
-            })}>Mark sent</button>{' '}
-              <button className="small ghost" disabled={act.busy} title="Only for bookings paid with Razorpay" onClick={() => window.confirm(`Refund ${rupees(r.amount_paise)} through Razorpay?`) && act.run(async () => { await post(`/admin/refunds/${r.refund_id}/razorpay`); reload() })}>Refund via Razorpay</button></td>
+            <td><button className="small" disabled={act.busy} onClick={() => window.confirm(`Refund ${rupees(r.amount_paise)} through Razorpay?`) && act.run(async () => { await post(`/admin/refunds/${r.refund_id}/razorpay`); reload() })}>Try again via Razorpay</button></td>
           </tr>
         ))}
       </tbody></table>
@@ -400,11 +399,11 @@ function PaymentSettings() {
   if (err) return <Err>{err}</Err>
   if (!st) return <Loading />
   const v = f || { razorpay_enabled: !!st.razorpay_enabled, razorpay_mode: st.razorpay_mode || 'test', credits_per_chat: st.credits_per_chat ?? 0, test_payments: !!st.test_payments,
-    chat_min: (st.chat_rate_min_paise || 500) / 100, chat_max: (st.chat_rate_max_paise || 5000) / 100, chat_default: (st.chat_rate_default_paise || 1000) / 100 }
+    chat_min: (st.chat_rate_min_paise || 500) / 100, rzx_test: st.razorpayx_account_test || '', rzx_live: st.razorpayx_account_live || '', chat_max: (st.chat_rate_max_paise || 5000) / 100, chat_default: (st.chat_rate_default_paise || 1000) / 100 }
   const set = (k, val) => { setOk(false); setF({ ...v, [k]: val }) }
   const keys = st.keys || {}
   return (
-    <form className="card stack" style={{ maxWidth: 680 }} onSubmit={(e) => { e.preventDefault(); act.run(async () => { await put('/admin/payment-settings', { razorpay_enabled: v.razorpay_enabled, razorpay_mode: v.razorpay_mode, test_payments: v.test_payments, credits_per_chat: Number(v.credits_per_chat) || 0, chat_rate_min_paise: Math.round(Number(v.chat_min) * 100), chat_rate_max_paise: Math.round(Number(v.chat_max) * 100), chat_rate_default_paise: Math.round(Number(v.chat_default) * 100) }); setF(null); setOk(true); reload() }) }}>
+    <form className="card stack" style={{ maxWidth: 680 }} onSubmit={(e) => { e.preventDefault(); act.run(async () => { await put('/admin/payment-settings', { razorpay_enabled: v.razorpay_enabled, razorpay_mode: v.razorpay_mode, test_payments: v.test_payments, credits_per_chat: Number(v.credits_per_chat) || 0, chat_rate_min_paise: Math.round(Number(v.chat_min) * 100), chat_rate_max_paise: Math.round(Number(v.chat_max) * 100), chat_rate_default_paise: Math.round(Number(v.chat_default) * 100), razorpayx_account_test: v.rzx_test, razorpayx_account_live: v.rzx_live }); setF(null); setOk(true); reload() }) }}>
       <h3 style={{ margin: 0 }}>Razorpay keys</h3>
       <table className="admin-table"><tbody>
         {['test', 'live'].map((m) => <tr key={m}><td>{m === 'test' ? 'Test keys' : 'Live keys'}</td><td>{keys[m]?.configured ? <span className="ok">✓ set ({keys[m].key_id})</span> : <span className="warn">not set</span>}</td></tr>)}
@@ -422,6 +421,12 @@ function PaymentSettings() {
         </select>
       </label>
       <p className="small muted">Plans and bookings are paid online only: through Razorpay when it is on, or with a test card while test payments are on. Every payment is checked automatically and shows in Booking payments and Membership payments.</p>
+      <h3 style={{ margin: '.5rem 0 0' }}>Payouts to companions (RazorpayX)</h3>
+      <div className="row">
+        <label>RazorpayX account number (test)<input inputMode="numeric" value={v.rzx_test} onChange={(e) => set('rzx_test', e.target.value.replace(/\D/g, ''))} style={{ width: 230 }} /></label>
+        <label>RazorpayX account number (live)<input inputMode="numeric" value={v.rzx_live} onChange={(e) => set('rzx_live', e.target.value.replace(/\D/g, ''))} style={{ width: 230 }} /></label>
+      </div>
+      <p className="small muted">Payouts are sent from this RazorpayX account to each companion's bank account (Razorpay dashboard → RazorpayX → My Account shows the number). Keep enough balance in it. In RazorpayX → Webhooks add the same webhook URL with the events payout.failed, payout.reversed and payout.rejected, so failed payouts come back here to retry.</p>
       <h3 style={{ margin: '.5rem 0 0' }}>Paid chat (per minute)</h3>
       <div className="row">
         <label>Lowest rate (₹/min)<input type="number" min={1} value={v.chat_min} onChange={(e) => set('chat_min', e.target.value)} style={{ width: 110 }} /></label>
@@ -530,7 +535,7 @@ function Wallets() {
 function WalletPanel({ w, onClose }) {
   const [data, err, reload] = useLoad(() => get(`/admin/wallets/${w.user_id}`), [w.user_id])
   const [adj, setAdj] = useState({ rupees: '', note: '' })
-  const [pay, setPay] = useState({ rupees: '', reference: '' })
+  const [pay, setPay] = useState({ rupees: '' })
   const act = useAction()
   return (
     <Modal title={`Wallet · ${w.email}`} onClose={onClose}>
@@ -544,10 +549,9 @@ function WalletPanel({ w, onClose }) {
             <button disabled={act.busy}>Save</button>
           </form>
           {w.role === 'companion' && (
-            <form className="row" onSubmit={(e) => { e.preventDefault(); if (window.confirm('Record that you sent this amount to her UPI ID?')) act.run(async () => { await post(`/admin/wallets/${w.user_id}/payout`, { amount_paise: Math.round(Number(pay.rupees) * 100), reference: pay.reference }); setPay({ rupees: '', reference: '' }); reload() }) }}>
-              <label>Paid out (₹)<input type="number" min={1} required value={pay.rupees} onChange={(e) => setPay({ ...pay, rupees: e.target.value })} style={{ width: 130 }} /></label>
-              <label style={{ flex: 1 }}>UPI reference (UTR)<input required minLength={3} value={pay.reference} onChange={(e) => setPay({ ...pay, reference: e.target.value })} /></label>
-              <button disabled={act.busy}>Record payout</button>
+            <form className="row" onSubmit={(e) => { e.preventDefault(); if (window.confirm(`Send ${rupees(Math.round(Number(pay.rupees) * 100))} to her bank account through Razorpay?`)) act.run(async () => { await post(`/admin/wallets/${w.user_id}/payout`, { amount_paise: Math.round(Number(pay.rupees) * 100) }); setPay({ rupees: '' }); reload() }) }}>
+              <label>Send chat earnings to her bank (₹)<input type="number" min={1} required value={pay.rupees} onChange={(e) => setPay({ rupees: e.target.value })} style={{ width: 150 }} /></label>
+              <button disabled={act.busy}>Send via Razorpay</button>
             </form>
           )}
           <Ledger rows={data.ledger} />

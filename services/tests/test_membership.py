@@ -68,11 +68,11 @@ def test_plans_credits_and_limits(clients):
     st = pay.get("/admin/payment-settings", headers=H(admin)).json()
     assert st["keys"]["test"]["configured"] is False
     r = pay.put("/admin/payment-settings", json={"razorpay_enabled": False, "razorpay_mode": "test",
-                                                 "booking_method": "manual_upi", "credits_per_chat": 3}, headers=H(admin))
+                                                 "booking_method": "razorpay", "credits_per_chat": 3}, headers=H(admin))
     assert r.status_code == 200 and r.json()["credits_per_chat"] == 3
     # can't switch on Razorpay without keys
     assert pay.put("/admin/payment-settings", json={"razorpay_enabled": True, "razorpay_mode": "live",
-                                                    "booking_method": "manual_upi", "credits_per_chat": 3}, headers=H(admin)).status_code == 400
+                                                    "booking_method": "razorpay", "credits_per_chat": 3}, headers=H(admin)).status_code == 400
 
     # daily request limit
     from payment_service import membership
@@ -136,8 +136,8 @@ def test_test_payments_switch(clients, monkeypatch):
     pay = clients["payment_service"]
     admin = sign_up(clients, "companion", "admin@test.in", "seeker", "Admin")
     buyer = sign_up(clients, "companion", "tina@test.in", "seeker", "Tina")
-    monkeypatch.setattr(settings, "payment_provider", "manual_upi")  # like a real .env
-    cfg = {"razorpay_enabled": False, "razorpay_mode": "test", "booking_method": "manual_upi", "credits_per_chat": 1}
+    monkeypatch.setattr(settings, "payment_provider", "razorpay")  # like a real .env
+    cfg = {"razorpay_enabled": False, "razorpay_mode": "test", "booking_method": "razorpay", "credits_per_chat": 1}
     pay.put("/admin/payment-settings", json={**cfg, "test_payments": True}, headers=H(admin))
     plan = pay.get("/membership-plans").json()
     assert plan["test_payments"] is True

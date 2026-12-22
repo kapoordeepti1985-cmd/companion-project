@@ -259,7 +259,7 @@ function EarningsCalculator({ site, compact }) {
               <div><span>Weekly (5 days)</span><b>{fmt(weekly)}</b></div>
               <div><span>Monthly (22 days)</span><b>{fmt(monthly)}</b></div>
             </div>
-            <p className="lp-calc-note">Gross {fmt(grossDaily)}/day − {pct}% fee ({fmt(grossDaily - daily)}). You keep {100 - pct}% paid to your UPI.</p>
+            <p className="lp-calc-note">Gross {fmt(grossDaily)}/day − {pct}% fee ({fmt(grossDaily - daily)}). You keep {100 - pct}%, sent to your bank account.</p>
             <Link to="/signin?role=companion" className="lp-btn">Start earning →</Link>
           </div>
         </div>

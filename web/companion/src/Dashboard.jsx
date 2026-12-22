@@ -27,7 +27,7 @@ export default function Dashboard() {
     { label: 'Get your selfie verified', hint: 'A quick selfie so customers know it is really you.', done: profile.is_verified, to: '/profile' },
     { label: 'Set your rate and services', hint: 'Your hourly rate and what you are happy to do.', done: me.exists, tab: 'services' },
     { label: 'Set the hours you are free', hint: 'Customers can only book inside these hours.', done: avail?.rules?.length > 0, tab: 'hours' },
-    { label: 'Add your UPI ID', hint: 'Where your earnings are paid.', done: !!payout?.upi_id, tab: 'payout' },
+    { label: 'Add your bank account', hint: 'Razorpay sends your earnings here.', done: !!payout?.bank_added, tab: 'payout' },
   ]
   const doneCount = steps.filter((s) => s.done).length
   const next = steps.find((s) => !s.done)
@@ -102,7 +102,7 @@ export default function Dashboard() {
         </div>
         {tab === 'services' && <Settings me={me} profile={profile} onSaved={reloadMe} />}
         {tab === 'hours' && (avail ? <Availability avail={avail} onSaved={reloadAvail} /> : <Loading />)}
-        {tab === 'payout' && <Payout current={payout?.upi_id} onSaved={reloadPayout} />}
+        {tab === 'payout' && <Payout current={payout} onSaved={reloadPayout} />}
       </section>
     </div>
   )
@@ -289,20 +289,50 @@ function Availability({ avail, onSaved }) {
 
 // ---------------- payments ----------------
 
+// Her bank account: Razorpay sends her share (the booking or chat amount minus the platform fee) straight to it.
 function Payout({ current, onSaved }) {
-  const [upi, setUpi] = useState(null)
+  const empty = { holder_name: '', account_number: '', confirm: '', ifsc: '' }
+  const [f, setF] = useState(null)
   const act = useAction()
-  const v = upi ?? current ?? ''
+  const has = current?.bank_added
+  const v = f || empty
+  const set = (k, val) => setF({ ...v, [k]: val })
+  const mismatch = v.confirm && v.account_number.replace(/\s/g, '') !== v.confirm.replace(/\s/g, '')
+  const save = (e) => {
+    e.preventDefault()
+    if (mismatch) return
+    act.run(async () => {
+      await put('/payments/payout-account', { holder_name: v.holder_name, account_number: v.account_number, ifsc: v.ifsc })
+      setF(null); onSaved()
+    })
+  }
   return (
-    <form className="stack dash-form" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await put('/payments/payout-account', { upi_id: v.trim() }); setUpi(null); onSaved() }) }}>
-      <div className="dash-info">💸 Your earnings go to this UPI ID about 24 hours after each booking ends, after the platform's share.</div>
-      <label>UPI ID<input required value={v} onChange={(e) => setUpi(e.target.value)} placeholder="yourname@okaxis" style={{ maxWidth: 360 }} /></label>
-      <div className="row"><button className="dash-btn" disabled={act.busy || upi === null}>Save UPI ID</button>{current && upi === null && <span className="ok">Saved ✓</span>}</div>
-      <Err>{act.error}</Err>
+    <div className="stack dash-form">
+      <div className="dash-info">🏦 You keep <b>80%</b> of every booking and paid chat minute; the platform fee is 20%. Razorpay sends your 80% straight to your bank account, about 24 hours after each booking ends.</div>
+      {has && !f ? (
+        <div className="card row" style={{ justifyContent: 'space-between' }}>
+          <div><b>{current.holder_name}</b><div className="muted small">Account ending {current.account_last4} · IFSC {current.ifsc}</div></div>
+          <button type="button" className="ghost" onClick={() => setF(empty)}>Change bank account</button>
+        </div>
+      ) : (
+        <form className="stack" onSubmit={save} autoComplete="off">
+          <label>Name on the bank account<input required minLength={3} value={v.holder_name} onChange={(e) => set('holder_name', e.target.value)} placeholder="As written in your passbook" style={{ maxWidth: 360 }} /></label>
+          <label>Account number<input required inputMode="numeric" autoComplete="off" value={v.account_number} onChange={(e) => set('account_number', e.target.value.replace(/[^\d ]/g, ''))} style={{ maxWidth: 360 }} /></label>
+          <label>Account number again<input required inputMode="numeric" autoComplete="off" value={v.confirm} onChange={(e) => set('confirm', e.target.value.replace(/[^\d ]/g, ''))} style={{ maxWidth: 360 }} onPaste={(e) => e.preventDefault()} />
+            {mismatch && <span className="small warn">The two account numbers don't match.</span>}</label>
+          <label>IFSC code<input required maxLength={11} value={v.ifsc} onChange={(e) => set('ifsc', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder="e.g. HDFC0001234" style={{ maxWidth: 200 }} /></label>
+          <p className="small muted" style={{ margin: 0 }}>Your account number is stored encrypted. Only the last 4 digits are shown, to you and to our team.</p>
+          <div className="row">
+            <button className="dash-btn" disabled={act.busy || mismatch}>Save bank account</button>
+            {has && <button type="button" className="ghost" onClick={() => setF(null)}>Cancel</button>}
+          </div>
+          <Err>{act.error}</Err>
+        </form>
+      )}
       <h3 style={{ marginBottom: 0 }}>Earnings from paid chat</h3>
-      <p className="small muted" style={{ marginTop: 0 }}>Your share of every chat minute is added to your wallet; we pay it to your UPI ID. <Link to="/wallet">See every entry →</Link></p>
+      <p className="small muted" style={{ marginTop: 0 }}>Your 80% of every chat minute is added to your wallet, and Razorpay sends it to your bank account. <Link to="/wallet">See every entry →</Link></p>
       <h3 style={{ marginBottom: 0 }}>Booking earnings</h3>
       <TransactionList />
-    </form>
+    </div>
   )
 }

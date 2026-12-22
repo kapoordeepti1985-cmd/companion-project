@@ -104,10 +104,8 @@ class Settings:
         self.turn_password = e("TURN_PASSWORD", "")
 
         # payments (companion app)
-        self.payment_provider = e("PAYMENT_PROVIDER", "manual_upi")  # 'manual_upi' or 'mock'
-        self.upi_id = e("UPI_ID", "")
-        self.upi_payee_name = e("UPI_PAYEE_NAME", "")
-        self.commission_percent = float(e("COMMISSION_PERCENT", "0"))
+        self.payment_provider = e("PAYMENT_PROVIDER", "razorpay")  # 'razorpay', or 'mock' = always test payments (local only)
+        self.commission_percent = float(e("COMMISSION_PERCENT", "20"))   # platform fee; the website text says 20%
         self.payment_window_minutes = int(e("PAYMENT_WINDOW_MINUTES", "120"))
         self.payout_hold_hours = int(e("PAYOUT_HOLD_HOURS", "24"))
         # Razorpay keys. Admins switch between test and live, and turn Razorpay on or off, from the Admin page.

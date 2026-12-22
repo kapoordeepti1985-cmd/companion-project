@@ -3,9 +3,9 @@
 Two web apps that share seven Python microservices and one PostgreSQL database:
 
 - **Spark (dating app):** profiles with photos, swipe to like or pass, matches, live chat, and video calls once both people turn them on.
-- **Saathi (companion app):** browse verified companions by city and service, book a time slot, pay by UPI, chat with the companion, check in and out on the day, reviews, and payouts to the companion.
+- **Saathi (companion app):** browse verified companions by city and service, book a time slot, pay online through Razorpay, chat with the companion, check in and out on the day, reviews, and payouts to the companion.
 
-Everything uses free software. There are no paid APIs: sign-in codes go by any SMTP server, video calls use WebRTC with a free STUN server, and payments go to your own UPI ID and are confirmed by hand.
+Everything uses free software. There are no paid APIs: sign-in codes go by any SMTP server, video calls use WebRTC with a free STUN server, and payments go through Razorpay (fees apply per payment).
 
 The names Spark and Saathi are placeholders. Change them in `web/dating/index.html`, `web/companion/index.html` and the two `App.jsx` files.
 
@@ -20,7 +20,7 @@ services/                  Python microservices (FastAPI), one folder each
   match_service/    :8003  discovery feed, swipes, matches, video-call consent (dating)
   chat_service/     :8004  conversations, messages, notifications, WebSocket for live chat and call signalling
   booking_service/  :8005  companion settings, availability, slots, bookings, check-ins, reviews, disputes
-  payment_service/  :8006  UPI payment instructions, payment checks, payouts, refunds
+  payment_service/  :8006  Razorpay payments, wallet, payouts to bank accounts, refunds
   ai_service/       :8007  AI Saathi: AI companion characters (always labelled AI) that chat with users
   services_catalogue.json  the 24 companion services (and the dating activities) with their rules
   run_all.py               starts all seven services
@@ -92,7 +92,7 @@ python run_all.py                     # add --reload while changing code
 
 The services need PostgreSQL: the easy way is Docker (below), which runs it for you. To run the services without Docker, install PostgreSQL 16 and set `DATABASE_URL=postgresql://user:pass@localhost:5432/platform` in `.env`. In development they print sign-in codes instead of emailing them and show the code on the sign-in screen.
 
-To try payments locally, set at least `UPI_ID=yourname@okbank` (any value works for a test), and add your email to `ADMIN_EMAILS` so you can see the Admin page. Put these in a `.env` file in the top folder (copy `.env.example`).
+To try payments locally, keep test payments on (Admin → Payments) and add your email to `ADMIN_EMAILS` so you can see the Admin page. Put these in a `.env` file in the top folder (copy `.env.example`).
 
 **2. Front ends** (in a second terminal)
 
@@ -113,7 +113,7 @@ cd services && TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/postgres 
 python ../scripts/smoke_e2e.py              # see below
 ```
 
-`smoke_e2e.py` signs up test people and runs both apps' main flows through the dev servers. Run it on a fresh local database with `PAYMENT_PROVIDER=manual_upi`, `UPI_ID=owner@okbank` and `ADMIN_EMAILS=admin@example.com`, with all services and both dev servers running.
+`smoke_e2e.py` signs up test people and runs both apps' main flows through the dev servers. Run it on a fresh local database with `PAYMENT_PROVIDER=mock` and `ADMIN_EMAILS=admin@example.com`, with all services and both dev servers running.
 
 ## Database: PostgreSQL
 
@@ -169,14 +169,14 @@ The services create and update the tables on start-up, once per schema version.
 
 Plans and bookings are paid **online only**, so every payment is checked automatically and has a reference:
 
-* **Razorpay** (Admin → Payments & Razorpay, keys in `.env`): UPI, cards, net banking and wallets inside Razorpay
-  Checkout. The page and the webhook both confirm the payment; no one checks payments by hand.
+* **Razorpay** (Admin → Payments & Razorpay, keys in `.env`): the Razorpay checkout. The page and the webhook both
+  confirm the payment; no one checks payments by hand.
 * **Test payments** (while setting up): a test card form, no money moves. Any number works; a card ending 0002 is declined.
-* Paying a UPI ID and typing the UTR for an admin to check has been removed.
+* No money moves by hand: paying a UPI ID and typing a reference, sending payouts or refunds from a UPI app, are all removed.
 
 Everyone sees their history in **Payments** (`/transactions`): plans, booking payments, refunds, with the payment
 reference. Companions see their earnings in Dashboard → Payments. Admins see everything in Booking payments and
-Membership payments. Companions are still paid out to their UPI ID (Admin → Payouts).
+Membership payments. Companions are paid to their bank account by Razorpay (Admin → Payouts).
 
 ## Meeting place and Google Maps (Saathi app)
 
@@ -259,15 +259,21 @@ Browsers allow the camera only on `https://` addresses (or `localhost`), so a pu
 
 ## Payments (companion app)
 
-Payments go to your UPI ID with no payment company in between:
+Every rupee goes through the payment gateway (Razorpay); nobody sends money by hand.
 
-1. The companion accepts a request. The person booking sees a UPI QR code, a "Pay with a UPI app" button and the amount, with a deadline (`PAYMENT_WINDOW_MINUTES`, 2 hours by default).
-2. They pay and type the 12-digit UPI reference (UTR) from their UPI app.
-3. You open **Admin > Payments**, check that the amount and UTR arrived in your UPI app or bank statement, and press **It arrived**. The booking becomes paid and confirmed. **Not found** asks them to try again.
-4. After the booking ends, the companion's share waits `PAYOUT_HOLD_HOURS` (24 by default) in case of a problem report. **Admin > Payouts** lists each payout with the companion's UPI ID and a button that opens your UPI app with the amount filled in. After you send it, press **Mark paid** and enter the reference.
-5. **Admin > Refunds** lists refunds from cancellations and disputes. Send each one back to the UPI account that paid (your UPI app shows the payer), then press **Mark sent**.
+1. The person pays from the wallet (topped up through Razorpay) or in the Razorpay checkout.
+2. The platform keeps `COMMISSION_PERCENT` (**20%**) of each booking and each paid chat minute. The companion's 80% waits
+   `PAYOUT_HOLD_HOURS` (24 by default) after the booking ends, in case of a problem report.
+3. Each companion adds her bank account (name, account number, IFSC) in Dashboard → Payments. The number is stored
+   encrypted and only the last 4 digits are ever shown.
+4. **Admin → Payouts → Send via Razorpay** (or **Send all due payouts**) sends her share by RazorpayX to that bank account
+   (IMPS). Chat earnings in her wallet are sent the same way from Admin → Wallets. Set the RazorpayX account number in
+   Admin → Payments, and add the webhook URL in RazorpayX with payout.failed / payout.reversed / payout.rejected: a failed
+   payout comes back to the list with the reason, and wallet payouts are put back in her wallet.
+5. Refunds go back automatically: to the wallet, or through Razorpay to the card or bank that paid. Only refunds Razorpay
+   couldn't do wait in **Admin → Refunds** to try again.
 
-`COMMISSION_PERCENT` is the platform's share of each booking (0 by default, so companions get everything until you choose a rate).
+While test payments are on (and Razorpay is off), payouts are simulated: nothing real is sent.
 
 ### Wallet, paid chat and booking holds (Saathi)
 
@@ -279,9 +285,7 @@ Payments go to your UPI ID with no payment company in between:
 - **Bookings.** A request is refused unless the wallet has rate × hours (the server works this out from her rate and checks the hours are within her limits). That amount is **held** (shown on the booking). If the companion accepts it is charged and the booking is paid; if she declines, or does not answer within `BOOKING_ACCEPT_HOURS` (24), the request is turned down automatically and the money returns to the wallet.
 - **Emails.** Every step sends a bell notice and an email (request to accept, held money, accepted, declined, auto-rejected, low balance, recharge, refunds). With `MAIL_MODE=console` emails are only printed in the auth service log; set `MAIL_MODE=smtp` and the SMTP settings to really send them.
 
-A business UPI ID (from your bank or a free merchant app) is better than a personal one once real money flows: personal UPI accounts have daily limits and banks may question many incoming payments.
-
-Set `PAYMENT_PROVIDER=mock` only for testing; it confirms payments without any money.
+Set `PAYMENT_PROVIDER=mock` only for local testing; every payment is then a test payment.
 
 ## Cancellations and disputes
 

@@ -1,4 +1,4 @@
-"""Razorpay: create orders, check signatures, refunds.
+"""Razorpay: create orders, check signatures, refunds, and payouts to companions' bank accounts (RazorpayX).
 
 Keys live in .env (RAZORPAY_TEST_KEY_ID / _SECRET, RAZORPAY_LIVE_KEY_ID / _SECRET, RAZORPAY_WEBHOOK_SECRET).
 Admins choose test or live mode and turn Razorpay on or off from the Admin page.
@@ -33,13 +33,13 @@ def masked_key(mode: str) -> str:
     return (kid[:12] + "…" + kid[-4:]) if len(kid) > 16 else kid
 
 
-def _call(mode: str, method: str, path: str, json=None) -> dict:
+def _call(mode: str, method: str, path: str, json=None, headers: dict | None = None) -> dict:
     kid, sec = keys(mode)
     if not (kid and sec):
         raise HTTPException(503, f"Razorpay {mode} keys are not set in .env")
     try:
         with httpx.Client(timeout=15, transport=transport, auth=(kid, sec)) as c:
-            r = c.request(method, settings.razorpay_api.rstrip("/") + path, json=json)
+            r = c.request(method, settings.razorpay_api.rstrip("/") + path, json=json, headers=headers)
     except httpx.HTTPError as e:
         raise HTTPException(503, f"Razorpay is not reachable: {e.__class__.__name__}")
     if r.status_code >= 400:
@@ -81,3 +81,34 @@ def webhook_ok(body: bytes, signature: str) -> bool:
         return False
     want = hmac.new(sec.encode(), body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(want, signature)
+
+
+# ---------------- payouts (RazorpayX) ----------------
+# A companion is a "contact" with a "fund account" (her bank account). Each payout sends money from your
+# RazorpayX account (its number is set in Admin → Payments) to that fund account by IMPS.
+
+def create_contact(mode: str, name: str, email: str | None, reference_id: str) -> dict:
+    body = {"name": name[:50], "type": "vendor", "reference_id": reference_id[:40]}
+    if email:
+        body["email"] = email
+    return _call(mode, "POST", "/contacts", body)
+
+
+def create_bank_fund_account(mode: str, contact_id: str, holder: str, ifsc: str, account_number: str) -> dict:
+    return _call(mode, "POST", "/fund_accounts", {
+        "contact_id": contact_id, "account_type": "bank_account",
+        "bank_account": {"name": holder[:120], "ifsc": ifsc, "account_number": account_number}})
+
+
+def create_payout(mode: str, account_number: str, fund_account_id: str, amount_paise: int,
+                  reference_id: str, narration: str, idempotency_key: str) -> dict:
+    """Sends money to a companion's bank account. The idempotency key makes a retry safe (no double payment)."""
+    return _call(mode, "POST", "/payouts", {
+        "account_number": account_number, "fund_account_id": fund_account_id, "amount": int(amount_paise),
+        "currency": "INR", "mode": "IMPS", "purpose": "payout", "queue_if_low_balance": True,
+        "reference_id": reference_id[:40], "narration": narration[:30]},
+        headers={"X-Payout-Idempotency": idempotency_key})
+
+
+def fetch_payout(mode: str, payout_id: str) -> dict:
+    return _call(mode, "GET", f"/payouts/{payout_id}")
