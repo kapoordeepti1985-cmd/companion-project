@@ -158,8 +158,26 @@ def age_on(dob: dt.date, today: dt.date | None = None) -> int:
 
 def client_ip(request) -> str:
     """The visitor's address as nginx saw it (services are only reachable through nginx)."""
+    if settings.edge_sign_secret and request.headers.get("x-nf-sign"):
+        ip = _netlify_ip(request.headers)
+        if ip:
+            return ip[:64]
     ip = request.headers.get("x-real-ip") or (request.client.host if request.client else "")
     return (ip or "unknown")[:64]
+
+
+def _netlify_ip(headers) -> str | None:
+    """Behind Netlify every visitor seems to come from Netlify's own servers. Netlify passes the real address,
+    and signs the request, so a header is trusted only when the signature checks out."""
+    import jwt
+    try:
+        claims = jwt.decode(headers.get("x-nf-sign", ""), settings.edge_sign_secret, algorithms=["HS256"],
+                            options={"verify_aud": False})
+    except jwt.PyJWTError:
+        return None
+    if claims.get("iss") != "netlify":
+        return None
+    return headers.get("x-nf-client-connection-ip") or None
 
 
 class _Gate:

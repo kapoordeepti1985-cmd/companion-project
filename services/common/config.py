@@ -72,6 +72,11 @@ class Settings:
         self.access_minutes = int(e("ACCESS_TOKEN_MINUTES", "30"))
         self.refresh_days = int(e("REFRESH_TOKEN_DAYS", "30"))
         self.admin_emails = {x.strip().lower() for x in e("ADMIN_EMAILS", "").split(",") if x.strip()}
+        # Netlify in front (frontend on Netlify, API on Railway): Netlify signs every request it passes on with
+        # this secret (netlify.toml `signed = "EDGE_SIGN_SECRET"`), so we can trust its "real visitor IP" header.
+        self.edge_sign_secret = e("EDGE_SIGN_SECRET", "")
+        # Where browsers open the live-chat socket when it isn't this same address (e.g. wss://api.up.railway.app/ws).
+        self.ws_public_url = e("WS_PUBLIC_URL", "")
         self.cors_origins = [x.strip() for x in e("CORS_ORIGINS", "http://localhost:5173,http://localhost:5174").split(",") if x.strip()]
 
         # service addresses (used for calls between services)

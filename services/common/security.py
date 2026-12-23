@@ -49,6 +49,20 @@ def make_signup_token(app: str, email: str) -> str:
     return jwt.encode(payload, settings.jwt_secret, algorithm=ALGO)
 
 
+def make_ws_ticket(user: "CurrentUser") -> str:
+    """A one-minute pass for opening the live-chat socket on another address (Netlify can't pass sockets on,
+    so the browser connects straight to the backend, where our sign-in cookie isn't sent)."""
+    now = dt.datetime.now(dt.timezone.utc)
+    payload = {"sub": str(user.user_id), "app": user.app, "role": user.role, "email": user.email,
+               "admin": bool(user.admin), "typ": "ws", "exp": int((now + dt.timedelta(seconds=60)).timestamp())}
+    return jwt.encode(payload, settings.jwt_secret, algorithm=ALGO)
+
+
+def user_from_ws_ticket(ticket: str) -> "CurrentUser":
+    data = decode(ticket, "ws")
+    return CurrentUser(uuid.UUID(data["sub"]), data["app"], data["role"], data["email"], bool(data.get("admin")))
+
+
 def decode(token: str, typ: str) -> dict:
     try:
         data = jwt.decode(token, settings.jwt_secret, algorithms=[ALGO])

@@ -1,5 +1,5 @@
 // One WebSocket per signed-in tab, for live messages, typing and call signalling.
-import { getAuth } from './api.js'
+import { getAuth, post } from './api.js'
 
 const handlers = new Set()
 let sock = null
@@ -7,14 +7,28 @@ let wantOpen = false
 let retry = 1000
 const queue = []
 
-function url() {
+let direct = null   // null = not asked yet; '' = same address as the page; else the backend's own socket address
+
+// Locally (and on one server) the socket is /ws on this address and the sign-in cookie goes with it.
+// With the website on Netlify the socket goes straight to the backend with a one-minute ticket.
+async function url() {
+  if (direct === null || direct) {
+    const r = await post('/chat/ws-ticket').catch(() => null)
+    direct = r?.url || ''
+    if (direct && r.ticket) return `${direct}?ticket=${encodeURIComponent(r.ticket)}`
+  }
   const proto = location.protocol === 'https:' ? 'wss' : 'ws'
-  return `${proto}://${location.host}/ws`  // the sign-in cookie goes with it; no token in the URL
+  return `${proto}://${location.host}/ws`
 }
 
-function open() {
-  if (!wantOpen || !getAuth()?.user) return
-  sock = new WebSocket(url())
+let opening = false
+async function open() {
+  if (!wantOpen || !getAuth()?.user || sock || opening) return
+  opening = true
+  let u
+  try { u = await url() } finally { opening = false }
+  if (!wantOpen || sock) return
+  sock = new WebSocket(u)
   sock.onopen = () => { retry = 1000; while (queue.length) sock.send(queue.shift()) }
   sock.onmessage = (e) => {
     let ev

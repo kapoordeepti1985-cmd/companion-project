@@ -21,7 +21,8 @@ from pydantic import BaseModel, Field
 
 from common import internal
 from common.config import settings
-from common.security import ACCESS_COOKIE, CurrentUser, current_user, require_internal, user_from_token
+from common.security import (ACCESS_COOKIE, CurrentUser, current_user, make_ws_ticket, require_internal, user_from_token,
+                             user_from_ws_ticket)
 from common.store import get_store
 from common.textsafety import mask_contacts
 from common.web import create_app, jsonable, new_id, now, time_id
@@ -828,15 +829,22 @@ def _same_origin(ws: WebSocket) -> bool:
     return origin.split("://", 1)[-1] == host or origin in settings.cors_origins
 
 
+@app.post("/chat/ws-ticket")
+def ws_ticket(user: CurrentUser = Depends(current_user)):
+    """Where to open the live-chat socket. On one address (local, Docker) that's /ws with the sign-in cookie;
+    with the website on Netlify the socket goes straight to the backend with this one-minute ticket."""
+    return {"url": settings.ws_public_url or None, "ticket": make_ws_ticket(user) if settings.ws_public_url else None}
+
+
 @app.websocket("/ws")
-async def ws_endpoint(ws: WebSocket):
+async def ws_endpoint(ws: WebSocket, ticket: str | None = Query(None)):
     auth = ws.headers.get("authorization", "")
     token = auth[7:] if auth.lower().startswith("bearer ") else ws.cookies.get(ACCESS_COOKIE)
-    if not token or not _same_origin(ws):
+    if not (token or ticket) or not _same_origin(ws):
         await ws.close(code=4401)
         return
     try:
-        user = user_from_token(token)
+        user = user_from_token(token) if token else user_from_ws_ticket(ticket)
     except HTTPException:
         await ws.close(code=4401)
         return

@@ -1,0 +1,43 @@
+# nginx inside the Railway container. Visitors reach it through Netlify (API calls) or directly (/ws, /health).
+worker_processes 1;
+pid /tmp/nginx/nginx.pid;
+error_log /dev/stderr warn;
+events { worker_connections 2048; }
+
+http {
+    server_tokens off;
+    client_body_temp_path /tmp/nginx/body;
+    proxy_temp_path /tmp/nginx/proxy;
+    fastcgi_temp_path /tmp/nginx/fastcgi;
+    uwsgi_temp_path /tmp/nginx/uwsgi;
+    scgi_temp_path /tmp/nginx/scgi;
+    access_log /dev/stdout;
+
+    # The visitor's address. Through Netlify every request comes from Netlify's servers, so use the address
+    # Netlify passes on; otherwise the last address Railway's edge added. (The services check Netlify's
+    # signature before trusting it for sign-in limits; here it only spreads the flood limits per visitor.)
+    map $http_x_forwarded_for $edge_ip { "~(?<last>[^,\s]+)\s*$" $last; default $remote_addr; }
+    map $http_x_nf_client_connection_ip $visitor_ip { "" $edge_ip; default $http_x_nf_client_connection_ip; }
+
+    map "" $client_real_ip { default $edge_ip; }   # X-Real-IP for the services
+
+    limit_req_zone $visitor_ip zone=auth:10m rate=10r/m;
+    limit_req_zone $visitor_ip zone=api:10m rate=20r/s;
+    limit_req_status 429;
+    limit_conn_zone $visitor_ip zone=conn:10m;
+
+    upstream auth_up    { server 127.0.0.1:8001; keepalive 16; }
+    upstream profile_up { server 127.0.0.1:8002; keepalive 16; }
+    upstream match_up   { server 127.0.0.1:8003; keepalive 16; }
+    upstream chat_up    { server 127.0.0.1:8004; keepalive 16; }
+    upstream booking_up { server 127.0.0.1:8005; keepalive 16; }
+    upstream payment_up { server 127.0.0.1:8006; keepalive 16; }
+    upstream ai_up      { server 127.0.0.1:8007; keepalive 16; }
+
+    server {
+        listen __PORT__;
+        location = /health { proxy_pass http://auth_up/health; }
+        # the API map, shared with deploy/nginx.conf
+        include /app/deploy/railway/api_locations.conf;
+    }
+}

@@ -333,6 +333,26 @@ docker compose -f deploy/docker-compose.yml up --build -d
 
 Add HTTPS (for example with certbot) before going live. Photos and selfies are stored on the server's disk in the `appdata` volume; back it up.
 
+## Put Saathi online: Netlify (website) + Railway (backend)
+
+Netlify serves the website; it can't run the services, the database or the live-chat socket, so those run on
+Railway in one container (`deploy/railway/`: the seven services plus a small nginx, same routing as Docker).
+
+1. **Railway**: new project from this GitHub repo (it reads `railway.json`), add a **PostgreSQL** database and a
+   **volume** mounted at `/data` (photos). Variables on the backend service:
+   `APP_ENV=production`, `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `JWT_SECRET`, `INTERNAL_TOKEN`,
+   `DATA_ENCRYPTION_KEY`, `EDGE_SIGN_SECRET` (long random values), `ADMIN_EMAILS`, `MAIL_MODE=smtp` with the
+   `SMTP_*` settings, `CORS_ORIGINS=https://<site>.netlify.app`, `PUBLIC_URL_COMPANION=https://<site>.netlify.app`,
+   `WS_PUBLIC_URL=wss://<backend>.up.railway.app/ws`, `AI_PROVIDER=off`. Give it a public domain.
+2. **netlify.toml**: `python deploy/netlify/make_netlify_toml.py https://<backend>.up.railway.app > netlify.toml`,
+   commit it. Run it again whenever API routes change (`tests/test_routing.py` fails until you do).
+3. **Netlify**: new site from this repo (it reads `netlify.toml`); set `EDGE_SIGN_SECRET` to the same value as on
+   Railway (scope must include Runtime). Netlify signs every API request it passes on, so the backend can trust
+   its "real visitor address" header for sign-in limits.
+
+The browser opens live chat straight on Railway with a one-minute ticket (`POST /chat/ws-ticket`), because Netlify
+doesn't pass sockets on. Locally and on one server (Docker) nothing changes: it's still `/ws` with the cookie.
+
 ## What was tested, and what wasn't
 
 Tested here:

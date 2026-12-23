@@ -83,3 +83,39 @@ def test_page_addresses_never_go_to_the_api():
         if any(re.search(r, sample) for r in rules):
             clash.append(p)
     assert not clash, f"these page addresses are sent to the API instead of the website: {clash}"
+
+
+def _netlify_is_api(path, rules):
+    """Netlify takes the first rule that matches: "/x" exactly, or "/x/*" for /x and everything under it."""
+    for p, kind in rules:
+        if (p.endswith("/*") and (path == p[:-2] or path.startswith(p[:-1]))) or path == p:
+            return kind == "api"
+    return False
+
+
+def test_netlify_sends_every_api_route_to_the_backend_and_no_page():
+    import sys
+    sys.path.insert(0, str(ROOT / "deploy" / "netlify"))
+    import make_netlify_toml as m
+    pats = m.rules()
+    missing = sorted({path for _, path in _browser_routes() if not _netlify_is_api(path, pats)})
+    assert not missing, f"netlify.toml would show the website instead of the API for: {missing}"
+    pages = set()
+    for f in [ROOT / "web" / "companion" / "src" / "App.jsx", ROOT / "web" / "shared" / "site" / "pages.jsx"]:
+        pages |= set(re.findall(r'path="(/[^"]*)"', f.read_text()))
+    clash = sorted(p for p in pages if p != "*" and _netlify_is_api(re.sub(r":[a-zA-Z]+", "x1", p), pats))
+    assert not clash, f"these pages would go to the API on Netlify: {clash}"
+    text = m.toml("https://api.example.com")
+    assert text.index('from = "/*"') > text.rindex('signed = "EDGE_SIGN_SECRET"'), "page fallback must come last"
+
+
+def test_ws_ticket_opens_the_socket():
+    from fastapi.testclient import TestClient
+    from common.security import make_ws_ticket, CurrentUser
+    import uuid
+    chat = importlib.import_module("chat_service.main")
+    t = make_ws_ticket(CurrentUser(uuid.uuid4(), "companion", "seeker", "t@x.in"))
+    with TestClient(chat.app) as c:
+        with c.websocket_connect(f"/ws?ticket={t}") as ws:
+            ws.send_text("not json")
+            assert "Bad event" in ws.receive_text()
