@@ -333,6 +333,18 @@ docker compose -f deploy/docker-compose.yml up --build -d
 
 Add HTTPS (for example with certbot) before going live. Photos and selfies are stored on the server's disk in the `appdata` volume; back it up.
 
+## Put Saathi online on one server (Oracle Cloud free tier, Hostinger, any Ubuntu VPS)
+
+The cheapest way: the whole Docker setup on one small server, with Caddy in front for HTTPS
+(`deploy/server/`). Works on ARM (Oracle Ampere) and normal (x86) servers.
+
+1. Point your address at the server's public IP (a domain, or a free DuckDNS name like `saathi-tarun.duckdns.org`).
+2. Open ports 80 and 443 in the cloud's firewall (Oracle: VCN → Security List → Ingress rules).
+3. On the server: `git clone` this repo, `cd` into it, `bash deploy/server/setup.sh`. The first run asks for
+   the address, the admin email and a Gmail App password, writes `.env` with fresh secrets, opens the server's
+   own firewall, installs Docker if needed and starts everything. Run it again after `git pull` to update.
+4. Keep a copy of `.env` somewhere safe: `DATA_ENCRYPTION_KEY` can never change.
+
 ## Put Saathi online: Netlify (website) + Railway (backend)
 
 Netlify serves the website; it can't run the services, the database or the live-chat socket, so those run on

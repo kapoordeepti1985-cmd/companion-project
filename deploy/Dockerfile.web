@@ -7,7 +7,8 @@ COPY web/ ./
 RUN npm run build
 
 FROM nginx:1.27-alpine
-COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+# a template: nginx fills in ${COMPANION_HOST} and ${DATING_HOST} (the site addresses) when it starts
+COPY deploy/nginx.conf /etc/nginx/templates/default.conf.template
 COPY deploy/api_locations.conf /etc/nginx/api_locations.conf
 COPY deploy/security_headers.conf /etc/nginx/security_headers.conf
 COPY --from=build /web/dist/dating /usr/share/nginx/dating

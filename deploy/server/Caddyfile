@@ -1,0 +1,7 @@
+# HTTPS in front of the website. Caddy gets and renews a free Let's Encrypt certificate by itself;
+# the address must already point to this server and ports 80 and 443 must be open.
+# To put Spark online too, copy this block with {$DATING_HOST} (and set DATING_HOST in .env).
+{$COMPANION_HOST} {
+	encode zstd gzip
+	reverse_proxy web:80
+}

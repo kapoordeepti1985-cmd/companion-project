@@ -1,0 +1,38 @@
+# On a live server (Oracle Cloud, Hostinger or any Ubuntu VPS), added on top of deploy/docker-compose.yml:
+#   docker compose --env-file .env -f deploy/docker-compose.yml -f deploy/server/docker-compose.server.yml up -d --build
+# (deploy/server/setup.sh runs this for you.)
+# * Caddy answers on ports 80/443 and gets a free HTTPS certificate for your address by itself.
+# * nginx ("web") is no longer open to the internet; only Caddy reaches it.
+# * One copy of each service: enough to start, and fits a small server. Raise replicas/WORKERS later.
+
+x-one: &one
+  deploy: { replicas: 1, restart_policy: { condition: any } }
+
+services:
+  auth:    { <<: *one, environment: { WORKERS: "1" } }
+  profile: { <<: *one, environment: { WORKERS: "1" } }
+  match:   { <<: *one, environment: { WORKERS: "1" } }
+  booking: { <<: *one, environment: { WORKERS: "1" } }
+  payment: { <<: *one, environment: { WORKERS: "1" } }
+  ai:      { <<: *one, environment: { WORKERS: "1" } }
+
+  web:
+    ports: !reset []
+
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      COMPANION_HOST: "${COMPANION_HOST}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data          # the HTTPS certificates; keep this volume
+      - caddy_config:/config
+    depends_on: [web]
+    networks: [edge]
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  caddy_data:
+  caddy_config:
