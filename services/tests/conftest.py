@@ -86,18 +86,19 @@ def clients():
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 200
 
 
-def sign_up(clients, app_name, email, role, name, dob="1995-05-05", gender="female"):
+def sign_up(clients, app_name, email, role, name, dob="1995-05-05", gender="female", host=None):
     a = clients["auth_service"]
-    r = a.post("/auth/otp/request", json={"app": app_name, "email": email})
+    hh = {"host": host} if host else {}   # another website (Admin → Websites) is picked by its address
+    r = a.post("/auth/otp/request", json={"app": app_name, "email": email}, headers=hh)
     assert r.status_code == 200, r.text
     code = r.json()["dev_code"]
-    r = a.post("/auth/otp/verify", json={"app": app_name, "email": email, "code": code})
+    r = a.post("/auth/otp/verify", json={"app": app_name, "email": email, "code": code}, headers=hh)
     assert r.status_code == 200, r.text
     if not r.json()["needs_signup"]:
         return r.json()
     extra = {"pincode": "201301", **({"prefers": "anyone"} if role == "seeker" else {})} if app_name == "companion" else {}
     r = a.post("/auth/signup", json={"signup_token": r.json()["signup_token"], "date_of_birth": dob,
-                                     "gender": gender, "role": role, "display_name": name, **extra})
+                                     "gender": gender, "role": role, "display_name": name, **extra}, headers=hh)
     assert r.status_code == 200, r.text
     return r.json()
 

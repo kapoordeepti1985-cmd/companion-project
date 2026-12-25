@@ -686,7 +686,8 @@ async def _billing_loop():
         while True:
             await asyncio.sleep(5)
             try:
-                await asyncio.to_thread(bill_sessions_once)
+                from common import sites
+                await asyncio.to_thread(sites.each, bill_sessions_once)   # every website's database
             except Exception:
                 logging.getLogger("chat").exception("chat billing failed")
     asyncio.get_running_loop().create_task(run())
@@ -846,7 +847,11 @@ async def ws_endpoint(ws: WebSocket, ticket: str | None = Query(None)):
         await ws.close(code=4401)
         return
     try:
-        user = user_from_token(token) if token else user_from_ws_ticket(ticket)
+        # which website (database): the address for a cookie sign-in, the signed ticket for a direct socket
+        from common import request_context as rc, sites
+        from common.security import _same_site, decode
+        rc.site.set(sites.site_for_host(ws.headers.get("host", "")) if token else (decode(ticket, "ws").get("site") or "main"))
+        user = _same_site(user_from_token(token)) if token else user_from_ws_ticket(ticket)
     except HTTPException:
         await ws.close(code=4401)
         return

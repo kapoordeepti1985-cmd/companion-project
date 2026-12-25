@@ -12,6 +12,7 @@ import jwt
 from fastapi import Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from . import request_context
 from .config import settings
 
 ALGO = "HS256"
@@ -25,6 +26,7 @@ class CurrentUser:
     role: str
     email: str
     admin: bool = False
+    site: str = "main"     # the website (Admin → Websites) the person signed in on; each has its own accounts
 
 
 def make_access_token(user_id, app, role, email, admin=False, minutes=None) -> str:
@@ -35,6 +37,7 @@ def make_access_token(user_id, app, role, email, admin=False, minutes=None) -> s
         "role": role,
         "email": email,
         "admin": bool(admin),
+        "site": request_context.site.get(),   # a sign-in is good only on the website it was made on
         "typ": "access",
         "iat": int(now.timestamp()),
         "exp": int((now + dt.timedelta(minutes=minutes or settings.access_minutes)).timestamp()),
@@ -54,13 +57,14 @@ def make_ws_ticket(user: "CurrentUser") -> str:
     so the browser connects straight to the backend, where our sign-in cookie isn't sent)."""
     now = dt.datetime.now(dt.timezone.utc)
     payload = {"sub": str(user.user_id), "app": user.app, "role": user.role, "email": user.email,
-               "admin": bool(user.admin), "typ": "ws", "exp": int((now + dt.timedelta(seconds=60)).timestamp())}
+               "admin": bool(user.admin), "site": user.site, "typ": "ws", "exp": int((now + dt.timedelta(seconds=60)).timestamp())}
     return jwt.encode(payload, settings.jwt_secret, algorithm=ALGO)
 
 
 def user_from_ws_ticket(ticket: str) -> "CurrentUser":
     data = decode(ticket, "ws")
-    return CurrentUser(uuid.UUID(data["sub"]), data["app"], data["role"], data["email"], bool(data.get("admin")))
+    return _same_site(CurrentUser(uuid.UUID(data["sub"]), data["app"], data["role"], data["email"], bool(data.get("admin")),
+                                  data.get("site") or "main"))
 
 
 def decode(token: str, typ: str) -> dict:
@@ -75,7 +79,17 @@ def decode(token: str, typ: str) -> dict:
 
 def user_from_token(token: str) -> CurrentUser:
     d = decode(token, "access")
-    return CurrentUser(uuid.UUID(d["sub"]), d["app"], d["role"], d.get("email", ""), d.get("admin", False))
+    return CurrentUser(uuid.UUID(d["sub"]), d["app"], d["role"], d.get("email", ""), d.get("admin", False),
+                       d.get("site") or "main")
+
+
+def _same_site(user: CurrentUser, admin_path: bool = False) -> CurrentUser:
+    """Each website has its own accounts: a sign-in from one website doesn't work on another. The one exception
+    is an admin using the admin panel on another website (Admin → website switcher)."""
+    here = request_context.site.get()
+    if user.site != here and not (admin_path and user.admin):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "You're signed in on another website. Sign in here.")
+    return user
 
 
 _status_cache: dict = {}
@@ -134,7 +148,7 @@ def _user(request: Request, creds, files: bool) -> CurrentUser:
     tok = token_from_request(request, creds, files)
     if not tok:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in first")
-    user = user_from_token(tok)
+    user = _same_site(user_from_token(tok), admin_path=request.url.path.startswith("/admin/"))
     request.state.user_id = str(user.user_id)   # for the access log line
     if not user.admin and _blocked(user.user_id):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This account has been blocked. Contact support.")
@@ -152,9 +166,22 @@ def current_user_for_files(request: Request, creds: HTTPAuthorizationCredentials
     return _user(request, creds, files=True)
 
 
+_mirrored: set = set()
+
+
 def require_admin(user: CurrentUser = Depends(current_user)) -> CurrentUser:
     if not user.admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Admins only")
+    here = request_context.site.get()
+    if user.site != here and (here, user.user_id) not in _mirrored:
+        # the admin is working on another website (each has its own database): give them an admin account row
+        # there with the same id, so "changed by" and the audit log point at a real account
+        import datetime as _dt
+        from common.store import get_store
+        get_store().insert("users", {"user_id": user.user_id, "app": user.app, "role": "seeker", "email": user.email,
+                                     "status": "active", "is_fake": False,
+                                     "created_at": _dt.datetime.now(_dt.timezone.utc)}, if_not_exists=True)
+        _mirrored.add((here, user.user_id))
     return user
 
 

@@ -75,6 +75,9 @@ class Settings:
         # Netlify in front (frontend on Netlify, API on Railway): Netlify signs every request it passes on with
         # this secret (netlify.toml `signed = "EDGE_SIGN_SECRET"`), so we can trust its "real visitor IP" header.
         self.edge_sign_secret = e("EDGE_SIGN_SECRET", "")
+        # database connections per process for each extra website (Admin → Websites); keep
+        # services x workers x (DB_POOL_MAX + websites x SITE_DB_POOL_MAX) under PostgreSQL's max_connections
+        self.site_db_pool_max = int(e("SITE_DB_POOL_MAX", "3"))
         # Where browsers open the live-chat socket when it isn't this same address (e.g. wss://api.up.railway.app/ws).
         self.ws_public_url = e("WS_PUBLIC_URL", "")
         self.cors_origins = [x.strip() for x in e("CORS_ORIGINS", "http://localhost:5173,http://localhost:5174").split(",") if x.strip()]

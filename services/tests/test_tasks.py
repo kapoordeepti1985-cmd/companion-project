@@ -49,7 +49,10 @@ def test_old_site_is_off_and_new_one_on_by_default(clients):
     assert p.put("/admin/features", headers=H(seeker), json={"key": "paid_chat", "enabled": True}).status_code == 403
     # an old part stays reachable only when switched on again; nothing was deleted
     assert clients["booking_service"].post("/bookings", headers=H(seeker), json={}).status_code == 404
-    on = p.put("/admin/features", headers=H(a), json={"key": "companion_booking", "enabled": True}).json()
+    risky = p.put("/admin/features", headers=H(a), json={"key": "companion_booking", "enabled": True})
+    assert risky.status_code == 409 and "legal risk" in risky.json()["detail"]
+    assert next(r for r in rows if r["key"] == "companion_booking")["risk"]
+    on = p.put("/admin/features", headers=H(a), json={"key": "companion_booking", "enabled": True, "confirm_risk": True}).json()
     assert next(r for r in on if r["key"] == "companion_booking")["enabled"] is True
     from common import features
     from common.store import get_store

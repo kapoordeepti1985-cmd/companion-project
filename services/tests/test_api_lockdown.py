@@ -21,6 +21,8 @@ PUBLIC = {
     ("POST", "/profiles/{profile_key}/click"),   # profile view counter: anyone can open a profile
     ("GET", "/site/profile-clicks"),             # view counts only, no viewer details
     ("POST", "/site/visit"),                     # website visit counter: anyone opening the site
+    ("GET", "/site/theme"),                      # the look of the domain the visitor is on
+    ("GET", "/site/domain-allowed"),             # Caddy asks this before getting an HTTPS certificate
 }
 
 

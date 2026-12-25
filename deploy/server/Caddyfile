@@ -1,7 +1,29 @@
-# HTTPS in front of the website. Caddy gets and renews a free Let's Encrypt certificate by itself;
-# the address must already point to this server and ports 80 and 443 must be open.
-# To put Spark online too, copy this block with {$DATING_HOST} (and set DATING_HOST in .env).
+# HTTPS in front of the website. Caddy gets and renews free Let's Encrypt certificates by itself.
+{
+	# Brand websites (Admin → Websites): a certificate is fetched the first time an address is opened,
+	# but only for addresses listed in Admin (Caddy asks the website first).
+	on_demand_tls {
+		ask http://web/site/domain-allowed
+	}
+}
+
+# the main address (COMPANION_HOST in .env)
 {$COMPANION_HOST} {
 	encode zstd gzip
 	reverse_proxy web:80
 }
+
+# every other address that points at this server and is listed in Admin → Websites
+https:// {
+	tls {
+		on_demand
+	}
+	encode zstd gzip
+	reverse_proxy web:80
+}
+
+http:// {
+	redir https://{host}{uri} permanent
+}
+
+# To put Spark online too, add a block for {$DATING_HOST} like the first one (and set DATING_HOST in .env).

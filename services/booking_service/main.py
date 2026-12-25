@@ -60,12 +60,13 @@ def _expiry_loop():
         while True:
             _time.sleep(60)
             try:
-                n = expire_due_requests()
-                if n:
-                    logging.getLogger("booking").info("expired %d unanswered booking requests", n)
-                r = _tasks.sweep()
-                if any(r.values()):
-                    logging.getLogger("booking").info("tasks: %s", r)
+                from common import sites
+                for key, n in sites.each(expire_due_requests).items():   # every website's database
+                    if n:
+                        logging.getLogger("booking").info("%s: expired %d unanswered booking requests", key, n)
+                for key, r in sites.each(_tasks.sweep).items():
+                    if r and any(r.values()):
+                        logging.getLogger("booking").info("%s tasks: %s", key, r)
             except Exception:
                 logging.getLogger("booking").exception("expiring booking requests failed")
     threading.Thread(target=run, daemon=True).start()
@@ -936,6 +937,13 @@ def resolve_dispute(booking_id: uuid.UUID, body: ResolveIn, admin: CurrentUser =
 
 
 # ---------------- internal ----------------
+
+@app.post("/internal/site-setup", dependencies=[Depends(require_internal)])
+def internal_site_setup():
+    """A new website (Admin → Websites): its database gets the built-in services."""
+    _tasks.seed_services()
+    return {"ok": True}
+
 
 OPEN_STATUSES = {"requested", "accepted", "paid", "in_progress", "disputed"}
 

@@ -212,6 +212,7 @@ CHECKS = [
                           "status IN ('open','assigned','in_progress','done','completed','cancelled','expired','disputed')"),
     ("task_assignments", "task_assignments_ck", "status IN ('assigned','started','finished','paid','left')"),
     ("task_reviews", "task_reviews_ck", "rating BETWEEN 1 AND 5"),
+    ("sites", "sites_ck", "dark_mode IN ('auto','off') AND radius BETWEEN 0 AND 40 AND site_key ~ '^[a-z][a-z0-9_]{1,30}$'"),
     ("companion_profiles", "companion_chat_rate_ck", "chat_rate_paise IS NULL OR chat_rate_paise > 0"),
     ("ai_personas", "ai_personas_age_ck", "age BETWEEN 21 AND 70"),
     ("ai_personas", "ai_personas_gender_ck", "gender IN ('female','male')"),

@@ -53,8 +53,12 @@ DEFAULT_SERVICES = [
     ("event_photos", "Event photos and reels", "events", "Photos and short videos of your event on the helper's phone.", "hourly", 399, 2, 0, False, False),
     ("tech_setup", "Phone, laptop and TV setup", "tech", "New phone or laptop, apps, WhatsApp backup, smart TV, printer, Wi-Fi.", "fixed", 349, 0, 60, False, False),
     ("research_typing", "Research, typing and data entry", "tech", "Typing, Excel sheets, online forms, research for a project.", "hourly", 249, 1, 0, False, False),
+    ("shopping_helper", "Shopping helper (carries your bags)", "home", "Shop with free hands at a market or mall: carrying bags, holding your place in queues, finding shops.", "hourly", 149, 1, 0, False, False),
+    ("personal_shopper", "Personal shopper and stylist", "home", "Someone with a good eye who plans the trip, picks styles and sizes with you, and helps you bargain.", "hourly", 999, 2, 0, False, False),
+    ("wedding_shopping", "Wedding shopping companion", "home", "Lehenga, sherwani, jewellery and gifts: a helper who knows the markets and keeps the list on track.", "hourly", 799, 3, 0, False, False),
+    ("biz_promoters", "Promoters, ushers and hostesses", "business", "Promoters, ushers, registration desk and hosts for events, exhibitions and launches.", "hourly", 300, 4, 0, False, True),
     ("biz_event_staff", "Event and promotion staff", "business", "Staff for stalls, launches, exhibitions, sampling and crowd help.", "hourly", 250, 4, 0, False, True),
-    ("biz_sales", "Sales and store support", "business", "Retail floor, festive rush, store openings, product demos.", "hourly", 250, 4, 0, False, True),
+    ("biz_sales", "Shop and store staff", "business", "Retail floor, billing help, festive rush, store openings, product demos.", "hourly", 250, 4, 0, False, True),
     ("biz_warehouse", "Warehouse and packing", "business", "Packing, sorting, labelling and stock counts.", "hourly", 220, 4, 0, False, True),
     ("biz_office", "Office, calling and data work", "business", "Data entry, tele-calling, surveys, back-office help.", "hourly", 220, 4, 0, False, True),
 ]
@@ -70,9 +74,9 @@ def margin_percent() -> int:
 
 
 def seed_services():
+    """Adds the built-in services that are missing (by short name). Services already there, and every change made
+    in Admin, are left as they are."""
     s = get_store()
-    if s.scan("service_items", limit=1):
-        return
     for i, (slug, name, cat, about, ptype, rs, minh, mins, badge, biz) in enumerate(DEFAULT_SERVICES):
         s.insert("service_items", {"slug": slug, "name": name, "category": cat, "description": about, "price_type": ptype,
                                    "price_paise": rs * 100, "min_hours": minh or None, "duration_minutes": mins or None,
@@ -101,7 +105,8 @@ def _service_out(r: dict) -> dict:
 
 @router.get("/service-catalogue")
 def service_catalogue():
-    """Public: what can be booked, and the price."""
+    """Public: what can be booked on this website, and the price. Each website (Admin → Websites) has its own
+    services: the ones switched on in Admin → Services & prices for that website."""
     features.require("service_catalogue")
     return {"categories": CATEGORIES, "services": [_service_out(r) for r in _services()],
             "cancel_free_hours": settings.cancel_full_refund_hours, "late_refund_percent": settings.late_cancel_refund_percent,

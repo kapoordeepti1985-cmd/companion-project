@@ -1250,3 +1250,32 @@ CREATE TABLE IF NOT EXISTS task_reviews (
   created_at   timestamp,
   PRIMARY KEY (task_id, helper_id)
 );
+
+CREATE TABLE IF NOT EXISTS sites (                 -- Admin → Websites: each brand's website, with its own database and look
+  site_key      text PRIMARY KEY,   -- 'main' = the first website (this database); others e.g. 'petcare'
+  label         text,               -- the brand name shown in Admin
+  domains       set<text>,          -- its addresses (lower case, without www.)
+  db_name       text,               -- its own PostgreSQL database (blank for 'main')
+  colors        text,               -- JSON: brand, brand2, bg, card, text, muted, line
+  font_body     text,
+  font_heading  text,
+  radius        int,                -- corner rounding of buttons and cards, in px
+  dark_mode     text,               -- 'auto' (follow the device) | 'off'
+  custom_css    text,               -- extra CSS written by the admin (checked before saving)
+  active        boolean,
+  created_at    timestamp,
+  updated_by    uuid,
+  updated_at    timestamp
+); 'default' is the look of any other address
+  label         text,               -- a name for the admin, e.g. 'Noida campaign'
+  colors        text,               -- JSON: brand, brand2, bg, card, text, muted, line
+  font_body     text,
+  font_heading  text,
+  radius        int,                -- corner rounding of buttons and cards, in px
+  dark_mode     text,               -- 'auto' (follow the device) | 'off'
+  custom_css    text,               -- extra CSS written by the admin (checked before saving)
+  service_slugs set<text>,          -- services shown on this domain (empty = all)
+  active        boolean,
+  updated_by    uuid,
+  updated_at    timestamp
+);

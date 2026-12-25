@@ -44,7 +44,8 @@ def call(method: str, base: str, path: str, json=None, params=None, ok_404=False
     started = time.perf_counter()
     try:
         r = _client().request(method, base.rstrip("/") + path, json=json, params=params,
-                              headers={"X-Request-ID": request_context.request_id.get()})
+                              headers={"X-Request-ID": request_context.request_id.get(),
+                                       "X-Site": request_context.site.get()})   # the other service uses the same website's database
     except httpx.HTTPError as e:
         log.warning('{"rid":"%s","call":"%s %s%s","error":"%s","ms":%.0f}', request_context.request_id.get(), method,
                     base, path, e.__class__.__name__, (time.perf_counter() - started) * 1000)

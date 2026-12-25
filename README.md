@@ -333,6 +333,28 @@ docker compose -f deploy/docker-compose.yml up --build -d
 
 Add HTTPS (for example with certbot) before going live. Photos and selfies are stored on the server's disk in the `appdata` volume; back it up.
 
+## Several brand websites (Admin → Settings → Websites)
+
+One set of services and one admin panel run several brand websites. **Each website has its own PostgreSQL
+database**: its own accounts (the same email is a separate account on each), services and prices, margin,
+helpers, tasks, wallets, feature switches and website settings. Code: `services/common/sites.py`.
+
+* **Add a website** in Admin → Websites (brand name, short name, addresses). A new database `site_<name>` is
+  created with all the tables, the built-in services and the default switches.
+* **Look**: colours, fonts, corner rounding, dark mode and extra CSS per website (extra CSS can't load anything
+  from other sites). The logo and buttons follow the colours.
+* **Managing a website**: the "Managing" box at the top of Admin picks the website every admin page works on
+  (sent as `X-Admin-Site`, honoured only for admins on `/admin/...`). A sign-in is valid only on the website it
+  was made on.
+* **Which website**: the browser's address (nginx passes it); unknown addresses show the main website.
+  Calls between services carry `X-Site` (trusted only with the internal token). Background work (expiring tasks,
+  emails, paid-chat billing) runs for every website's database.
+* **Going online**: point the domain's A record at the server and add it to the website. Caddy fetches its HTTPS
+  certificate on the first visit, only for addresses listed in Admin (`/site/domain-allowed`).
+* **Limits**: each extra website adds `SITE_DB_POOL_MAX` (3) database connections per service; PostgreSQL allows
+  200 in `deploy/docker-compose.yml`. Raise `max_connections` there beyond about 8 websites.
+* **Backups**: `db\export-data.ps1` saves every website's database (`db\backup.sql`, `db\backup-site_<name>.sql`).
+
 ## Helper marketplace (Saathi, on by default)
 
 Saathi is now a marketplace of verified local helpers for everyday tasks (errands, company for elders, kids,

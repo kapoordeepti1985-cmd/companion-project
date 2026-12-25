@@ -7,6 +7,8 @@ import uuid
 
 request_id: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
 user_id: contextvars.ContextVar[str] = contextvars.ContextVar("user_id", default="-")
+# which website (and so which database) this request is for: 'main' or a key from Admin → Websites
+site: contextvars.ContextVar[str] = contextvars.ContextVar("site", default="main")
 
 _OK = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 

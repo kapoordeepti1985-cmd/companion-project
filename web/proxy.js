@@ -1,7 +1,7 @@
 // Which microservice answers which path. Used by both Vite dev servers.
 // deploy/nginx.conf has the same map for production.
 const host = process.env.API_HOST || '127.0.0.1'
-const svc = (port, extra = {}) => ({ target: `http://${host}:${port}`, changeOrigin: true, ...extra })
+const svc = (port, extra = {}) => ({ target: `http://${host}:${port}`, changeOrigin: true, xfwd: true, ...extra })   // xfwd: the services see the address (Admin → Websites)
 
 export const proxy = {
   '^/auth/': svc(8001),
@@ -9,7 +9,7 @@ export const proxy = {
   '^/admin/users': svc(8001),
   '^/admin/deletion-requests': svc(8001),
   '^/client-errors': svc(8002),
-  '^/admin/(verifications|reports|contact|site-settings|audit|errors|profile-clicks|site-visits|features)': svc(8002),
+  '^/admin/(verifications|reports|contact|site-settings|audit|errors|profile-clicks|site-visits|features|sites)': svc(8002),
   '^/site/': svc(8002),
   '^/(discovery|swipes|likes|matches)(/|$|\\?)': svc(8003),
   '^/(conversations|notifications|config|chat)(/|$|\\?)': svc(8004),

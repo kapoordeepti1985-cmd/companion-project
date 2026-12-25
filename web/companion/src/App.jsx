@@ -27,6 +27,7 @@ import { BecomeHelper, ForBusiness, HelperHome, OurServices } from './helpers/He
 import { BookHome, BookTask, MyTasks, TaskDetail } from './helpers/Customer.jsx'
 import { HelperProfile, JobDetail, Jobs, MyJobs } from './helpers/Helper.jsx'
 import { FeaturesTab, HelpersTab, ServicesTab, TasksTab } from './helpers/AdminHelpers.jsx'
+import { SitesTab, SiteSwitcher } from './helpers/AdminSites.jsx'
 
 // Admin → Features decides which parts of the website show (nothing is deleted when a part is off)
 const feature = (key) => (brandSettings().features || {})[key] !== false
@@ -133,7 +134,7 @@ function Gate() {
         <Route path="/saathi-chat/:id" element={<AiChat />} />
         <Route path="/signin" element={<AfterSignIn />} />
         {!isCompanion && site.membership && <Route path="/membership" element={<Membership />} />}
-        {user.admin && <Route path="/admin" element={<AdminPage groups={withHelperAdmin(adminGroups)} UserExtra={UserActivity} />} />}
+        {user.admin && <Route path="/admin" element={<AdminPage groups={withHelperAdmin(adminGroups)} UserExtra={UserActivity} top={<SiteSwitcher />} />} />}
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
     </Shell>
@@ -171,7 +172,7 @@ function MarketplaceApp({ user, isHelper }) {
         <Route path="/saved" element={old('saved_companions', <Saved />)} />
         <Route path="/ai-chats" element={old('ai_saathi', <AiHome />)} />
         <Route path="/saathi-chat/:id" element={old('ai_saathi', <AiChat />)} />
-        {user.admin && <Route path="/admin" element={<AdminPage groups={withHelperAdmin(adminGroups)} UserExtra={UserActivity} />} />}
+        {user.admin && <Route path="/admin" element={<AdminPage groups={withHelperAdmin(adminGroups)} UserExtra={UserActivity} top={<SiteSwitcher />} />} />}
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
     </Shell>
@@ -183,7 +184,7 @@ function withHelperAdmin(g) {
     ...g,
     people: [['helpers', 'Helper approvals', HelpersTab, '/admin/helpers?status=pending'], ...(g.people || [])],
     money: [['tasks', 'Helper tasks', TasksTab, '/admin/tasks?status=disputed'], ...(g.money || [])],
-    settings: [['features', 'Features', FeaturesTab], ['services', 'Services & prices', ServicesTab], ...(g.settings || [])],
+    settings: [['sites', 'Websites', SitesTab], ['features', 'Features', FeaturesTab], ['services', 'Services & prices', ServicesTab], ...(g.settings || [])],
   }
 }
 

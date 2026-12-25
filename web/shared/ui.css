@@ -118,7 +118,7 @@ td, th { text-align: left; padding: .4rem; border-bottom: 1px solid var(--line);
 
 /* logo */
 .brand-logo { display: inline-flex; align-items: center; gap: .45rem; text-decoration: none; }
-.brand-logo-text { font-weight: 800; letter-spacing: -.03em; background: linear-gradient(90deg, #d63aa0, #7c4dff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.brand-logo-text { font-weight: 800; letter-spacing: -.03em; background: linear-gradient(90deg, var(--brand, #d63aa0), var(--brand2, #7c4dff)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .brand .brand-logo-text { font-size: 1.25rem; }
 
 /* admin: left panel */

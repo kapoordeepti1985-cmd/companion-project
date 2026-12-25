@@ -7,7 +7,7 @@ import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
 import { Status } from './Customer.jsx'
 import './helpers.css'
 
-const GROUPS = [['new', 'New: helper marketplace (on)'], ['old', 'Old: companion site (off, nothing deleted)'], ['core', 'Used by both (always on)']]
+const GROUPS = [['new', 'New: helper marketplace (on)'], ['old', 'Old: companion site (off, nothing deleted; parts marked ⚠️ carry a legal risk)'], ['core', 'Used by both (always on)']]
 
 export function FeaturesTab() {
   const [rows, err, reload] = useLoad(() => get('/admin/features'))
@@ -22,10 +22,16 @@ export function FeaturesTab() {
           <b>{title}</b>
           {rows.filter((r) => r.group === g).map((r) => (
             <div key={r.key} className="tk-feat-row">
-              <div><b>{r.label}</b><p className="small muted">{r.about}</p></div>
+              <div><b>{r.label}</b>{r.risk && <span className="tk-status disputed" style={{ marginLeft: '.5rem' }}>⚠️ Legal risk</span>}
+                <p className="small muted">{r.about}</p>
+                {r.risk && <p className="small" style={{ color: 'var(--bad)' }}>{r.risk}</p>}</div>
               <label className="row" style={{ gap: '.4rem' }}>
                 <input type="checkbox" checked={r.enabled} disabled={r.locked || act.busy}
-                  onChange={(e) => act.run(async () => { await put('/admin/features', { key: r.key, enabled: e.target.checked }); reload() })} />
+                  onChange={(e) => {
+                    const on = e.target.checked
+                    if (on && r.risk && !window.confirm(`Legal risk: ${r.risk}\n\nGet legal advice before switching this on. Switch it on anyway?`)) return
+                    act.run(async () => { await put('/admin/features', { key: r.key, enabled: on, confirm_risk: on && !!r.risk }); reload() })
+                  }} />
                 <span className="small">{r.locked ? 'Always on' : r.enabled ? 'On' : 'Off'}</span>
               </label>
             </div>

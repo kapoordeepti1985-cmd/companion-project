@@ -6,6 +6,7 @@ export const CATEGORY_ICONS = { home: '🛒', care: '🤝', pets: '🐾', events
 export const SERVICE_ICONS = {
   errands: '🛒', home_setup: '📦', gift_wrapping: '🎁', elder_company: '🧓', kids_activities: '🧸', dog_walk: '🐕',
   pet_sitting: '🐈', event_help: '🎉', event_photos: '📸', tech_setup: '📱', research_typing: '⌨️',
+  shopping_helper: '🛍️', personal_shopper: '👗', wedding_shopping: '💍', biz_promoters: '📣',
   biz_event_staff: '🎪', biz_sales: '🛍️', biz_warehouse: '📦', biz_office: '📞',
 }
 
@@ -15,7 +16,7 @@ export const helperHome = {
   headline: ['Too much on your plate?', 'Get a verified helper.'],
   sub: 'Errands, company for your parents, pets, parties, tech setup and staff for your business. Book in a minute, pay through the app, and the money is released only after the job is done.',
   heroPhoto: P.errands,
-  quick: ['errands', 'elder_company', 'dog_walk', 'event_help', 'tech_setup'],
+  quick: ['errands', 'shopping_helper', 'elder_company', 'dog_walk', 'event_help', 'tech_setup'],
   stats: [['ID & selfie', 'checked for every helper'], ['Pay safely', 'money held until the job is done'], ['Start code', 'helper starts only with your code'], ['Help in Hindi & English', 'WhatsApp support']],
   problemTitle: 'You can do it all yourself. You just don\'t have to.',
   problem: [

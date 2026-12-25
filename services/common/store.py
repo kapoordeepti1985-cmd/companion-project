@@ -139,9 +139,11 @@ class BaseStore:
 
 _store: BaseStore | None = None
 _store_lock = threading.Lock()
+_site_stores: dict = {}
 
 
-def get_store() -> BaseStore:
+def main_store() -> BaseStore:
+    """The main website's database (it also holds the list of websites)."""
     global _store
     if _store is not None:
         return _store
@@ -157,7 +159,40 @@ def get_store() -> BaseStore:
     return _store
 
 
+def get_store() -> BaseStore:
+    """The database of the website this request is for (Admin → Websites: each brand has its own)."""
+    from .request_context import site
+    key = site.get()
+    if key == "main":
+        return main_store()
+    st = _site_stores.get(key)
+    if st is not None:
+        return st
+    with _store_lock:
+        st = _site_stores.get(key)
+        if st is not None:
+            return st
+        from psycopg.conninfo import make_conninfo
+
+        from . import sites
+        from .config import settings
+        from .pg_store import PostgresStore
+        row = sites.get(key) or sites.rows(fresh=True).get(key)
+        if not row or not row.get("db_name"):
+            raise StoreError(f"website {key} has no database")
+        dsn = make_conninfo(main_store().pool.conninfo, dbname=row["db_name"])
+        st = PostgresStore(load_schema(), dsn, max_size=settings.site_db_pool_max)   # makes the tables
+        _site_stores[key] = st
+    return st
+
+
 def set_store(store: BaseStore) -> None:
     """Used by tests to swap in a store on a throwaway database."""
     global _store
     _store = store
+    for st in _site_stores.values():
+        try:
+            st.close()
+        except Exception:
+            pass
+    _site_stores.clear()

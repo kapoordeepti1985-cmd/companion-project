@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { initAuth, setApp } from '@shared/api.js'
 import '@shared/ui.css'
 import { applyBrand } from '@shared/brand.js'
+import { applyTheme } from '@shared/theme.js'
 import { site } from './site.js'
 import App from './App.jsx'
 import ErrorBoundary from '@shared/ErrorBoundary.jsx'
@@ -11,7 +12,7 @@ import { watchErrors } from '@shared/errors.js'
 setApp('companion')
 watchErrors()   // crashes in the browser go to Admin → Error log
 // Brand name and contact details are set in Admin → Website settings.
-Promise.all([applyBrand('companion', site), initAuth()]).finally(() => {
+Promise.all([applyBrand('companion', site), applyTheme(), initAuth()]).finally(() => {
   createRoot(document.getElementById('root')).render(<StrictMode><ErrorBoundary><App /></ErrorBoundary></StrictMode>)
 })
 

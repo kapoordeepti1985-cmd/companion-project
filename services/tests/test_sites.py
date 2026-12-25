@@ -1,0 +1,81 @@
+"""Admin → Websites: each brand website has its own database (accounts, services, wallets, settings) and look;
+one admin panel manages them all."""
+import uuid
+
+import pytest
+
+from tests.conftest import H, sign_up
+
+
+@pytest.fixture()
+def site(clients):
+    p = clients["profile_service"]
+    admin = sign_up(clients, "companion", "admin@test.in", "seeker", "Admin")
+    key = "pets" + uuid.uuid4().hex[:6]
+    domain = f"{key}.in"
+    r = p.post("/admin/sites", headers=H(admin), json={"site_key": key, "label": "Pet Pals", "domains": [domain, "www." + domain]})
+    assert r.status_code == 200, r.text
+    assert r.json()["domains"] == [domain] and r.json()["db_name"] == f"site_{key}"
+    yield {"key": key, "domain": domain, "admin": admin}
+    # clean up the test database of this website
+    from common import store
+    st = store._site_stores.pop(key, None)
+    if st:
+        st.close()
+    with store.main_store().pool.connection() as c:
+        c.execute(f'DROP DATABASE IF EXISTS "site_{key}" WITH (FORCE)')
+
+
+def test_each_website_has_its_own_accounts_data_and_look(clients, site):
+    p, b, pay = clients["profile_service"], clients["booking_service"], clients["payment_service"]
+    host = {"host": site["domain"]}
+    main_user = sign_up(clients, "companion", "same@test.in", "seeker", "On main")
+    pet_user = sign_up(clients, "companion", "same@test.in", "seeker", "On pets", host=site["domain"])
+    assert main_user["user"]["user_id"] != pet_user["user"]["user_id"]          # separate accounts, same email
+
+    # a sign-in works only on its own website
+    assert clients["auth_service"].get("/auth/me", headers={**H(main_user), **host}).status_code == 401
+    assert clients["auth_service"].get("/auth/me", headers={**H(pet_user), **host}).json()["user_id"] == pet_user["user"]["user_id"]
+
+    # its own wallet
+    assert pay.post("/wallet/recharge", json={"amount_paise": 20000, "test_card_last4": "4242"}, headers={**H(pet_user), **host}).status_code == 200
+    assert pay.get("/wallet/me", headers={**H(pet_user), **host}).json()["balance_paise"] == 20000
+    assert pay.get("/wallet/me", headers=H(main_user)).json()["balance_paise"] == 0
+
+    # its own services and prices; the admin edits them from the one admin panel (X-Admin-Site)
+    assert len(b.get("/service-catalogue", headers=host).json()["services"]) > 10
+    adm = {**H(site["admin"]), "X-Admin-Site": site["key"]}
+    dog = next(s for s in b.get("/admin/service-catalogue", headers=adm).json()["services"] if s["slug"] == "dog_walk")
+    r = b.put("/admin/service-catalogue/errands", headers=adm, json={**{k: dog[k] for k in ("name", "category", "description", "price_type", "price_paise", "needs_badge", "for_business", "sort")}, "active": False, "duration_minutes": 45})
+    assert r.status_code == 200, r.text
+    assert "errands" not in {s["slug"] for s in b.get("/service-catalogue", headers=host).json()["services"]}
+    assert "errands" in {s["slug"] for s in b.get("/service-catalogue").json()["services"]}       # main untouched
+    assert b.put("/admin/task-settings", headers=adm, json={"margin_percent": 30}).status_code == 200
+    assert b.get("/admin/task-settings", headers=adm).json()["margin_percent"] == 30
+    assert b.get("/admin/task-settings", headers=H(site["admin"])).json()["margin_percent"] != 30
+    # a non-admin can't reach another website with the header
+    assert b.get("/admin/task-settings", headers={**H(pet_user), **host, "X-Admin-Site": "main"}).status_code in (401, 403)
+    assert b.get("/admin/task-settings", headers={**H(site["admin"]), "X-Admin-Site": "nosuchsite"}).status_code == 404
+
+    # its own look
+    assert p.get("/site/theme", headers=host).json()["theme"] is None
+    r = p.put(f"/admin/sites/{site['key']}", headers=H(site["admin"]), json={
+        "label": "Pet Pals", "domains": [site["domain"]], "colors": {"brand": "#0f9d58", "brand2": "#00796b"},
+        "font_body": "Nunito", "radius": 8, "custom_css": ".hm-hero { background: #f0fff4; }"})
+    assert r.status_code == 200, r.text
+    t = p.get("/site/theme", headers=host).json()["theme"]
+    assert t["colors"]["brand"] == "#0f9d58" and t["font_body"] == "Nunito" and t["radius"] == 8
+    assert p.get("/site/theme").json()["theme"] is None                          # the main website's look is unchanged
+    assert p.get("/site/settings?app=companion", headers=host).json()["brand_name"] == "Pet Pals"
+
+    # unsafe CSS and taken domains are refused
+    bad = {"label": "Pet Pals", "domains": [site["domain"]]}
+    for css in ["@import url(https://evil.example/x.css);", "body{background:url(https://evil.example/t.png)}", "</style><script>alert(1)</script>"]:
+        assert p.put(f"/admin/sites/{site['key']}", headers=H(site["admin"]), json={**bad, "custom_css": css}).status_code == 400
+    assert p.put("/admin/sites/main", headers=H(site["admin"]), json={"label": "Main", "domains": [site["domain"]]}).status_code == 409
+
+    # HTTPS only for our domains
+    assert p.get(f"/site/domain-allowed?domain={site['domain']}").status_code == 200
+    assert p.get("/site/domain-allowed?domain=someone-else.com").status_code == 404
+    listing = p.get("/admin/sites", headers=H(site["admin"])).json()["sites"]
+    assert {r["site_key"] for r in listing} >= {"main", site["key"]}

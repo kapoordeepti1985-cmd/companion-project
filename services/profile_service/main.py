@@ -2,6 +2,7 @@
 selfie verification. Port 8002."""
 from __future__ import annotations
 
+import json
 import datetime as dt
 import hashlib
 import os
@@ -917,6 +918,7 @@ def admin_features(admin: CurrentUser = Depends(require_admin)):
 class FeatureIn(BaseModel):
     key: str = Field(max_length=40)
     enabled: bool
+    confirm_risk: bool = False   # needed to switch on a part marked as a legal risk
 
 
 @app.put("/admin/features")
@@ -930,11 +932,134 @@ def set_feature(body: FeatureIn, admin: CurrentUser = Depends(require_admin)):
         raise HTTPException(404, "Unknown feature")
     if item[1] == "core":
         raise HTTPException(400, "This part is used by the whole website and stays on")
-    audit.record(admin, "feature.set", "feature", body.key, {"enabled": body.enabled})
+    if body.enabled and body.key in features.RISKS and not body.confirm_risk:
+        raise HTTPException(409, "This part carries a legal risk: " + features.RISKS[body.key])
+    audit.record(admin, "feature.set", "feature", body.key, {"enabled": body.enabled, "confirmed_risk": body.confirm_risk})
     get_store().insert("feature_flags", {"app": admin.app, "key": body.key, "enabled": body.enabled,
                                          "updated_by": admin.user_id, "updated_at": now()})
     features.clear_cache()
     return features.listing(admin.app)
+
+
+# ---------------- websites (Admin → Websites): each brand has its own database and look ----------------
+
+@app.get("/site/theme")
+def site_theme(preview: str = ""):
+    """Public: the look of the website the browser is on (found from its address). null = the built-in look.
+    ?preview=<website> shows another website's look (colours only; used by Admin → Websites → Preview)."""
+    from common import request_context, sites
+    key = preview if preview and sites.KEY_RE.match(preview) and sites.get(preview) else request_context.site.get()
+    return {"theme": sites.look(sites.get(key)), "fonts": sites.FONTS}
+
+
+@app.get("/site/domain-allowed")
+def domain_allowed(domain: str = ""):
+    """Caddy asks this before getting an HTTPS certificate for a new address: only domains added in Admin."""
+    from common import sites
+    if not sites.allowed_domain(domain):
+        raise HTTPException(404, "Not one of our domains")
+    return {"ok": True}
+
+
+def _ensure_main_site():
+    from common import sites
+    from common.store import main_store
+    if not sites.rows().get(sites.MAIN):
+        main_store().insert("sites", {"site_key": sites.MAIN, "label": "Main website", "domains": set(), "active": True,
+                                      "created_at": now(), "updated_at": now()}, if_not_exists=True)
+        sites.clear_cache()
+
+
+@app.get("/admin/sites")
+def admin_sites(admin: CurrentUser = Depends(require_admin)):
+    from common import sites
+    _ensure_main_site()
+    rows = [sites.admin_out(r) for r in sites.rows(fresh=True).values()]
+    rows.sort(key=lambda r: (r["site_key"] != sites.MAIN, r["label"].lower()))
+    return {"sites": rows, "fonts": sites.FONTS, "color_keys": sites.COLOR_KEYS}
+
+
+def _check_domains(domains: list[str], site_key: str) -> set:
+    from common import sites
+    out = set()
+    for d in domains:
+        d = sites.normalise(d)
+        if not d:
+            continue
+        if not sites.DOMAIN_RE.match(d):
+            raise HTTPException(400, f"'{d}' isn't a domain like helpnoida.in")
+        for k, r in sites.rows(fresh=True).items():
+            if k != site_key and d in (r.get("domains") or ()):
+                raise HTTPException(409, f"{d} is already used by the website '{r.get('label') or k}'")
+        out.add(d)
+    return out
+
+
+class NewSiteIn(BaseModel):
+    site_key: str = Field(pattern=r"^[a-z][a-z0-9_]{1,30}$")
+    label: str = Field(min_length=2, max_length=60)
+    domains: list[str] = Field(default_factory=list, max_length=10)
+
+
+@app.post("/admin/sites")
+def create_site(body: NewSiteIn, request: Request, admin: CurrentUser = Depends(require_admin)):
+    """A new brand website with its own, empty database (own accounts, services, wallets, settings)."""
+    from common import sites
+    from common.store import get_store as site_store, main_store
+    _ensure_main_site()
+    if body.site_key == sites.MAIN or sites.rows(fresh=True).get(body.site_key):
+        raise HTTPException(409, "That short name is taken")
+    domains = _check_domains(body.domains, body.site_key)
+    db_name = f"site_{body.site_key}"
+    sites.create_database(db_name)
+    audit.record(admin, "site.create", "site", body.site_key, {"label": body.label, "domains": sorted(domains)}, request)
+    main_store().insert("sites", {"site_key": body.site_key, "label": body.label.strip(), "domains": domains,
+                                  "db_name": db_name, "active": True, "dark_mode": "auto", "created_at": now(),
+                                  "updated_by": admin.user_id, "updated_at": now()}, if_not_exists=True)
+    sites.clear_cache()
+    with sites.use(body.site_key):      # the new database: tables, cities, services, brand name
+        require_admin(admin)            # this admin's account row in the new database ("changed by")
+        seed()
+        site_store().insert("site_settings", {"app": "companion", "brand_name": body.label.strip(),
+                                              "updated_by": admin.user_id, "updated_at": now()})
+        internal.post(settings.booking_url, "/internal/site-setup")
+    return sites.admin_out(sites.rows(fresh=True)[body.site_key])
+
+
+class SiteIn(BaseModel):
+    label: str = Field(min_length=2, max_length=60)
+    domains: list[str] = Field(default_factory=list, max_length=10)
+    colors: dict = {}
+    font_body: str = "System"
+    font_heading: str = "System"
+    radius: int | None = Field(None, ge=0, le=40)
+    dark_mode: str = Field("auto", pattern="^(auto|off)$")
+    custom_css: str = ""
+    active: bool = True
+
+
+@app.put("/admin/sites/{site_key}")
+def save_site(site_key: str, body: SiteIn, request: Request, admin: CurrentUser = Depends(require_admin)):
+    from common import sites
+    from common.store import main_store
+    _ensure_main_site()
+    row = sites.rows(fresh=True).get(site_key)
+    if not row:
+        raise HTTPException(404, "Unknown website")
+    if body.font_body not in sites.FONTS or body.font_heading not in sites.FONTS:
+        raise HTTPException(400, "Pick a font from the list")
+    if site_key == sites.MAIN and not body.active:
+        raise HTTPException(400, "The main website can't be switched off")
+    vals = {"label": body.label.strip(), "domains": _check_domains(body.domains, site_key),
+            "colors": json.dumps(sites.clean_colors(body.colors)), "font_body": body.font_body,
+            "font_heading": body.font_heading, "radius": body.radius, "dark_mode": body.dark_mode,
+            "custom_css": sites.clean_css(body.custom_css) or None, "active": body.active,
+            "updated_by": admin.user_id, "updated_at": now()}
+    audit.record(admin, "site.save", "site", site_key, {k: v for k, v in vals.items() if k in ("label", "active")}
+                 | {"domains": sorted(vals["domains"])}, request)
+    main_store().update("sites", {"site_key": site_key}, vals)
+    sites.clear_cache()
+    return sites.admin_out(sites.rows(fresh=True)[site_key])
 
 
 # ---------------- pincode lookup ----------------

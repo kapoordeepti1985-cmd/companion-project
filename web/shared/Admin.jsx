@@ -7,7 +7,7 @@ import { PincodeInput } from './pincode.jsx'
 // Admin page: shows only to emails listed in ADMIN_EMAILS on the server.
 // Left panel with every admin page, grouped. Each item: [key, label, component, list endpoint for its waiting count].
 // Apps add their own pages with groups = { people: [...], money: [...], settings: [...] }.
-export default function AdminPage({ groups = {}, UserExtra = null }) {
+export default function AdminPage({ groups = {}, UserExtra = null, top = null }) {
   const sections = [
     ['People', [['users', 'Users', () => <Users Extra={UserExtra} />],
       ['visits', 'Website visits', SiteVisitsAdmin],
@@ -56,6 +56,7 @@ export default function AdminPage({ groups = {}, UserExtra = null }) {
         </nav>
       </aside>
       <section className="admin-main">
+        {top}
         <h1>{current ? current[1] : 'Admin overview'}</h1>
         {Comp ? <Comp /> : <Overview tabs={counted} counts={counts} open={setTab} />}
       </section>

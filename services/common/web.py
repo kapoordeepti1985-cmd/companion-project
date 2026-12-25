@@ -8,6 +8,7 @@ import logging
 import time
 
 import asyncio
+import hmac
 
 from fastapi import FastAPI
 from psycopg_pool import PoolTimeout
@@ -68,6 +69,17 @@ def create_app(name: str) -> FastAPI:
         rid = request_context.new_or_given(request.headers.get("x-request-id"))
         t_rid = request_context.request_id.set(rid)
         t_uid = request_context.user_id.set("-")
+        # which website (and database) this is for: Admin → Websites
+        from . import sites
+        tok = request.headers.get("x-internal-token")
+        internal_ok = bool(tok) and hmac.compare_digest(tok, settings.internal_token)
+        try:
+            site_key = sites.resolve(request.headers, request.url.path, internal_ok) if request.url.path != "/health" else sites.MAIN
+        except StarletteHTTPException as e:
+            request_context.user_id.reset(t_uid)
+            request_context.request_id.reset(t_rid)
+            return JSONResponse({"detail": e.detail}, status_code=e.status_code)
+        t_site = request_context.site.set(site_key)
         start = time.perf_counter()
         status = 500
         try:
@@ -101,8 +113,9 @@ def create_app(name: str) -> FastAPI:
         finally:
             # no query strings, bodies or emails in logs: only what is needed to trace a request
             log.info('{"rid":"%s","svc":"%s","user":"%s","method":"%s","path":"%s","status":%d,"ms":%.1f}',
-                     rid, name, getattr(request.state, "user_id", "-"), request.method, request.url.path, status,
+                     rid, name + ("@" + site_key if site_key != "main" else ""), getattr(request.state, "user_id", "-"), request.method, request.url.path, status,
                      (time.perf_counter() - start) * 1000)
+            request_context.site.reset(t_site)
             request_context.user_id.reset(t_uid)
             request_context.request_id.reset(t_rid)
     app.add_middleware(
@@ -110,7 +123,7 @@ def create_app(name: str) -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE"],
-        allow_headers=["Content-Type", "Authorization", "X-Requested-With", "X-Request-ID"],
+        allow_headers=["Content-Type", "Authorization", "X-Requested-With", "X-Request-ID", "X-Admin-Site"],
         expose_headers=["X-Request-ID"],
     )
 

@@ -41,6 +41,22 @@ FEATURES = [
     ("safety", "core", "Safety and support", "Report, block, SOS, grievance page, WhatsApp/Telegram help."),
     ("admin", "core", "Admin", "This admin panel."),
 ]
+# Parts that can earn money but carry a real legal or app-store risk. They stay off; Admin shows them with the
+# reason, and switching one on needs an explicit "I understand" (confirm_risk). Get legal advice first.
+RISKS = {
+    "companion_booking": "Paying a person by the hour for their company can be treated as an escort service under "
+                         "Indian law (Immoral Traffic (Prevention) Act, IT Rules) and breaks Google Play and App Store "
+                         "rules for apps, whatever the 'platonic' wording. Police complaints and account bans are likely.",
+    "paid_chat": "Charging per minute to chat with a (usually opposite-sex) companion is treated by payment gateways and "
+                 "app stores as adult or dating monetisation; Razorpay can freeze the account.",
+    "live_chat_requests": "Part of paid chat with companions (same risk as paid per-minute chat).",
+    "companion_listing": "A public catalogue of people for hire for company invites the same escort-service reading "
+                         "and misuse (solicitation).",
+    "companion_pages": "Shows sample companion profiles and counts that are not real people. Presenting them as real "
+                       "is a deceptive 'dark pattern' under the Consumer Protection Act and CCPA guidelines (2023).",
+    "ai_saathi": "Allowed only while every AI character is clearly labelled as AI. Letting an AI pose as a real person "
+                 "(e.g. a sample profile) is impersonation and misleading under the IT Rules.",
+}
 KEYS = {k for k, *_ in FEATURES}
 DEFAULT = {k: g != "old" for k, g, *_ in FEATURES}
 _cache: dict = {}
@@ -81,8 +97,8 @@ def require(key: str, app: str = "companion"):
 
 def listing(app: str = "companion") -> list[dict]:
     f = flags(app)
-    return [{"key": k, "group": g, "label": label, "about": about, "enabled": f[k], "locked": g == "core"}
-            for k, g, label, about in FEATURES]
+    return [{"key": k, "group": g, "label": label, "about": about, "enabled": f[k], "locked": g == "core",
+             "risk": RISKS.get(k)} for k, g, label, about in FEATURES]
 
 
 def needs(key: str, app: str = "companion"):

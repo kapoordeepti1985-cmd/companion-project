@@ -99,7 +99,8 @@ def start_worker():
     def loop():
         while True:
             try:
-                if process_batch() == 0:
+                from . import sites   # every website has its own database, and its own jobs
+                if sum(n or 0 for n in sites.each(process_batch).values()) == 0:
                     _wake.wait(2)   # nothing due: sleep until a new job or 2 seconds
                     _wake.clear()
             except Exception:

@@ -47,6 +47,12 @@ async function refresh() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
+// Admin → website switcher: the website (and its database) the admin panel is working on. Sent only with
+// /admin/... calls; the server checks that the person is an admin.
+const ADMIN_SITE_KEY = 'admin-site'
+export function adminSite() { try { return sessionStorage.getItem(ADMIN_SITE_KEY) || '' } catch { return '' } }
+export function setAdminSite(key) { try { key ? sessionStorage.setItem(ADMIN_SITE_KEY, key) : sessionStorage.removeItem(ADMIN_SITE_KEY) } catch { /* private mode */ } }
+
 export async function api(method, path, body, opts = {}) {
   // When the servers are very busy they answer 503 (or 429/502/504) instead of falling over.
   // Reading again is always safe; a change is re-sent only if the server says it never started it.
@@ -66,6 +72,7 @@ export async function api(method, path, body, opts = {}) {
 async function apiOnce(method, path, body, { form = false, raw = false, retry = true } = {}) {
   // X-Requested-With proves the request comes from our own pages (the server refuses cookie changes without it)
   const headers = { 'X-Requested-With': 'fetch' }
+  if (path.startsWith('/admin/') && adminSite()) headers['X-Admin-Site'] = adminSite()
   let payload
   if (form) payload = body
   else if (body !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body) }
