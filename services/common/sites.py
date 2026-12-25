@@ -1,5 +1,7 @@
-"""Admin → Websites: several brand websites on the same services, each with its OWN database (its own accounts,
+"""Admin → Websites: several businesses on the same services, each with its OWN data (its own accounts,
 bookings, wallets, settings and services) and its own look. One admin panel manages all of them.
+Each business's tables are in its own schema of the main database (site_<name>.users, site_<name>.tasks…);
+a very big business can have its own database instead.
 
 Which website a request is for:
   * calls between our services: the X-Site header (trusted only with the internal token)
@@ -61,7 +63,8 @@ def get(site_key: str) -> dict | None:
 
 def keys() -> list[str]:
     """Every website with a database to look after (for background work): 'main' first."""
-    return [MAIN] + sorted(k for k, r in rows().items() if k != MAIN and r.get("db_name") and r.get("active") is not False)
+    return [MAIN] + sorted(k for k, r in rows().items()
+                           if k != MAIN and (r.get("schema_name") or r.get("db_name")) and r.get("active") is not False)
 
 
 def normalise(domain: str) -> str:
@@ -184,5 +187,5 @@ def admin_out(r: dict) -> dict:
     out = look(r) or {"colors": {}, "font_body": "System", "font_heading": "System", "radius": None,
                       "dark_mode": "auto", "custom_css": ""}
     return {**out, "site_key": r["site_key"], "label": r.get("label") or r["site_key"],
-            "domains": sorted(r.get("domains") or []), "db_name": r.get("db_name"), "active": r.get("active") is not False,
+            "domains": sorted(r.get("domains") or []), "db_name": r.get("db_name"), "schema_name": r.get("schema_name"), "active": r.get("active") is not False,
             "created_at": r["created_at"].isoformat() if r.get("created_at") else None}

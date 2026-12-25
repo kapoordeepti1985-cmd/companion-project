@@ -2005,6 +2005,7 @@ CREATE TABLE IF NOT EXISTS sites (
   site_key text NOT NULL,
   label text,
   domains text[],
+  schema_name text,
   db_name text,
   colors text,
   font_body text,
@@ -2021,6 +2022,7 @@ CREATE TABLE IF NOT EXISTS sites (
 );
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS label text;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS domains text[];
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS schema_name text;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS db_name text;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS colors text;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS font_body text;
@@ -2313,7 +2315,7 @@ DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'helper_p
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tasks_ck') THEN ALTER TABLE tasks ADD CONSTRAINT tasks_ck CHECK (amount_paise > 0 AND fee_paise >= 0 AND fee_paise <= amount_paise AND kind IN ('task','shift') AND status IN ('open','assigned','in_progress','done','completed','cancelled','expired','disputed')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'task_assignments_ck') THEN ALTER TABLE task_assignments ADD CONSTRAINT task_assignments_ck CHECK (status IN ('assigned','started','finished','paid','left')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'task_reviews_ck') THEN ALTER TABLE task_reviews ADD CONSTRAINT task_reviews_ck CHECK (rating BETWEEN 1 AND 5); END IF; END $$;
-DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sites_ck') THEN ALTER TABLE sites ADD CONSTRAINT sites_ck CHECK (dark_mode IN ('auto','off') AND radius BETWEEN 0 AND 40 AND site_key ~ '^[a-z][a-z0-9_]{1,30}$'); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sites_ck') THEN ALTER TABLE sites ADD CONSTRAINT sites_ck CHECK (dark_mode IN ('auto','off') AND radius BETWEEN 0 AND 40 AND site_key ~ '^[a-z][a-z0-9_]{1,30}$' AND (schema_name IS NULL OR schema_name ~ '^site_[a-z0-9_]{2,40}$')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'companion_chat_rate_ck') THEN ALTER TABLE companion_profiles ADD CONSTRAINT companion_chat_rate_ck CHECK (chat_rate_paise IS NULL OR chat_rate_paise > 0); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_personas_age_ck') THEN ALTER TABLE ai_personas ADD CONSTRAINT ai_personas_age_ck CHECK (age BETWEEN 21 AND 70); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_personas_gender_ck') THEN ALTER TABLE ai_personas ADD CONSTRAINT ai_personas_gender_ck CHECK (gender IN ('female','male')); END IF; END $$;

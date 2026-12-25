@@ -999,22 +999,28 @@ class NewSiteIn(BaseModel):
     site_key: str = Field(pattern=r"^[a-z][a-z0-9_]{1,30}$")
     label: str = Field(min_length=2, max_length=60)
     domains: list[str] = Field(default_factory=list, max_length=10)
+    own_database: bool = False    # usually its own schema in the main database; True only for a very big business
 
 
 @app.post("/admin/sites")
 def create_site(body: NewSiteIn, request: Request, admin: CurrentUser = Depends(require_admin)):
-    """A new brand website with its own, empty database (own accounts, services, wallets, settings)."""
+    """A new business website with its own, empty data (own accounts, services, wallets, settings): a new schema in
+    the main database (site_<name>.table_name), or its own database for a very big business."""
     from common import sites
     from common.store import get_store as site_store, main_store
     _ensure_main_site()
     if body.site_key == sites.MAIN or sites.rows(fresh=True).get(body.site_key):
         raise HTTPException(409, "That short name is taken")
     domains = _check_domains(body.domains, body.site_key)
-    db_name = f"site_{body.site_key}"
-    sites.create_database(db_name)
-    audit.record(admin, "site.create", "site", body.site_key, {"label": body.label, "domains": sorted(domains)}, request)
+    name = f"site_{body.site_key}"
+    if body.own_database:
+        sites.create_database(name)
+    audit.record(admin, "site.create", "site", body.site_key, {"label": body.label, "domains": sorted(domains),
+                                                               "own_database": body.own_database}, request)
     main_store().insert("sites", {"site_key": body.site_key, "label": body.label.strip(), "domains": domains,
-                                  "db_name": db_name, "active": True, "dark_mode": "auto", "created_at": now(),
+                                  "schema_name": None if body.own_database else name,
+                                  "db_name": name if body.own_database else None,
+                                  "active": True, "dark_mode": "auto", "created_at": now(),
                                   "updated_by": admin.user_id, "updated_at": now()}, if_not_exists=True)
     sites.clear_cache()
     with sites.use(body.site_key):      # the new database: tables, cities, services, brand name

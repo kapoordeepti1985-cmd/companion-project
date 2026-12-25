@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+from contextlib import contextmanager
 import threading
 import time
 import uuid
@@ -29,27 +30,56 @@ class ConstraintError(StoreError):
     """A foreign key, check or unique rule in the database refused the write."""
 
 
+class _SchemaPool:
+    """The connection pool as one business (Admin → Websites) sees it: every connection taken from it is first
+    pointed at that business's schema (SET search_path), and only that schema, so a query can never fall through
+    to another business's tables. Several businesses share one real pool (one set of database connections)."""
+
+    def __init__(self, pool: ConnectionPool, schema_name: str):
+        self._pool, self.schema_name = pool, schema_name
+        self._set = sql.SQL("SET search_path TO {}").format(sql.Identifier(schema_name))
+
+    @contextmanager
+    def connection(self, *a, **kw):
+        with self._pool.connection(*a, **kw) as c:
+            c.execute(self._set)
+            yield c
+
+    def __getattr__(self, name):   # conninfo, stats, wait…
+        return getattr(self._pool, name)
+
+
 class PostgresStore(BaseStore):
-    def __init__(self, schema: dict[str, TableDef], dsn: str, min_size: int = 1, max_size: int = 10,
-                 apply_schema: bool = True):
+    def __init__(self, schema: dict[str, TableDef], dsn: str = "", min_size: int = 1, max_size: int = 10,
+                 apply_schema: bool = True, schema_name: str = "public", shared_pool: ConnectionPool | None = None):
         super().__init__(schema)
         from .config import settings
-        self.pool = ConnectionPool(dsn, min_size=min_size, max_size=max_size, open=True, timeout=settings.db_pool_timeout,
-                                   kwargs={"autocommit": True, "row_factory": dict_row},
-                                   configure=lambda c: c.execute("SET TIME ZONE 'UTC'"))
+        self._owns_pool = shared_pool is None
+        raw = shared_pool or ConnectionPool(dsn, min_size=min_size, max_size=max_size, open=True,
+                                            timeout=settings.db_pool_timeout,
+                                            kwargs={"autocommit": True, "row_factory": dict_row},
+                                            configure=lambda c: c.execute("SET TIME ZONE 'UTC'"))
+        self.raw_pool = raw
+        self.schema_name = schema_name
+        self.pool = _SchemaPool(raw, schema_name)
         self._last_purge = 0.0
         self._purge_lock = threading.Lock()
         if apply_schema:
             self.apply_schema()
 
+    def for_schema(self, schema_name: str) -> "PostgresStore":
+        """The same database and connections, another business's schema (made with all tables if new)."""
+        return PostgresStore(self.schema, schema_name=schema_name, shared_pool=self.raw_pool)
+
     def apply_schema(self):
         """Create or update the tables, once. Services that start later see the same version and skip it,
-        so table locks never collide with live traffic."""
+        so table locks never collide with live traffic. Each business's schema is versioned on its own."""
         ddl = schema_sql(self.schema)
         version = hashlib.sha256(ddl.encode()).hexdigest()
         with self.pool.connection() as c:
-            c.execute("SELECT pg_advisory_lock(424242)")  # one service at a time
+            c.execute("SELECT pg_advisory_lock(424242, hashtext(%s))", (self.schema_name,))  # one service at a time
             try:
+                c.execute(sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(sql.Identifier(self.schema_name)))
                 c.execute("CREATE TABLE IF NOT EXISTS _schema_version (id int PRIMARY KEY, version text, applied_at timestamptz)")
                 row = c.execute("SELECT version FROM _schema_version WHERE id = 1").fetchone()
                 if not row or row["version"] != version:
@@ -58,10 +88,11 @@ class PostgresStore(BaseStore):
                         c.execute("INSERT INTO _schema_version VALUES (1, %s, now()) "
                                   "ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, applied_at = now()", (version,))
             finally:
-                c.execute("SELECT pg_advisory_unlock(424242)")
+                c.execute("SELECT pg_advisory_unlock(424242, hashtext(%s))", (self.schema_name,))
 
     def close(self):
-        self.pool.close()
+        if self._owns_pool:
+            self.raw_pool.close()
 
     # ---------- value conversion ----------
 

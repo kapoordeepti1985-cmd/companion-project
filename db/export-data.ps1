@@ -1,6 +1,7 @@
-# Saves a full copy of every website's database (structure + all data) to the db folder:
-#   db\backup.sql             the main website (database "platform", which also lists the other websites)
-#   db\backup-site_<name>.sql each brand website from Admin → Websites (its own database)
+# Saves a full copy of the data (structure + all data) to the db folder:
+#   db\backup.sql             the main database "platform": the main website AND every business from
+#                             Admin → Websites (each in its own schema, site_<name>)
+#   db\backup-site_<name>.sql only for a business that has its own database
 # Run from the project folder while Docker is running:
 #     powershell -ExecutionPolicy Bypass -File db\export-data.ps1
 # To load the copies back (each into its database; a missing brand database is created first):

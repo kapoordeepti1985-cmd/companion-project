@@ -1255,7 +1255,8 @@ CREATE TABLE IF NOT EXISTS sites (                 -- Admin → Websites: each b
   site_key      text PRIMARY KEY,   -- 'main' = the first website (this database); others e.g. 'petcare'
   label         text,               -- the brand name shown in Admin
   domains       set<text>,          -- its addresses (lower case, without www.)
-  db_name       text,               -- its own PostgreSQL database (blank for 'main')
+  schema_name   text,               -- its schema in the main database (site_<name>): a.table_name, the usual way
+  db_name       text,               -- or its own PostgreSQL database (only for a very big business; blank usually)
   colors        text,               -- JSON: brand, brand2, bg, card, text, muted, line
   font_body     text,
   font_heading  text,

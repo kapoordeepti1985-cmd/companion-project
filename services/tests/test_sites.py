@@ -15,15 +15,13 @@ def site(clients):
     domain = f"{key}.in"
     r = p.post("/admin/sites", headers=H(admin), json={"site_key": key, "label": "Pet Pals", "domains": [domain, "www." + domain]})
     assert r.status_code == 200, r.text
-    assert r.json()["domains"] == [domain] and r.json()["db_name"] == f"site_{key}"
+    assert r.json()["domains"] == [domain] and r.json()["schema_name"] == f"site_{key}" and not r.json()["db_name"]
     yield {"key": key, "domain": domain, "admin": admin}
-    # clean up the test database of this website
+    # clean up the test schema of this website
     from common import store
-    st = store._site_stores.pop(key, None)
-    if st:
-        st.close()
+    store._site_stores.pop(key, None)
     with store.main_store().pool.connection() as c:
-        c.execute(f'DROP DATABASE IF EXISTS "site_{key}" WITH (FORCE)')
+        c.execute(f'DROP SCHEMA IF EXISTS "site_{key}" CASCADE')
 
 
 def test_each_website_has_its_own_accounts_data_and_look(clients, site):
@@ -77,5 +75,11 @@ def test_each_website_has_its_own_accounts_data_and_look(clients, site):
     # HTTPS only for our domains
     assert p.get(f"/site/domain-allowed?domain={site['domain']}").status_code == 200
     assert p.get("/site/domain-allowed?domain=someone-else.com").status_code == 404
+    # the data really is in its own schema: site_<name>.users holds the Pet Pals account, public.users doesn't
+    from common.store import main_store
+    with main_store().raw_pool.connection() as c:
+        n_site = c.execute(f'SELECT count(*) AS n FROM "site_{site["key"]}".users WHERE user_id = %s', (pet_user["user"]["user_id"],)).fetchone()["n"]
+        n_main = c.execute('SELECT count(*) AS n FROM public.users WHERE user_id = %s', (pet_user["user"]["user_id"],)).fetchone()["n"]
+    assert (n_site, n_main) == (1, 0)
     listing = p.get("/admin/sites", headers=H(site["admin"])).json()["sites"]
     assert {r["site_key"] for r in listing} >= {"main", site["key"]}

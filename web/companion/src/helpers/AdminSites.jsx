@@ -32,13 +32,13 @@ export function SitesTab() {
   if (!d) return <Loading />
   return (
     <div className="stack">
-      <p className="small muted" style={{ margin: 0 }}>Each brand website has its <b>own database</b>: its own accounts, services and prices, helpers, tasks, wallets and website settings. Here you set its addresses and its look. To manage what's inside a website, pick it in the "Managing" box at the top of Admin.</p>
+      <p className="small muted" style={{ margin: 0 }}>Each business has its <b>own data</b>, in its own schema of the database (<code>site_name.users</code>, <code>site_name.tasks</code>…): its own accounts, services and prices, helpers, tasks, wallets and website settings. Here you set its addresses and its look. To manage what's inside a website, pick it in the "Managing" box at the top of Admin.</p>
       <div className="row"><button onClick={() => setAdding(true)}>Add a website</button></div>
       {d.sites.map((s) => (
         <div key={s.site_key} className="card stack">
           <div className="spread">
             <b>{s.label}</b>
-            <span className="small muted">{s.site_key === 'main' ? 'Main website (this database)' : `Database ${s.db_name}`}{s.active ? '' : ' · switched off'}</span>
+            <span className="small muted">{s.site_key === 'main' ? 'Main website (schema public)' : s.db_name ? `Own database ${s.db_name}` : `Schema ${s.schema_name}`}{s.active ? '' : ' · switched off'}</span>
           </div>
           <div className="small">{s.domains.length ? s.domains.map((x) => <code key={x} style={{ marginRight: '.5rem' }}>{x}</code>) : <span className="muted">{s.site_key === 'main' ? 'Every address not used by another website' : 'No address yet'}</span>}</div>
           <div className="row">
@@ -66,15 +66,16 @@ export function SitesTab() {
 }
 
 function NewSite({ onClose, onDone }) {
-  const [f, setF] = useState({ site_key: '', label: '', domains: '' })
+  const [f, setF] = useState({ site_key: '', label: '', domains: '', own_database: false })
   const act = useAction()
   return (
     <Modal title="Add a website" onClose={onClose}>
-      <form className="stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await post('/admin/sites', { site_key: f.site_key, label: f.label, domains: f.domains.split(/[\s,]+/).filter(Boolean) }); onDone() }) }}>
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await post('/admin/sites', { site_key: f.site_key, label: f.label, domains: f.domains.split(/[\s,]+/).filter(Boolean), own_database: f.own_database }); onDone() }) }}>
         <label>Brand name<input required minLength={2} maxLength={60} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value, site_key: f.site_key || '' })} placeholder="e.g. Pet Pals" /></label>
         <label>Short name (small letters, digits, _; can't change later)<input required pattern="[a-z][a-z0-9_]{1,30}" value={f.site_key} onChange={(e) => setF({ ...f, site_key: e.target.value.toLowerCase() })} placeholder="e.g. petpals" /></label>
         <label>Addresses (optional now; comma or space between them)<input value={f.domains} onChange={(e) => setF({ ...f, domains: e.target.value })} placeholder="petpals.in" /></label>
-        <p className="small muted" style={{ margin: 0 }}>A new, empty database is made for this website, with the built-in services and the default feature switches. Its accounts are separate from your other websites.</p>
+        <label className="row small"><input type="checkbox" checked={f.own_database} onChange={(e) => setF({ ...f, own_database: e.target.checked })} /> Its own database (only for a very big business; uses more server connections)</label>
+        <p className="small muted" style={{ margin: 0 }}>The website gets its own, empty data (schema <code>site_{f.site_key || 'name'}</code>), with the built-in services and the default feature switches. Its accounts are separate from your other websites.</p>
         <button disabled={act.busy}>{act.busy ? 'Creating…' : 'Create the website'}</button>
         <Err>{act.error}</Err>
       </form>

@@ -160,7 +160,8 @@ def main_store() -> BaseStore:
 
 
 def get_store() -> BaseStore:
-    """The database of the website this request is for (Admin → Websites: each brand has its own)."""
+    """The data of the business this request is for (Admin → Websites): its own schema (a.table_name) in the
+    main database, or its own database."""
     from .request_context import site
     key = site.get()
     if key == "main":
@@ -178,10 +179,13 @@ def get_store() -> BaseStore:
         from .config import settings
         from .pg_store import PostgresStore
         row = sites.get(key) or sites.rows(fresh=True).get(key)
-        if not row or not row.get("db_name"):
-            raise StoreError(f"website {key} has no database")
-        dsn = make_conninfo(main_store().pool.conninfo, dbname=row["db_name"])
-        st = PostgresStore(load_schema(), dsn, max_size=settings.site_db_pool_max)   # makes the tables
+        if not row or not (row.get("schema_name") or row.get("db_name")):
+            raise StoreError(f"website {key} has no schema or database")
+        if row.get("db_name"):   # a business with its own database
+            dsn = make_conninfo(main_store().pool.conninfo, dbname=row["db_name"])
+            st = PostgresStore(load_schema(), dsn, max_size=settings.site_db_pool_max)   # makes the tables
+        else:                    # the usual way: its own schema in the main database, sharing the connections
+            st = main_store().for_schema(row["schema_name"])
         _site_stores[key] = st
     return st
 

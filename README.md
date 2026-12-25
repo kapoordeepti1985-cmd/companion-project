@@ -333,14 +333,17 @@ docker compose -f deploy/docker-compose.yml up --build -d
 
 Add HTTPS (for example with certbot) before going live. Photos and selfies are stored on the server's disk in the `appdata` volume; back it up.
 
-## Several brand websites (Admin → Settings → Websites)
+## Several businesses (Admin → Settings → Websites)
 
-One set of services and one admin panel run several brand websites. **Each website has its own PostgreSQL
-database**: its own accounts (the same email is a separate account on each), services and prices, margin,
+One set of services and one admin panel run several businesses. **Each business has its own data, in its own
+schema of the main database** (`site_<name>.users`, `site_<name>.tasks`…; the main website is `public`): its own accounts (the same email is a separate account on each), services and prices, margin,
 helpers, tasks, wallets, feature switches and website settings. Code: `services/common/sites.py`.
 
-* **Add a website** in Admin → Websites (brand name, short name, addresses). A new database `site_<name>` is
-  created with all the tables, the built-in services and the default switches.
+* **Add a website** in Admin → Websites (brand name, short name, addresses). A new schema `site_<name>` is
+  created with all the tables, the built-in services and the default switches. Every connection taken for a
+  business is pointed at its schema only (`SET search_path`), so a query can't reach another business's tables.
+  All businesses share one set of database connections. A very big business can get its own database instead
+  ("Its own database" when adding it).
 * **Look**: colours, fonts, corner rounding, dark mode and extra CSS per website (extra CSS can't load anything
   from other sites). The logo and buttons follow the colours.
 * **Managing a website**: the "Managing" box at the top of Admin picks the website every admin page works on
@@ -351,9 +354,10 @@ helpers, tasks, wallets, feature switches and website settings. Code: `services/
   emails, paid-chat billing) runs for every website's database.
 * **Going online**: point the domain's A record at the server and add it to the website. Caddy fetches its HTTPS
   certificate on the first visit, only for addresses listed in Admin (`/site/domain-allowed`).
-* **Limits**: each extra website adds `SITE_DB_POOL_MAX` (3) database connections per service; PostgreSQL allows
-  200 in `deploy/docker-compose.yml`. Raise `max_connections` there beyond about 8 websites.
-* **Backups**: `db\export-data.ps1` saves every website's database (`db\backup.sql`, `db\backup-site_<name>.sql`).
+* **Limits**: schemas cost no extra connections, so hundreds of businesses fit. Only a business with its own
+  database adds `SITE_DB_POOL_MAX` (3) connections per service.
+* **Backups**: `db\export-data.ps1` saves the main database with every business's schema in `db\backup.sql`
+  (plus `db\backup-site_<name>.sql` for a business with its own database).
 
 ## Helper marketplace (Saathi, on by default)
 
