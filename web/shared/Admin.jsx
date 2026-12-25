@@ -86,7 +86,7 @@ function Overview({ tabs, counts, open }) {
   )
 }
 
-const TOPICS = { general: 'General', account: 'Account', safety: 'Safety', payments: 'Payments', companions: 'Becoming a companion', press: 'Press' }
+const TOPICS = { general: 'General', account: 'Account', safety: 'Safety', payments: 'Payments', companions: 'Becoming a companion', press: 'Press', quote: 'Staff quote (business)', callback: 'Call-back (parent care)' }
 
 // Messages sent from the website's Contact page.
 function Messages() {
@@ -101,7 +101,7 @@ function Messages() {
         <b>{m.name} <span className="muted small">&lt;{m.email}&gt;</span></b>
         <span className="muted small">{when(m.created_at)}</span>
       </div>
-      <p><span className="tag">{TOPICS[m.topic] || m.topic}</span><span className="tag">{m.app}</span></p>
+      <p><span className="tag">{TOPICS[m.topic] || m.topic}</span><span className="tag">{m.app}</span>{m.phone && <a className="tag" href={`tel:${m.phone}`}>📞 {m.phone}</a>}</p>
       <p style={{ whiteSpace: 'pre-wrap' }}>{m.message}</p>
       <div className="row">
         <a href={`mailto:${m.email}?subject=${encodeURIComponent('Re: your message')}`}><button className="small">Reply by email</button></a>

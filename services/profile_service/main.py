@@ -750,7 +750,10 @@ def admin_errors(body: ErrorSearchIn, admin: CurrentUser = Depends(require_admin
 
 # ---------------- website contact form ----------------
 
-CONTACT_TOPICS = {"general", "safety", "account", "payments", "companions", "press"}
+CONTACT_TOPICS = {"general", "safety", "account", "payments", "companions", "press",
+                  "quote",       # a business asking for staff (Design: helpers → For business)
+                  "callback"}    # a family asking us to call about care for their parents (Design: care)
+NEEDS_PHONE = {"quote", "callback"}
 CONTACT_PER_HOUR = 5
 
 
@@ -760,6 +763,7 @@ class ContactIn(BaseModel):
     email: str = Field(min_length=3, max_length=200)
     topic: str = "general"
     message: str = Field(min_length=10, max_length=3000)
+    phone: str = Field("", max_length=20)
     website: str | None = None  # hidden field: people leave it empty, bots fill it in
 
 
@@ -777,6 +781,11 @@ def contact(body: ContactIn, request: Request):
     email = body.email.strip().lower()
     if "@" not in email or "." not in email.split("@")[-1]:
         raise HTTPException(400, "Enter a valid email")
+    phone = re.sub(r"[^\d+]", "", body.phone)
+    if phone and not 10 <= len(phone.lstrip("+")) <= 15:
+        raise HTTPException(400, "Enter a phone number with 10 to 15 digits")
+    if body.topic in NEEDS_PHONE and not phone:
+        raise HTTPException(400, "Enter a phone number so we can call you")
     if body.website:  # a bot filled the hidden field: pretend it worked
         return {"sent": True}
     s, t = get_store(), now()
@@ -788,7 +797,7 @@ def contact(body: ContactIn, request: Request):
         s.insert("contact_rate", {"sender": sender, "created_at": t}, ttl=86400)
     mid = new_id()
     s.insert("contact_messages", {"message_id": mid, "app": body.app, "name": body.name.strip(), "email": email,
-                                  "topic": body.topic, "message": body.message.strip(), "status": "open",
+                                  "topic": body.topic, "phone": phone or None, "message": body.message.strip(), "status": "open",
                                   "created_at": t})
     s.insert("contact_by_status", {"status": "open", "day": t.date(), "created_at": t, "message_id": mid,
                                    "app": body.app, "topic": body.topic})
@@ -861,6 +870,9 @@ def _site_settings(app_name: str, admin: bool = False) -> dict:
     out["hide_ai_chat"] = bool(ai.get("hide_ai_chat"))
     from common import features
     out["features"] = features.flags(app_name)   # Admin → Features
+    if app_name == "companion":
+        from common import request_context, sites
+        out["layout"] = sites.layout(request_context.site.get())   # Admin → Websites → Design
     if admin:
         out["signups_are_test"] = settings.signups_are_test   # from .env (SIGNUPS_ARE_TEST)
         out["production"] = settings.production
@@ -1000,6 +1012,7 @@ class NewSiteIn(BaseModel):
     label: str = Field(min_length=2, max_length=60)
     domains: list[str] = Field(default_factory=list, max_length=10)
     own_database: bool = False    # usually its own schema in the main database; True only for a very big business
+    layout: str | None = Field(None, pattern="^(helpers|care|companion)$")
 
 
 @app.post("/admin/sites")
@@ -1020,7 +1033,7 @@ def create_site(body: NewSiteIn, request: Request, admin: CurrentUser = Depends(
     main_store().insert("sites", {"site_key": body.site_key, "label": body.label.strip(), "domains": domains,
                                   "schema_name": None if body.own_database else name,
                                   "db_name": name if body.own_database else None,
-                                  "active": True, "dark_mode": "auto", "created_at": now(),
+                                  "layout": body.layout, "active": True, "dark_mode": "auto", "created_at": now(),
                                   "updated_by": admin.user_id, "updated_at": now()}, if_not_exists=True)
     sites.clear_cache()
     with sites.use(body.site_key):      # the new database: tables, cities, services, brand name
@@ -1041,6 +1054,7 @@ class SiteIn(BaseModel):
     radius: int | None = Field(None, ge=0, le=40)
     dark_mode: str = Field("auto", pattern="^(auto|off)$")
     custom_css: str = ""
+    layout: str | None = Field(None, pattern="^(helpers|care|companion)$")
     active: bool = True
 
 
@@ -1059,9 +1073,9 @@ def save_site(site_key: str, body: SiteIn, request: Request, admin: CurrentUser 
     vals = {"label": body.label.strip(), "domains": _check_domains(body.domains, site_key),
             "colors": json.dumps(sites.clean_colors(body.colors)), "font_body": body.font_body,
             "font_heading": body.font_heading, "radius": body.radius, "dark_mode": body.dark_mode,
-            "custom_css": sites.clean_css(body.custom_css) or None, "active": body.active,
+            "custom_css": sites.clean_css(body.custom_css) or None, "layout": body.layout, "active": body.active,
             "updated_by": admin.user_id, "updated_at": now()}
-    audit.record(admin, "site.save", "site", site_key, {k: v for k, v in vals.items() if k in ("label", "active")}
+    audit.record(admin, "site.save", "site", site_key, {k: v for k, v in vals.items() if k in ("label", "active", "layout")}
                  | {"domains": sorted(vals["domains"])}, request)
     main_store().update("sites", {"site_key": site_key}, vals)
     sites.clear_cache()

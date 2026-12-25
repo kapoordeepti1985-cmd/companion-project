@@ -768,7 +768,8 @@ CREATE TABLE IF NOT EXISTS contact_messages (
   app         text,
   name        text,
   email       text,
-  topic       text,           -- 'general' | 'safety' | 'account' | 'payments' | 'companions' | 'press'
+  topic       text,           -- 'general' | 'safety' | 'account' | 'payments' | 'companions' | 'press' | 'quote' | 'callback'
+  phone       text,           -- quote and call-back requests
   message     text,
   status      text,           -- 'open' | 'closed'
   handled_by  uuid,
@@ -1263,20 +1264,9 @@ CREATE TABLE IF NOT EXISTS sites (                 -- Admin → Websites: each b
   radius        int,                -- corner rounding of buttons and cards, in px
   dark_mode     text,               -- 'auto' (follow the device) | 'off'
   custom_css    text,               -- extra CSS written by the admin (checked before saving)
+  layout        text,               -- the design: 'helpers' (TimBuckDo-style) | 'care' (parent care) | 'companion' (old companion site); blank = Admin → Features decides
   active        boolean,
   created_at    timestamp,
-  updated_by    uuid,
-  updated_at    timestamp
-); 'default' is the look of any other address
-  label         text,               -- a name for the admin, e.g. 'Noida campaign'
-  colors        text,               -- JSON: brand, brand2, bg, card, text, muted, line
-  font_body     text,
-  font_heading  text,
-  radius        int,                -- corner rounding of buttons and cards, in px
-  dark_mode     text,               -- 'auto' (follow the device) | 'off'
-  custom_css    text,               -- extra CSS written by the admin (checked before saving)
-  service_slugs set<text>,          -- services shown on this domain (empty = all)
-  active        boolean,
   updated_by    uuid,
   updated_at    timestamp
 );

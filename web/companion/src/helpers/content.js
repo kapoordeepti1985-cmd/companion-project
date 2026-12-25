@@ -74,6 +74,7 @@ export const business = {
     ['🔢', 'Check-in with a code', 'Each helper starts with their own code from your booking.'],
     ['🧾', 'GST invoice', 'Your company name and GSTIN on the booking. Pay only for the places filled.'],
   ],
+  quotePoints: ['A price per person per day, agreed before the work starts', 'Backup helpers if someone drops out', 'A supervisor on site for teams of 20 or more', 'One GST invoice for the whole job'],
 }
 
 export const becomeHelper = {
@@ -87,3 +88,58 @@ export const becomeHelper = {
   ],
   pay: 'You keep the price minus our platform fee. The money goes to your wallet when the customer confirms the job, and Razorpay sends it to your bank account.',
 }
+
+// ---------------- Design "care": care for parents (Admin → Websites → Design) ----------------
+export const careHome = {
+  titleTag: 'Care and company for your parents, wherever you live',
+  eyebrow: 'For families who can\'t always be there',
+  headline: ['Your parents, looked after.', 'Even from far away.'],
+  sub: 'A care manager who knows your parents by name, verified companions for visits, hospital trips and errands, and one number to call when something goes wrong. Updates to you, wherever you live.',
+  heroPhoto: P.elder,
+  stats: [['One care manager', 'for each family'], ['Verified companions', 'ID and background checked'], ['Updates to you', 'after every visit'], ['Hindi & English', 'call or WhatsApp']],
+  pillars: [
+    ['🧑‍💼', 'A care manager for your family', 'One person who knows your parents, plans the visits, checks in by phone and keeps you updated.'],
+    ['🤝', 'Company, not just care', 'Conversation, walks, a temple visit, birthdays. Companions who are patient and kind.'],
+    ['🏥', 'Doctor and hospital visits', 'A companion goes along, handles the paperwork and the pharmacy, and sends you the doctor\'s notes.'],
+    ['🛒', 'Errands and the daily small things', 'Medicines, groceries, bills, the bank, a new phone set up. Done, with photos and receipts.'],
+    ['📞', 'One number when something goes wrong', 'We help call an ambulance, reach the hospital and inform the family. Not a medical service: in a medical emergency call 112 or 108 first.'],
+    ['🧾', 'Reports you can read', 'After each visit a short report with photos: how they are, what was done, what is next.'],
+  ],
+  companionTitle: 'Loneliness is the hardest part',
+  companionText: 'Many parents are healthy and independent, and still alone most of the day. A regular visit from the same friendly companion changes the week: someone to talk to, walk with, play cards with, or take to the market.',
+  companionPoints: ['The same companion every time, where possible', 'Visits planned around their routine', 'Birthdays and festivals remembered'],
+  abroadTitle: 'Living in another city or abroad?',
+  abroadText: 'Most of our families live away from their parents. You choose the plan and approve the visits; we do the rest on the ground and update you on WhatsApp or email in your time zone.',
+  employerTitle: 'For employers',
+  employerText: 'Offer parent care as an employee benefit. Your team worries less about home and stays focused at work. We set up a plan for your company.',
+  howTitle: 'How it starts',
+  steps: [
+    ['Request a call-back', 'Tell us where your parents live. A care manager calls you, usually within one working day.'],
+    ['A first visit', 'The care manager meets your parents, understands their routine, health and wishes.'],
+    ['Your care plan', 'You get a plan and a price for the visits and help they need. Nothing starts until you agree.'],
+    ['Regular care and updates', 'Visits, calls and errands as planned, with a report to you after each one.'],
+  ],
+  examplesTitle: 'What families ask us for',
+  examples: [
+    ['Sunday with papa', 'A two-hour visit every Sunday: a walk in the park, the newspaper read out, tea together.'],
+    ['After the surgery', 'Daily check-ins for three weeks, medicines picked up, and a companion for every doctor visit.'],
+    ['Mummy alone in Lucknow', 'A weekly visit, monthly bank work, and a video call set up with the grandchildren.'],
+  ],
+  faq: [
+    ['Who visits my parents?', 'Companions who passed our checks: ID and selfie check, a background check and an interview. Elder care is only done by companions our team has cleared for it.'],
+    ['Do you give medical care?', 'No. We are companions and coordinators, not nurses or doctors. For nursing or physiotherapy we can help you find a licensed provider. In a medical emergency call 112 or 108 first.'],
+    ['How much does it cost?', 'It depends on how often we visit and what help is needed. After the first call and visit you get a written plan with the price; nothing is charged before you agree.'],
+    ['Can I change or stop the plan?', 'Yes. Tell your care manager. Visits already done are paid; future visits are cancelled.'],
+    ['How will I know what happened?', 'After each visit you get a short report with photos. Your care manager calls you every month, or more often if you want.'],
+    ['Which cities?', 'Tell us where your parents live in the call-back form and we\'ll confirm whether we cover the area.'],
+  ],
+  finalTitle: 'Talk to a care manager',
+  finalText: 'A short call, no obligation. We\'ll tell you honestly what we can do for your parents.',
+}
+
+// Plans are shown without prices: the price comes in the written plan after the first call and visit.
+export const carePlans = [
+  { name: 'Companion visits', for: 'Parents who are independent but alone a lot', items: ['A visit every week (2 hours)', 'Walks, conversation, small errands', 'A short report after each visit', 'Monthly call with you'] },
+  { name: 'Care manager plan', for: 'Parents who need regular help and someone in charge', best: true, items: ['Everything in Companion visits', 'A dedicated care manager', 'Doctor and hospital visits with a companion', 'Medicines, bills and bank work', 'Help in an emergency, family informed'] },
+  { name: 'Close care', for: 'After an illness or surgery, or parents living alone', items: ['Everything in the Care manager plan', 'A check-in call every day', 'Visits up to 3 times a week', 'Video call with you set up when you want', 'Priority help in an emergency'] },
+]

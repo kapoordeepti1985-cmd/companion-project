@@ -5,6 +5,7 @@ import { get } from '@shared/api.js'
 import { rupees } from '@shared/format.js'
 import { useLoad } from '@shared/ui.jsx'
 import { becomeHelper, business, CATEGORY_ICONS, helperHome as c, SERVICE_ICONS } from './content.js'
+import LeadForm from './LeadForm.jsx'
 import './helpers.css'
 
 const img = (id, w) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=70`
@@ -168,13 +169,27 @@ export function ForBusiness({ site }) {
   const list = (cat?.services || []).filter((s) => s.for_business)
   return (
     <>
-      <PageHead eyebrow="For business" title={business.title} lead={business.lead} />
+      <PageHead eyebrow="For business" title={business.title} lead={business.lead}>
+        <div className="lp-ctas">
+          <a href="#book-shift" className="lp-btn">Book a shift →</a>
+          <a href="#quote" className="lp-btn lp-btn-ghost">Get a quote for a big team</a>
+        </div>
+      </PageHead>
       <section className="lp-sec lp-pt0">
         <div className="lp-wrap">
           <div className="lp-feats">{business.points.map(([i, t, x]) => <div key={t} className="lp-feat"><span className="lp-ficon">{i}</span><h3>{t}</h3><p>{x}</p></div>)}</div>
-          <h2 className="lp-h2" style={{ marginTop: '2rem' }}>Book a shift</h2>
+          <h2 className="lp-h2" id="book-shift" style={{ marginTop: '2rem' }}>Book a shift</h2>
+          <p className="lp-muted">Small team? Pick the role, see the price per helper per hour, and book.</p>
           <div className="hm-grid">{list.map((s) => <ServiceCard key={s.slug} s={s} />)}</div>
-          <p className="lp-muted">Price per helper per hour. Need more than 25 people, or a regular team every week? <Link to="/contact">Talk to us</Link>.</p>
+          <div className="hm-quote" id="quote">
+            <div className="lp-prose">
+              <p className="lp-kicker">Big team or a regular team</p>
+              <h2 className="lp-h2">Get a quote</h2>
+              <p>More than 25 people, several days, several cities, or the same team every week? Tell us what you need and we call you with a price.</p>
+              <ul>{business.quotePoints.map((x) => <li key={x}>{x}</li>)}</ul>
+            </div>
+            <LeadForm kind="quote" submitLabel="Get a quote" />
+          </div>
         </div>
       </section>
     </>

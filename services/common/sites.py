@@ -32,6 +32,8 @@ COLOR_KEYS = ("brand", "brand2", "bg", "card", "text", "muted", "line")
 FONTS = ("System", "Inter", "Poppins", "Nunito", "Lato", "Montserrat", "Open Sans", "Roboto", "DM Sans", "Outfit",
          "Mukta", "Hind", "Noto Sans", "Playfair Display", "Merriweather", "Lora")
 MAX_CSS = 20_000
+# the designs a website can use (Admin → Websites → Design); blank = Admin → Features decides
+LAYOUTS = ("helpers", "care", "companion")
 _cache: dict = {"at": 0.0, "rows": {}}
 _lock = threading.Lock()
 
@@ -183,9 +185,14 @@ def look(r: dict | None) -> dict | None:
             "dark_mode": r.get("dark_mode") or "auto", "custom_css": r.get("custom_css") or ""}
 
 
+def layout(site_key: str) -> str | None:
+    """The design of a website (None: the feature switches decide, as before)."""
+    return (get(site_key) or {}).get("layout")
+
+
 def admin_out(r: dict) -> dict:
     out = look(r) or {"colors": {}, "font_body": "System", "font_heading": "System", "radius": None,
                       "dark_mode": "auto", "custom_css": ""}
     return {**out, "site_key": r["site_key"], "label": r.get("label") or r["site_key"],
-            "domains": sorted(r.get("domains") or []), "db_name": r.get("db_name"), "schema_name": r.get("schema_name"), "active": r.get("active") is not False,
+            "domains": sorted(r.get("domains") or []), "db_name": r.get("db_name"), "schema_name": r.get("schema_name"), "layout": r.get("layout"), "active": r.get("active") is not False,
             "created_at": r["created_at"].isoformat() if r.get("created_at") else None}

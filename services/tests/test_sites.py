@@ -83,3 +83,33 @@ def test_each_website_has_its_own_accounts_data_and_look(clients, site):
     assert (n_site, n_main) == (1, 0)
     listing = p.get("/admin/sites", headers=H(site["admin"])).json()["sites"]
     assert {r["site_key"] for r in listing} >= {"main", site["key"]}
+
+
+def test_each_website_picks_its_design(clients, site):
+    """Admin → Websites → Design: helpers (TimBuckDo-style), care (parent care) or companion; blank = feature switches."""
+    p = clients["profile_service"]
+    host = {"host": site["domain"]}
+    assert p.get("/site/settings?app=companion", headers=host).json()["layout"] is None
+    base = {"label": "Pet Pals", "domains": [site["domain"]]}
+    assert p.put(f"/admin/sites/{site['key']}", headers=H(site["admin"]), json={**base, "layout": "care"}).status_code == 200
+    assert p.get("/site/settings?app=companion", headers=host).json()["layout"] == "care"
+    assert p.get("/site/settings?app=companion").json()["layout"] in (None, "helpers", "care", "companion")
+    assert p.put(f"/admin/sites/{site['key']}", headers=H(site["admin"]), json={**base, "layout": "casino"}).status_code == 422
+    listing = {r["site_key"]: r for r in p.get("/admin/sites", headers=H(site["admin"])).json()["sites"]}
+    assert listing[site["key"]]["layout"] == "care"
+
+
+def test_quote_and_callback_requests_need_a_phone(clients):
+    p = clients["profile_service"]
+    from common.store import get_store
+    with get_store().pool.connection() as c:     # other tests' contact messages count against the same address
+        c.execute("DELETE FROM contact_rate")
+    msg = {"app": "companion", "name": "Ravi", "email": "ravi@shop.in", "topic": "quote",
+           "message": "Company: Ravi Stores\nPeople: 30 promoters\nWhen: 3 days in January"}
+    assert p.post("/site/contact", json=msg).status_code == 400                       # no phone
+    assert p.post("/site/contact", json={**msg, "phone": "12"}).status_code == 400
+    assert p.post("/site/contact", json={**msg, "phone": "+91 98765 43210"}).status_code == 200
+    assert p.post("/site/contact", json={**msg, "topic": "callback", "phone": "9876543210"}).status_code == 200
+    admin = sign_up(clients, "companion", "admin@test.in", "seeker", "Admin")
+    got = [m for m in p.get("/admin/contact", headers=H(admin)).json() if m["email"] == "ravi@shop.in"]
+    assert {m["topic"] for m in got} == {"quote", "callback"} and {m["phone"] for m in got} == {"+919876543210", "9876543210"}

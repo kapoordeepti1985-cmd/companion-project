@@ -38,7 +38,7 @@ export function SitesTab() {
         <div key={s.site_key} className="card stack">
           <div className="spread">
             <b>{s.label}</b>
-            <span className="small muted">{s.site_key === 'main' ? 'Main website (schema public)' : s.db_name ? `Own database ${s.db_name}` : `Schema ${s.schema_name}`}{s.active ? '' : ' · switched off'}</span>
+            <span className="small muted">{s.site_key === 'main' ? 'Main website (schema public)' : s.db_name ? `Own database ${s.db_name}` : `Schema ${s.schema_name}`}{s.layout ? ` · design: ${s.layout}` : ''}{s.active ? '' : ' · switched off'}</span>
           </div>
           <div className="small">{s.domains.length ? s.domains.map((x) => <code key={x} style={{ marginRight: '.5rem' }}>{x}</code>) : <span className="muted">{s.site_key === 'main' ? 'Every address not used by another website' : 'No address yet'}</span>}</div>
           <div className="row">
@@ -65,15 +65,32 @@ export function SitesTab() {
   )
 }
 
+// Admin → Websites → Design: which home page and menus the website shows
+const LAYOUTS = [
+  ['', 'Follow Admin → Features ("New home page")'],
+  ['helpers', 'Helpers marketplace (TimBuckDo-style): services with prices, booking, staff for business with a quote form'],
+  ['care', 'Parent care (Anvayaa-style): care manager, care plans, call-back form, single visits'],
+  ['companion', 'Companion website (the old design; its risky parts stay off in Admin → Features)'],
+]
+function LayoutPicker({ value, onChange }) {
+  return (
+    <label>Design
+      <select value={value || ''} onChange={(e) => onChange(e.target.value || null)}>{LAYOUTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+      {value === 'companion' && <span className="small" style={{ color: 'var(--bad)' }}>⚠️ Legal risk: companion booking, paid chat and companion pages stay switched off unless you turn them on in Admin → Features.</span>}
+    </label>
+  )
+}
+
 function NewSite({ onClose, onDone }) {
-  const [f, setF] = useState({ site_key: '', label: '', domains: '', own_database: false })
+  const [f, setF] = useState({ site_key: '', label: '', domains: '', own_database: false, layout: 'helpers' })
   const act = useAction()
   return (
     <Modal title="Add a website" onClose={onClose}>
-      <form className="stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await post('/admin/sites', { site_key: f.site_key, label: f.label, domains: f.domains.split(/[\s,]+/).filter(Boolean), own_database: f.own_database }); onDone() }) }}>
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await post('/admin/sites', { site_key: f.site_key, label: f.label, domains: f.domains.split(/[\s,]+/).filter(Boolean), own_database: f.own_database, layout: f.layout }); onDone() }) }}>
         <label>Brand name<input required minLength={2} maxLength={60} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value, site_key: f.site_key || '' })} placeholder="e.g. Pet Pals" /></label>
         <label>Short name (small letters, digits, _; can't change later)<input required pattern="[a-z][a-z0-9_]{1,30}" value={f.site_key} onChange={(e) => setF({ ...f, site_key: e.target.value.toLowerCase() })} placeholder="e.g. petpals" /></label>
         <label>Addresses (optional now; comma or space between them)<input value={f.domains} onChange={(e) => setF({ ...f, domains: e.target.value })} placeholder="petpals.in" /></label>
+        <LayoutPicker value={f.layout} onChange={(v) => setF({ ...f, layout: v })} />
         <label className="row small"><input type="checkbox" checked={f.own_database} onChange={(e) => setF({ ...f, own_database: e.target.checked })} /> Its own database (only for a very big business; uses more server connections)</label>
         <p className="small muted" style={{ margin: 0 }}>The website gets its own, empty data (schema <code>site_{f.site_key || 'name'}</code>), with the built-in services and the default feature switches. Its accounts are separate from your other websites.</p>
         <button disabled={act.busy}>{act.busy ? 'Creating…' : 'Create the website'}</button>
@@ -85,7 +102,7 @@ function NewSite({ onClose, onDone }) {
 
 function SiteEdit({ s, fonts, onClose, onSaved }) {
   const [f, setF] = useState({ label: s.label, domains: s.domains.join(', '), colors: { ...DEFAULTS, ...s.colors }, font_body: s.font_body, font_heading: s.font_heading,
-    radius: s.radius ?? '', dark_mode: s.dark_mode, custom_css: s.custom_css, active: s.active })
+    radius: s.radius ?? '', dark_mode: s.dark_mode, custom_css: s.custom_css, active: s.active, layout: s.layout || null })
   const act = useAction()
   // fonts for the preview box only (the rest of the admin page keeps its look)
   useEffect(() => {
@@ -105,7 +122,7 @@ function SiteEdit({ s, fonts, onClose, onSaved }) {
     act.run(async () => {
       const colors = Object.fromEntries(Object.entries(f.colors).filter(([k, v]) => v && v.toLowerCase() !== DEFAULTS[k]))
       await put(`/admin/sites/${s.site_key}`, { label: f.label, domains: f.domains.split(/[\s,]+/).filter(Boolean), colors, font_body: f.font_body, font_heading: f.font_heading,
-        radius: f.radius === '' ? null : +f.radius, dark_mode: f.dark_mode, custom_css: f.custom_css, active: f.active })
+        radius: f.radius === '' ? null : +f.radius, dark_mode: f.dark_mode, custom_css: f.custom_css, active: f.active, layout: f.layout })
       onSaved()
     })
   }
@@ -114,6 +131,7 @@ function SiteEdit({ s, fonts, onClose, onSaved }) {
       <form className="stack" onSubmit={save}>
         <label>Brand name in Admin<input required minLength={2} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} /></label>
         <label>Addresses<input value={f.domains} onChange={(e) => setF({ ...f, domains: e.target.value })} placeholder="petpals.in, petpals.co.in" /></label>
+        <LayoutPicker value={f.layout} onChange={(v) => setF({ ...f, layout: v })} />
         <div className="hm-grid" style={{ marginTop: 0, gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
           {Object.keys(DEFAULTS).map((k) => (
             <label key={k} className="small">{COLOR_LABELS[k]}<input type="color" value={f.colors[k]} onChange={(e) => setF({ ...f, colors: { ...f.colors, [k]: e.target.value } })} style={{ width: '100%', height: 36, padding: 0 }} /></label>

@@ -28,6 +28,7 @@ import { BookHome, BookTask, MyTasks, TaskDetail } from './helpers/Customer.jsx'
 import { HelperProfile, JobDetail, Jobs, MyJobs } from './helpers/Helper.jsx'
 import { FeaturesTab, HelpersTab, ServicesTab, TasksTab } from './helpers/AdminHelpers.jsx'
 import { SitesTab, SiteSwitcher } from './helpers/AdminSites.jsx'
+import { CareHome, CarePlansPage } from './helpers/CareSite.jsx'
 
 // Admin → Features decides which parts of the website show (nothing is deleted when a part is off)
 const feature = (key) => (brandSettings().features || {})[key] !== false
@@ -52,8 +53,34 @@ const helperSite = () => ({
   pricing: isOn('companion_pages') ? site.pricing : null,
   places: isOn('companion_pages') ? site.places : null,
 })
-export const marketplace = () => isOn('helper_home')
-const webSite = () => (marketplace() ? helperSite() : site)
+// the header and footer of the parent-care website (Design "care")
+const careSite = () => ({
+  ...helperSite(),
+  registerLabel: 'Request a call-back',
+  ticker: ['🧑‍💼 A care manager for every family', '🤝 Verified, patient companions', '🏥 Doctor and hospital visits', '🧾 A report after every visit', '✈️ For families in other cities and abroad'],
+  home: { ...site.home, ctas: [['/#callback', 'Request a call-back'], ['/care-plans', 'Care plans']] },
+  nav: [['/', 'Home'], ['/care-plans', 'Care plans'], ['/our-services', 'Single visits'], ['/become-a-helper', 'Become a companion'], ['/contact', 'Contact']],
+  footerTagline: 'Care and company for your parents, wherever you live.',
+  footerColumns: [
+    ['For families', [['/care-plans', 'Care plans'], ['/our-services', 'Single visits and errands'], ['/#how', 'How it works'], ['/#faq', 'Questions']]],
+    ['For companions', [['/become-a-helper', 'Become a companion'], ['/signin?role=companion', 'Companion sign-in']]],
+    ['Company', [['/about', 'About'], ['/contact', 'Contact'], ['/staying-safe', 'Staying safe'], ['/legal/terms', 'Terms'], ['/legal/privacy', 'Privacy'], ['/legal/grievance', 'Grievance']]],
+  ],
+})
+// Admin → Websites → Design: 'helpers' (TimBuckDo-style), 'care' (parent care) or 'companion' (the old companion
+// site). A website without a design follows Admin → Features → "New home page", as before.
+export const layout = () => brandSettings().layout || (isOn('helper_home') ? 'helpers' : 'companion')
+export const marketplace = () => layout() !== 'companion'
+// Design "companion": the old companion website. Its companion profiles, sign-up, prices and city pages stay
+// hidden while Admin → Features → "Companion pages" (a legal risk) is off.
+const companionSite = () => ({
+  ...site,
+  demoProfiles: isOn('companion_pages') ? site.demoProfiles : null,
+  join: isOn('companion_pages') ? site.join : null,
+  pricing: isOn('companion_pages') ? site.pricing : null,
+  places: isOn('companion_pages') ? site.places : null,
+})
+const webSite = () => (layout() === 'care' ? careSite() : marketplace() ? helperSite() : companionSite())
 
 export default function App() {
   return <AuthProvider><BrowserRouter><Site /></BrowserRouter></AuthProvider>
@@ -89,6 +116,7 @@ function Site() {
         <Route key="biz" path="/for-business" element={page(ForBusiness)} />,
         <Route key="join" path="/become-a-helper" element={page(BecomeHelper)} />,
       ]}
+      {layout() === 'care' && <Route path="/care-plans" element={page(CarePlansPage)} />}
       {feature('ai_saathi') && <Route path="/saathi-chat" element={<SiteLayout site={w}><AiList site={w} /></SiteLayout>} />}
       <Route path="*" element={<Gate />} />
     </Routes>
@@ -100,7 +128,7 @@ function Gate() {
   if (!user) {
     return (
       <Routes>
-        <Route path="/" element={marketplace() ? <HelperHome site={helperSite()} /> : <HomePage site={site} />} />
+        <Route path="/" element={layout() === 'care' ? <CareHome site={careSite()} /> : marketplace() ? <HelperHome site={helperSite()} /> : <HomePage site={companionSite()} />} />
         {marketplace() && <Route path="/book/:slug" element={<Navigate to="/signin?role=seeker" replace />} />}
         {feature('ai_saathi') && <Route path="/saathi-chat/:id" element={<AiSignIn />} />}
         <Route path="/signin" element={marketplace()

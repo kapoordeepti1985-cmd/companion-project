@@ -88,7 +88,7 @@ function Home({ site }) {
       <section className="lp-sec">
           <div className="lp-wrap">
             <p className="lp-kicker">{c.activitiesKicker}</p>
-            <div className="lp-spread"><h2 className="lp-h2">{c.activitiesTitle}</h2><Link to={site.places.base}>See all cities →</Link></div>
+            <div className="lp-spread"><h2 className="lp-h2">{c.activitiesTitle}</h2>{site.places && <Link to={site.places.base}>See all cities →</Link>}</div>
             <p className="lp-lead">{c.activitiesLead}</p>
             <Carousel interval={3000}>
               {c.tiles.map(([label, photo, note]) => (
@@ -152,7 +152,7 @@ function Home({ site }) {
         </div>
       </section>
 
-      {site.home.showCities !== false && <section className="lp-sec">
+      {site.home.showCities !== false && site.places && <section className="lp-sec">
         <div className="lp-wrap">
           <div className="lp-spread"><h2 className="lp-h2">Popular cities</h2><Link to={site.places.base}>All cities →</Link></div>
           <div className="lp-chips">

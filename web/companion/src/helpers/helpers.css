@@ -40,3 +40,21 @@
 .tk-trust span { font-size: .8rem; padding: .1rem .55rem; border-radius: 999px; border: 1px solid var(--line); }
 .tk-feat-row { display: grid; grid-template-columns: 1fr auto; gap: .8rem; align-items: center; padding: .7rem 0; border-bottom: 1px solid var(--line); }
 .tk-feat-row p { margin: .15rem 0 0; }
+
+/* Design "care" and the lead forms */
+.hm-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.2rem; margin-top: 1.4rem; }
+.hm-plan { position: relative; display: flex; flex-direction: column; gap: .4rem; padding: 1.6rem; border-radius: 24px; background: var(--card); border: 1px solid var(--line); }
+.hm-plan h3 { margin: 0; }
+.hm-plan ul { margin: .4rem 0 .6rem; padding-left: 1.1rem; flex: 1; }
+.hm-plan li { margin: .3rem 0; }
+.hm-plan p { margin: 0; }
+.hm-plan .lp-btn { margin-top: .6rem; text-align: center; }
+.hm-plan-best { border: 2px solid var(--brand); box-shadow: var(--shadow); }
+.hm-plan-tag { position: absolute; top: -12px; left: 1.4rem; background: var(--brand); color: #fff; font-size: .78rem; font-weight: 700; padding: .15rem .7rem; border-radius: 999px; }
+.hm-split { display: grid; grid-template-columns: .8fr 1.2fr; gap: 3rem; align-items: center; }
+.hm-split .hm-hero-photo img { aspect-ratio: 4 / 3; }
+@media (max-width: 860px) { .hm-split { grid-template-columns: 1fr; } .hm-split .hm-hero-photo { display: none; } }
+.hm-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 1rem; }
+.hm-for-card .lp-btn { display: inline-block; }
+.hm-quote { display: grid; grid-template-columns: .9fr 1.1fr; gap: 2rem; align-items: start; margin-top: 2.4rem; }
+@media (max-width: 860px) { .hm-quote { grid-template-columns: 1fr; } }
