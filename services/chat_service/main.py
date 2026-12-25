@@ -19,7 +19,7 @@ from fastapi import Depends, HTTPException, Query, WebSocket, WebSocketDisconnec
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from common import internal
+from common import features, internal
 from common.config import settings
 from common.security import (ACCESS_COOKIE, CurrentUser, current_user, make_ws_ticket, require_internal, user_from_token,
                              user_from_ws_ticket)
@@ -460,6 +460,7 @@ def session_state(conv_id: uuid.UUID, user: CurrentUser = Depends(current_user))
 @app.post("/conversations/{conv_id}/session/start")
 def start_session(conv_id: uuid.UUID, user: CurrentUser = Depends(current_user)):
     """The person asks for a paid chat. Nothing is charged until the companion accepts."""
+    features.require("paid_chat")
     c = _conv_for(conv_id, user.user_id)
     if c.get("app") != "companion" or user.role != "seeker":
         raise HTTPException(403, "Only the person booking can start a paid chat")
@@ -732,6 +733,7 @@ def start_direct(body: DirectIn, user: CurrentUser = Depends(current_user)):
     paid per minute from the wallet at the companion's own rate, see /conversations/{id}/session."""
     if user.app != "companion" or user.role != "seeker":
         raise HTTPException(403, "Only people booking companions can start a chat")
+    features.require("paid_chat")
     s = get_store()
     target = s.get("users", {"user_id": body.user_id})
     if not target or target.get("app") != "companion" or target.get("role") != "companion" or target.get("status") != "active":

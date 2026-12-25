@@ -1,0 +1,212 @@
+// Admin for the helper marketplace: feature switches, services and prices with the platform margin,
+// helper approvals (with care badges), and every task (refund or pay out a reported problem).
+import { useState } from 'react'
+import { get, post, put } from '@shared/api.js'
+import { rupees, when } from '@shared/format.js'
+import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
+import { Status } from './Customer.jsx'
+import './helpers.css'
+
+const GROUPS = [['new', 'New: helper marketplace (on)'], ['old', 'Old: companion site (off, nothing deleted)'], ['core', 'Used by both (always on)']]
+
+export function FeaturesTab() {
+  const [rows, err, reload] = useLoad(() => get('/admin/features'))
+  const act = useAction()
+  if (err) return <Err>{err}</Err>
+  if (!rows) return <Loading />
+  return (
+    <div className="stack">
+      <p className="small muted" style={{ margin: 0 }}>Switch any part of the website on or off. Nothing is deleted: a switched-off part is hidden from the website and its actions are refused, and it comes back as it was when you switch it on. Changes show within a minute.</p>
+      {GROUPS.map(([g, title]) => (
+        <div key={g} className="card">
+          <b>{title}</b>
+          {rows.filter((r) => r.group === g).map((r) => (
+            <div key={r.key} className="tk-feat-row">
+              <div><b>{r.label}</b><p className="small muted">{r.about}</p></div>
+              <label className="row" style={{ gap: '.4rem' }}>
+                <input type="checkbox" checked={r.enabled} disabled={r.locked || act.busy}
+                  onChange={(e) => act.run(async () => { await put('/admin/features', { key: r.key, enabled: e.target.checked }); reload() })} />
+                <span className="small">{r.locked ? 'Always on' : r.enabled ? 'On' : 'Off'}</span>
+              </label>
+            </div>
+          ))}
+        </div>
+      ))}
+      <Err>{act.error}</Err>
+    </div>
+  )
+}
+
+const BLANK = { slug: '', name: '', category: 'home', description: '', price_type: 'hourly', price_paise: 19900, min_hours: 1, duration_minutes: 60, needs_badge: false, for_business: false, active: true, sort: 100 }
+
+export function ServicesTab() {
+  const [d, err, reload] = useLoad(() => get('/admin/service-catalogue'))
+  const [margin, setMargin] = useState(null)
+  const [edit, setEdit] = useState(null)
+  const act = useAction()
+  if (err) return <Err>{err}</Err>
+  if (!d) return <Loading />
+  const m = margin ?? d.margin_percent
+  return (
+    <div className="stack">
+      <div className="card stack">
+        <b>Our margin</b>
+        <p className="small muted" style={{ margin: 0 }}>The share of every task price the platform keeps. The helper gets the rest. A change applies to new bookings; bookings already made keep the margin they were booked with.</p>
+        <div className="row">
+          <input type="number" min={0} max={60} value={m} onChange={(e) => setMargin(Math.max(0, Math.min(60, +e.target.value)))} style={{ width: 90 }} /> %
+          <button disabled={act.busy || m === d.margin_percent} onClick={() => act.run(async () => { await put('/admin/task-settings', { margin_percent: m }); setMargin(null); reload() })}>Save margin</button>
+          <span className="small muted">On a ₹500 task: platform {rupees(500 * m)}, helper {rupees(500 * (100 - m))}</span>
+        </div>
+      </div>
+      <div className="card">
+        <div className="spread"><b>Services and prices</b><button className="small" onClick={() => setEdit({ ...BLANK, isNew: true })}>Add a service</button></div>
+        <table><thead><tr><th>Service</th><th>Category</th><th>Price</th><th>Helper gets</th><th /></tr></thead>
+          <tbody>{d.services.map((s) => (
+            <tr key={s.slug} style={s.active ? undefined : { opacity: 0.5 }}>
+              <td><b>{s.name}</b>{s.needs_badge && <div className="small muted">care clearance needed</div>}{!s.active && <div className="small warn">hidden</div>}</td>
+              <td className="small">{s.category_name}{s.for_business && ' · business'}</td>
+              <td>{rupees(s.price_paise)}{s.price_type === 'hourly' ? `/h, min ${s.min_hours || 1} h` : ' per task'}</td>
+              <td className="small">{rupees(Math.round(s.price_paise * (100 - d.margin_percent) / 100))}{s.price_type === 'hourly' ? '/h' : ''}</td>
+              <td><button className="ghost small" onClick={() => setEdit(s)}>Edit</button></td>
+            </tr>
+          ))}</tbody></table>
+      </div>
+      <Err>{act.error}</Err>
+      {edit && <ServiceEdit s={edit} categories={d.categories} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload() }} />}
+    </div>
+  )
+}
+
+function ServiceEdit({ s, categories, onClose, onSaved }) {
+  const [f, setF] = useState({ ...BLANK, ...s, price_rupees: (s.price_paise || 0) / 100 })
+  const act = useAction()
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+  const save = (e) => {
+    e.preventDefault()
+    act.run(async () => {
+      const body = {
+        name: f.name, category: f.category, description: f.description, price_type: f.price_type,
+        price_paise: Math.round(+f.price_rupees * 100), min_hours: f.price_type === 'hourly' ? +f.min_hours || 1 : null,
+        duration_minutes: f.price_type === 'fixed' ? +f.duration_minutes || null : null,
+        needs_badge: !!f.needs_badge, for_business: !!f.for_business, active: !!f.active, sort: +f.sort || 0,
+      }
+      await put(`/admin/service-catalogue/${f.slug}`, body)
+      onSaved()
+    })
+  }
+  return (
+    <Modal title={s.isNew ? 'Add a service' : `Edit ${s.name}`} onClose={onClose}>
+      <form className="stack" onSubmit={save}>
+        {s.isNew && <label>Short name (small letters and _)<input required pattern="[a-z0-9_]{2,40}" value={f.slug} onChange={set('slug')} placeholder="e.g. plant_care" /></label>}
+        <label>Name<input required minLength={2} maxLength={80} value={f.name} onChange={set('name')} /></label>
+        <label>Category<select value={f.category} onChange={set('category')}>{Object.entries(categories).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
+        <label>Description<textarea rows={2} maxLength={400} value={f.description} onChange={set('description')} /></label>
+        <div className="row">
+          <label>Price type<select value={f.price_type} onChange={set('price_type')}><option value="hourly">Per hour</option><option value="fixed">Fixed per task</option></select></label>
+          <label>Price (₹, customer pays)<input type="number" min={10} step={1} required value={f.price_rupees} onChange={set('price_rupees')} style={{ width: 120 }} /></label>
+          {f.price_type === 'hourly'
+            ? <label>Minimum hours<input type="number" min={1} max={12} value={f.min_hours || 1} onChange={set('min_hours')} style={{ width: 90 }} /></label>
+            : <label>About how long (min)<input type="number" min={10} max={720} value={f.duration_minutes || 60} onChange={set('duration_minutes')} style={{ width: 110 }} /></label>}
+        </div>
+        <label className="row"><input type="checkbox" checked={!!f.needs_badge} onChange={set('needs_badge')} /> Needs care clearance (elders, children, pets)</label>
+        <label className="row"><input type="checkbox" checked={!!f.for_business} onChange={set('for_business')} /> For businesses (several helpers, company name and GSTIN)</label>
+        <label className="row"><input type="checkbox" checked={!!f.active} onChange={set('active')} /> Shown on the website</label>
+        <label>Order on the page<input type="number" value={f.sort} onChange={set('sort')} style={{ width: 90 }} /></label>
+        <button disabled={act.busy}>Save</button>
+        <Err>{act.error}</Err>
+      </form>
+    </Modal>
+  )
+}
+
+export function HelpersTab() {
+  const [status, setStatus] = useState('pending')
+  const [rows, err, reload] = useLoad(() => get(`/admin/helpers?status=${status}`), [status])
+  const [cat] = useLoad(() => get('/admin/service-catalogue'))
+  const act = useAction()
+  const badgeable = (cat?.services || []).filter((s) => s.needs_badge)
+  return (
+    <div className="stack">
+      <p className="small muted" style={{ margin: 0 }}>Before approving: the selfie check should be done, and call the helper to check a government ID (and college ID for students). The app doesn't store ID documents. Care tasks (elders, children, pets) need a care clearance: tick only those you've checked (experience, references).</p>
+      <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 220 }}>
+        <option value="pending">Waiting for approval</option><option value="approved">Approved</option><option value="paused">Paused</option><option value="rejected">Rejected</option><option value="all">Everyone</option>
+      </select>
+      {err && <Err>{err}</Err>}
+      {!rows ? <Loading /> : !rows.length ? <p className="muted">Nobody here.</p> : rows.map((h) => <HelperRow key={h.user_id} h={h} badgeable={badgeable} act={act} reload={reload} />)}
+      <Err>{act.error}</Err>
+    </div>
+  )
+}
+
+function HelperRow({ h, badgeable, act, reload }) {
+  const [badges, setBadges] = useState(h.badges || [])
+  const decide = (st) => act.run(async () => { await post(`/admin/helpers/${h.user_id}/decide`, { status: st, badges }); reload() })
+  return (
+    <div className="card stack">
+      <div className="spread"><b>{h.name || 'Helper'}</b><span className="small muted">Applied {when(h.applied_at)} · {h.status}</span></div>
+      <div className="tk-trust">
+        <span>{h.selfie_verified ? '✅ Selfie verified' : '⚠️ Selfie not done'}</span>
+        <span>📍 {h.city} {h.pincode}</span>{h.college && <span>🎓 {h.college}</span>}
+        <span>{h.tasks_done || 0} tasks · ⭐ {h.trust?.rating ?? '–'}</span>
+      </div>
+      <p className="small" style={{ margin: 0 }}>Skills: {(h.skills || []).join(', ').replaceAll('_', ' ')}</p>
+      {h.about && <p className="small muted" style={{ margin: 0 }}>{h.about}</p>}
+      {badgeable.length > 0 && (
+        <div className="row small">Care clearance:{badgeable.filter((s) => (h.skills || []).includes(s.slug)).map((s) => (
+          <label key={s.slug} className="row" style={{ gap: '.25rem' }}><input type="checkbox" checked={badges.includes(s.slug)}
+            onChange={(e) => setBadges(e.target.checked ? [...badges, s.slug] : badges.filter((b) => b !== s.slug))} />{s.name}</label>
+        ))}</div>
+      )}
+      <div className="row">
+        <button disabled={act.busy || !h.selfie_verified} title={h.selfie_verified ? '' : 'The selfie check must be done first'} onClick={() => decide('approved')}>{h.status === 'approved' ? 'Save badges' : 'Approve'}</button>
+        {h.status !== 'paused' && h.status !== 'pending' && <button className="ghost" disabled={act.busy} onClick={() => decide('paused')}>Pause</button>}
+        {h.status !== 'rejected' && <button className="ghost" disabled={act.busy} onClick={() => decide('rejected')}>Reject</button>}
+      </div>
+    </div>
+  )
+}
+
+export function TasksTab() {
+  const [status, setStatus] = useState('live')
+  const [rows, err, reload] = useLoad(() => get(`/admin/tasks?status=${status}`), [status])
+  const [open, setOpen] = useState(null)
+  const act = useAction()
+  return (
+    <div className="stack">
+      <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 240 }}>
+        <option value="live">Live (open to done)</option><option value="disputed">Problem reported</option><option value="completed">Completed</option>
+        <option value="cancelled">Cancelled</option><option value="expired">No helper</option><option value="all">All</option>
+      </select>
+      {err && <Err>{err}</Err>}
+      {!rows ? <Loading /> : !rows.length ? <p className="muted">No tasks.</p> : (
+        <table><thead><tr><th>Task</th><th>When</th><th>Customer</th><th>Price</th><th>Status</th><th /></tr></thead>
+          <tbody>{rows.map((t) => (
+            <tr key={t.task_id}>
+              <td><b>{t.service_name}</b><div className="small muted">{t.kind === 'shift' ? `${t.helpers_needed} helpers · ` : ''}{t.city} {t.pincode}</div></td>
+              <td className="small">{when(t.starts_at)}</td>
+              <td className="small">{t.customer_name}{t.company_name && <div className="muted">{t.company_name}</div>}</td>
+              <td className="small">{rupees(t.amount_paise)}<div className="muted">margin {rupees(t.fee_paise)} ({t.margin_percent}%)</div></td>
+              <td><Status s={t.status} /></td>
+              <td><button className="ghost small" onClick={() => setOpen(t)}>Open</button></td>
+            </tr>
+          ))}</tbody></table>
+      )}
+      {open && (
+        <Modal title={open.service_name} onClose={() => setOpen(null)}>
+          <div className="stack">
+            <p style={{ margin: 0 }}>{when(open.starts_at)} · {[open.address, open.area, open.city, open.pincode].filter(Boolean).join(', ')}</p>
+            {open.details && <p style={{ margin: 0 }}>{open.details}</p>}
+            {open.dispute_reason && <p className="warn" style={{ margin: 0 }}>Problem: {open.dispute_reason}</p>}
+            <p style={{ margin: 0 }}>Helpers: {open.helpers.length ? open.helpers.map((h) => `${h.name} (${h.status}${h.finish_note ? `: ${h.finish_note}` : ''})`).join('; ') : 'none yet'}</p>
+            <div className="row">
+              {['done', 'disputed'].includes(open.status) && <button disabled={act.busy} onClick={() => window.confirm('Pay the helpers for this task?') && act.run(async () => { await post(`/admin/tasks/${open.task_id}/resolve`, { outcome: 'pay_helpers' }); setOpen(null); reload() })}>Pay the helpers</button>}
+              {['assigned', 'in_progress', 'done', 'disputed'].includes(open.status) && <button className="ghost" disabled={act.busy} onClick={() => window.confirm(`Refund the full ${rupees(open.amount_paise)} to the customer? The helpers get nothing.`) && act.run(async () => { await post(`/admin/tasks/${open.task_id}/resolve`, { outcome: 'refund_customer' }); setOpen(null); reload() })}>Refund the customer</button>}
+              {open.status === 'open' && <button className="ghost" disabled={act.busy} onClick={() => window.confirm('Cancel and refund in full?') && act.run(async () => { await post(`/admin/tasks/${open.task_id}/resolve`, { outcome: 'cancel' }); setOpen(null); reload() })}>Cancel and refund</button>}
+            </div>
+            <Err>{act.error}</Err>
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
+}

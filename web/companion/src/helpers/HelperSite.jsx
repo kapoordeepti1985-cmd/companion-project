@@ -1,0 +1,199 @@
+// Public pages of the helper marketplace: home, services, for business, become a helper.
+import { Link } from 'react-router-dom'
+import SiteLayout, { CtaBand, PageHead, useMeta } from '@shared/site/Layout.jsx'
+import { get } from '@shared/api.js'
+import { rupees } from '@shared/format.js'
+import { useLoad } from '@shared/ui.jsx'
+import { becomeHelper, business, CATEGORY_ICONS, helperHome as c, SERVICE_ICONS } from './content.js'
+import './helpers.css'
+
+const img = (id, w) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=70`
+
+export function priceLine(s) {
+  if (!s) return ''
+  return s.price_type === 'hourly'
+    ? `${rupees(s.price_paise)}/hour${s.min_hours > 1 ? ` · min ${s.min_hours} h` : ''}`
+    : `${rupees(s.price_paise)}${s.duration_minutes ? ` · about ${s.duration_minutes} min` : ''}`
+}
+
+export function useCatalogue() {
+  const [cat, err] = useLoad(() => get('/service-catalogue'))
+  return [cat, err]
+}
+
+export function ServiceCard({ s, to }) {
+  return (
+    <Link to={to || `/book/${s.slug}`} className="hm-svc">
+      <span className="hm-svc-ico" aria-hidden="true">{SERVICE_ICONS[s.slug] || CATEGORY_ICONS[s.category] || '✨'}</span>
+      <b>{s.name}</b>
+      <span className="hm-svc-about">{s.description}</span>
+      <span className="hm-svc-price">{priceLine(s)}{s.needs_badge && <i title="Only helpers cleared for care work"> · care-cleared</i>}</span>
+    </Link>
+  )
+}
+
+export function HelperHome({ site }) {
+  return <SiteLayout site={site}><Home site={site} /></SiteLayout>
+}
+
+function Home({ site }) {
+  useMeta(`${site.brand} — ${c.titleTag}`, c.sub)
+  const [cat] = useCatalogue()
+  const services = cat?.services || []
+  const homeSvcs = services.filter((s) => !s.for_business)
+  return (
+    <>
+      <section className="hm-hero">
+        <div className="lp-wrap hm-hero-in">
+          <div>
+            <p className="lp-pill"><span className="lp-dot" />{c.eyebrow}</p>
+            <h1 className="lp-h1 lp-hero-h1">{c.headline.map((l, i) => <span key={l} className={i ? 'lp-line lp-grad-text' : 'lp-line'}>{l}</span>)}</h1>
+            <p className="lp-sub">{c.sub}</p>
+            <div className="lp-ctas">
+              <Link to="/our-services" className="lp-btn">Book a helper →</Link>
+              <Link to="/become-a-helper" className="lp-btn lp-btn-ghost">Become a helper</Link>
+            </div>
+            {services.length > 0 && (
+              <p className="hm-quick">Or book now for{' '}
+                {c.quick.map((slug) => services.find((s) => s.slug === slug)).filter(Boolean)
+                  .map((s) => <Link key={s.slug} to={`/book/${s.slug}`} className="lp-chip-link">{SERVICE_ICONS[s.slug]} {s.name}</Link>)}
+              </p>
+            )}
+          </div>
+          <div className="hm-hero-photo"><img src={img(c.heroPhoto, 900)} alt="" /></div>
+        </div>
+      </section>
+
+      <section className="lp-trustbar">
+        <div className="lp-wrap lp-trustbar-in">
+          {c.stats.map(([title, text]) => <div key={title}><span className="lp-ticon">✓</span><div><b>{title}</b><span>{text}</span></div></div>)}
+        </div>
+      </section>
+
+      <section className="lp-sec">
+        <div className="lp-wrap">
+          <h2 className="lp-h2">{c.problemTitle}</h2>
+          <div className="lp-feats">{c.problem.map(([i, t, x]) => <div key={t} className="lp-feat"><span className="lp-ficon">{i}</span><h3>{t}</h3><p>{x}</p></div>)}</div>
+        </div>
+      </section>
+
+      <section className="lp-sec lp-alt" id="services">
+        <div className="lp-wrap">
+          <p className="lp-kicker">Services</p>
+          <div className="lp-spread"><h2 className="lp-h2">One app for everyday help</h2><Link to="/our-services">All services and prices →</Link></div>
+          <div className="hm-grid">{homeSvcs.slice(0, 8).map((s) => <ServiceCard key={s.slug} s={s} />)}</div>
+        </div>
+      </section>
+
+      <section className="lp-sec">
+        <div className="lp-wrap">
+          <h2 className="lp-h2">{c.forTitle}</h2>
+          <div className="hm-for">
+            {c.forCards.map(([i, t, x, to, label]) => (
+              <Link key={t} to={to} className="hm-for-card"><span className="lp-ficon">{i}</span><h3>{t}</h3><p>{x}</p><b>{label} →</b></Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="lp-sec lp-alt" id="trust">
+        <div className="lp-wrap">
+          <p className="lp-kicker">Safety</p>
+          <h2 className="lp-h2">{c.trustTitle}</h2>
+          <div className="lp-feats">{c.trust.map(([i, t, x]) => <div key={t} className="lp-feat"><span className="lp-ficon">{i}</span><h3>{t}</h3><p>{x}</p></div>)}</div>
+        </div>
+      </section>
+
+      <section className="lp-sec" id="how">
+        <div className="lp-wrap">
+          <p className="lp-kicker">How it works</p>
+          <h2 className="lp-h2">{c.howTitle}</h2>
+          <ol className="hm-steps">{c.steps.map(([t, x], n) => <li key={t}><span>{n + 1}</span><div><b>{t}</b><p>{x}</p></div></li>)}</ol>
+        </div>
+      </section>
+
+      <section className="lp-sec lp-alt">
+        <div className="lp-wrap">
+          <p className="lp-kicker">Examples</p>
+          <h2 className="lp-h2">{c.usesTitle}</h2>
+          <div className="lp-feats">{c.uses.map(([t, x]) => <div key={t} className="lp-feat"><h3>{t}</h3><p>{x}</p></div>)}</div>
+        </div>
+      </section>
+
+      <section className="lp-sec" id="faq">
+        <div className="lp-wrap lp-narrow">
+          <p className="lp-kicker">Questions, answered</p>
+          <h2 className="lp-h2">Good to know</h2>
+          <div>{c.faq.map(([q, a]) => <details key={q} className="lp-faq"><summary>{q}</summary><p>{a}</p></details>)}</div>
+        </div>
+      </section>
+
+      <CtaBand title={c.finalTitle} text={c.finalText} to="/our-services" label="Book a helper" />
+    </>
+  )
+}
+
+export function OurServices({ site }) {
+  useMeta(`Services and prices — ${site.brand}`, 'Everyday help from verified helpers, with the price shown up front.')
+  const [cat, err] = useCatalogue()
+  if (err) return <div className="lp-wrap lp-sec"><p>{err}</p></div>
+  const services = cat?.services || []
+  const cats = Object.entries(cat?.categories || {})
+  return (
+    <>
+      <PageHead eyebrow="Services and prices" title="What can we help with?"
+        lead={`Prices are what you pay, all-inclusive. Free cancellation until ${cat?.cancel_free_hours ?? 24} hours before the start.`} />
+      <section className="lp-sec lp-pt0">
+        <div className="lp-wrap">
+          {!cat && <p className="lp-muted">Loading…</p>}
+          {cats.map(([key, name]) => {
+            const list = services.filter((s) => s.category === key)
+            if (!list.length) return null
+            return (
+              <div key={key} className="hm-cat">
+                <h2 className="lp-h3">{CATEGORY_ICONS[key]} {name}</h2>
+                <div className="hm-grid">{list.map((s) => <ServiceCard key={s.slug} s={s} />)}</div>
+              </div>
+            )
+          })}
+        </div>
+      </section>
+    </>
+  )
+}
+
+export function ForBusiness({ site }) {
+  useMeta(`For business — ${site.brand}`, business.lead)
+  const [cat] = useCatalogue()
+  const list = (cat?.services || []).filter((s) => s.for_business)
+  return (
+    <>
+      <PageHead eyebrow="For business" title={business.title} lead={business.lead} />
+      <section className="lp-sec lp-pt0">
+        <div className="lp-wrap">
+          <div className="lp-feats">{business.points.map(([i, t, x]) => <div key={t} className="lp-feat"><span className="lp-ficon">{i}</span><h3>{t}</h3><p>{x}</p></div>)}</div>
+          <h2 className="lp-h2" style={{ marginTop: '2rem' }}>Book a shift</h2>
+          <div className="hm-grid">{list.map((s) => <ServiceCard key={s.slug} s={s} />)}</div>
+          <p className="lp-muted">Price per helper per hour. Need more than 25 people, or a regular team every week? <Link to="/contact">Talk to us</Link>.</p>
+        </div>
+      </section>
+    </>
+  )
+}
+
+export function BecomeHelper({ site }) {
+  useMeta(`Become a helper — ${site.brand}`, becomeHelper.lead)
+  return (
+    <>
+      <PageHead eyebrow="For helpers" title={becomeHelper.title} lead={becomeHelper.lead}>
+        <div className="lp-ctas"><Link to="/signin?role=companion" className="lp-btn">Join as a helper →</Link></div>
+      </PageHead>
+      <section className="lp-sec lp-pt0">
+        <div className="lp-wrap lp-narrow">
+          <ol className="hm-steps">{becomeHelper.steps.map(([t, x], n) => <li key={t}><span>{n + 1}</span><div><b>{t}</b><p>{x}</p></div></li>)}</ol>
+          <div className="lp-note-box"><b>How you get paid</b><p>{becomeHelper.pay}</p></div>
+        </div>
+      </section>
+    </>
+  )
+}

@@ -23,6 +23,36 @@ import { AiChat, AiHome, AiList } from './AiSaathi.jsx'
 import SiteLayout from '@shared/site/Layout.jsx'
 import { get, post } from '@shared/api.js'
 import { Err, useAction, useLoad } from '@shared/ui.jsx'
+import { BecomeHelper, ForBusiness, HelperHome, OurServices } from './helpers/HelperSite.jsx'
+import { BookHome, BookTask, MyTasks, TaskDetail } from './helpers/Customer.jsx'
+import { HelperProfile, JobDetail, Jobs, MyJobs } from './helpers/Helper.jsx'
+import { FeaturesTab, HelpersTab, ServicesTab, TasksTab } from './helpers/AdminHelpers.jsx'
+
+// Admin → Features decides which parts of the website show (nothing is deleted when a part is off)
+const feature = (key) => (brandSettings().features || {})[key] !== false
+const isOn = (key) => (brandSettings().features || {})[key] === true
+
+// the header and footer of the helper-marketplace website
+const helperSite = () => ({
+  ...site,
+  registerLabel: 'Book a helper',
+  ticker: ['🪪 Every helper checked by our team', '🔢 Helpers start only with your code', '💰 Money held until the job is done', '🏢 Staff for your business, by the shift', '🎓 Students: earn near your home'],
+  home: { ...site.home, ctas: [['/our-services', 'Book a helper'], ['/become-a-helper', 'Become a helper']] },
+  nav: [['/', 'Home'], ['/our-services', 'Services'], ['/for-business', 'For business'], ['/become-a-helper', 'Become a helper'], ['/contact', 'Contact']],
+  footerTagline: 'Verified local helpers for everyday tasks, and staff for your business.',
+  footerColumns: [
+    ['For you', [['/our-services', 'Services and prices'], ['/#how', 'How it works'], ['/#trust', 'Safety'], ['/#faq', 'Questions']]],
+    ['For business', [['/for-business', 'Book staff by the shift'], ['/contact', 'Talk to us']]],
+    ['For helpers', [['/become-a-helper', 'Become a helper'], ['/signin?role=companion', 'Helper sign-in']]],
+    ['Company', [['/about', 'About'], ['/contact', 'Contact'], ['/staying-safe', 'Staying safe'], ['/legal/terms', 'Terms'], ['/legal/privacy', 'Privacy'], ['/legal/grievance', 'Grievance']]],
+  ],
+  demoProfiles: isOn('companion_pages') ? site.demoProfiles : null,
+  join: isOn('companion_pages') ? site.join : null,
+  pricing: isOn('companion_pages') ? site.pricing : null,
+  places: isOn('companion_pages') ? site.places : null,
+})
+export const marketplace = () => isOn('helper_home')
+const webSite = () => (marketplace() ? helperSite() : site)
 
 export default function App() {
   return <AuthProvider><BrowserRouter><Site /></BrowserRouter></AuthProvider>
@@ -48,10 +78,17 @@ function Site() {
       viewport: vp,
     }).catch(() => {})
   }, [])
+  const w = webSite()
+  const page = (El) => <SiteLayout site={w}><El site={w} /></SiteLayout>
   return (
     <Routes>
-      {siteRoutes(site)}
-      <Route path="/saathi-chat" element={<SiteLayout site={site}><AiList site={site} /></SiteLayout>} />
+      {siteRoutes(w)}
+      {marketplace() && [
+        <Route key="svc" path="/our-services" element={page(OurServices)} />,
+        <Route key="biz" path="/for-business" element={page(ForBusiness)} />,
+        <Route key="join" path="/become-a-helper" element={page(BecomeHelper)} />,
+      ]}
+      {feature('ai_saathi') && <Route path="/saathi-chat" element={<SiteLayout site={w}><AiList site={w} /></SiteLayout>} />}
       <Route path="*" element={<Gate />} />
     </Routes>
   )
@@ -62,20 +99,25 @@ function Gate() {
   if (!user) {
     return (
       <Routes>
-        <Route path="/" element={<HomePage site={site} />} />
-        <Route path="/saathi-chat/:id" element={<AiSignIn />} />
-        <Route path="/signin" element={<SignIn title={site.brand} tagline="Book a verified companion for coffee, a walk, an event or a city tour. Platonic company only, always in public."
-      roles={[['seeker', 'Book companions'], ['companion', 'Earn as a companion']]} />} />
+        <Route path="/" element={marketplace() ? <HelperHome site={helperSite()} /> : <HomePage site={site} />} />
+        {marketplace() && <Route path="/book/:slug" element={<Navigate to="/signin?role=seeker" replace />} />}
+        {feature('ai_saathi') && <Route path="/saathi-chat/:id" element={<AiSignIn />} />}
+        <Route path="/signin" element={marketplace()
+          ? <SignIn title={site.brand} tagline="Verified local helpers for errands, elders, pets, events, tech, and staff for your business."
+            roles={[['seeker', 'Book a helper'], ['companion', 'Work as a helper']]} />
+          : <SignIn title={site.brand} tagline="Book a verified companion for coffee, a walk, an event or a city tour. Platonic company only, always in public."
+            roles={[['seeker', 'Book companions'], ['companion', 'Earn as a companion']]} />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
     )
   }
   const isCompanion = user.role === 'companion'
+  if (marketplace()) return <MarketplaceApp user={user} isHelper={isCompanion} />
   const links = isCompanion
     ? [['/', 'Dashboard'], ['/my-bookings', 'Bookings'], ['/chats', 'Chats'], ['/wallet', 'Earnings'], ['/profile', 'Profile']]
     : [['/', 'Explore'], ['/saved', 'Saved'], ['/my-bookings', 'My bookings'], ['/chats', 'Chats'], ['/wallet', 'Wallet'], ['/profile', 'Profile']]
   return (
-    <Shell title={site.brand} links={links} extra={<><OnlineSwitch />{isCompanion && <ChatRequests />}</>}>
+    <Shell title={site.brand} links={links} extra={<>{feature('live_chat_requests') && <OnlineSwitch />}{isCompanion && feature('live_chat_requests') && <ChatRequests />}</>}>
       <Routes>
         <Route path="/" element={isCompanion ? <Dashboard /> : <Explore />} />
         <Route path="/c/:id" element={<CompanionDetail />} />
@@ -91,11 +133,58 @@ function Gate() {
         <Route path="/saathi-chat/:id" element={<AiChat />} />
         <Route path="/signin" element={<AfterSignIn />} />
         {!isCompanion && site.membership && <Route path="/membership" element={<Membership />} />}
-        {user.admin && <Route path="/admin" element={<AdminPage groups={adminGroups} UserExtra={UserActivity} />} />}
+        {user.admin && <Route path="/admin" element={<AdminPage groups={withHelperAdmin(adminGroups)} UserExtra={UserActivity} />} />}
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
     </Shell>
   )
+}
+
+// The signed-in app when the helper marketplace is on. The old companion pages stay in the code and come back
+// when their switches are on in Admin → Features.
+function MarketplaceApp({ user, isHelper }) {
+  const links = isHelper
+    ? [['/', 'Tasks near me'], ['/my-jobs', 'My jobs'], ['/chats', 'Chats'], ['/wallet', 'Earnings'], ['/helper-profile', 'Helper profile'], ['/profile', 'Profile']]
+    : [['/', 'Book help'], ['/my-tasks', 'My tasks'], ['/chats', 'Chats'], ['/wallet', 'Wallet'], ['/profile', 'Profile']]
+  const old = (key, el) => (isOn(key) ? el : <Navigate to="/" replace />)
+  return (
+    <Shell title={site.brand} links={links}>
+      <Routes>
+        <Route path="/" element={isHelper ? <Jobs /> : <BookHome />} />
+        {!isHelper && <Route path="/book/:slug" element={<BookTask />} />}
+        {!isHelper && <Route path="/my-tasks" element={<MyTasks />} />}
+        {!isHelper && <Route path="/my-tasks/:id" element={<TaskDetail />} />}
+        {isHelper && <Route path="/my-jobs" element={<MyJobs />} />}
+        {isHelper && <Route path="/my-jobs/:id" element={<JobDetail />} />}
+        {isHelper && <Route path="/helper-profile" element={<HelperProfile />} />}
+        <Route path="/chats" element={<BookingChats />} />
+        <Route path="/chats/:id" element={<BookingChats />} />
+        <Route path="/profile" element={<ProfileEditor />} />
+        <Route path="/wallet" element={<Wallet />} />
+        <Route path="/transactions" element={<Transactions />} />
+        <Route path="/signin" element={<AfterSignIn />} />
+        <Route path="/explore" element={old('companion_listing', <Explore />)} />
+        <Route path="/c/:id" element={old('companion_listing', <CompanionDetail />)} />
+        <Route path="/my-bookings" element={old('companion_booking', <Bookings />)} />
+        <Route path="/my-bookings/:id" element={old('companion_booking', <BookingDetail />)} />
+        <Route path="/dashboard" element={old('companion_dashboard', <Dashboard />)} />
+        <Route path="/saved" element={old('saved_companions', <Saved />)} />
+        <Route path="/ai-chats" element={old('ai_saathi', <AiHome />)} />
+        <Route path="/saathi-chat/:id" element={old('ai_saathi', <AiChat />)} />
+        {user.admin && <Route path="/admin" element={<AdminPage groups={withHelperAdmin(adminGroups)} UserExtra={UserActivity} />} />}
+        <Route path="*" element={<Navigate to="/" />} />
+      </Routes>
+    </Shell>
+  )
+}
+
+function withHelperAdmin(g) {
+  return {
+    ...g,
+    people: [['helpers', 'Helper approvals', HelpersTab, '/admin/helpers?status=pending'], ...(g.people || [])],
+    money: [['tasks', 'Helper tasks', TasksTab, '/admin/tasks?status=disputed'], ...(g.money || [])],
+    settings: [['features', 'Features', FeaturesTab], ['services', 'Services & prices', ServicesTab], ...(g.settings || [])],
+  }
 }
 
 // opening an AI chat while signed out: sign in, then come back to it
@@ -106,12 +195,18 @@ function AiSignIn() {
 
 function BookingChats() {
   return (
-    <Chats Paywall={PaidChatBar} emptyText="Message a companion or send a booking request to start a chat."
+    <Chats Paywall={feature('paid_chat') ? PaidChatBar : undefined} emptyText="Message a companion or send a booking request to start a chat."
       headerExtra={(conv) => <>
-        {conv.booking_id && <Link to={`/my-bookings/${conv.booking_id}`}><button className="ghost small">Booking</button></Link>}
-        {conv.other_user_id && <ProfileAiButton userId={conv.other_user_id} name={conv.other_name} />}
+        {conv.booking_id && <BookingLink id={conv.booking_id} />}
+        {conv.other_user_id && feature('ai_saathi') && <ProfileAiButton userId={conv.other_user_id} name={conv.other_name} />}
       </>} />
   )
+}
+
+function BookingLink({ id }) {
+  const { user } = useAuth()
+  const to = marketplace() ? (user?.role === 'companion' ? `/my-jobs/${id}` : `/my-tasks/${id}`) : `/my-bookings/${id}`
+  return <Link to={to}><button className="ghost small">{marketplace() ? 'Task' : 'Booking'}</button></Link>
 }
 
 function ProfileAiButton({ userId, name }) {

@@ -1,0 +1,190 @@
+// Helpers: profile (skills, area, college, bank account), job board near them, take a task, start with the
+// customer's code, finish with a report. Earnings go to the wallet; Razorpay sends them to the bank.
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { get, post, put } from '@shared/api.js'
+import { rupees, when } from '@shared/format.js'
+import { PincodeInput } from '@shared/pincode.jsx'
+import { Err, Loading, useAction, useLoad } from '@shared/ui.jsx'
+import { SERVICE_ICONS } from './content.js'
+import { Status } from './Customer.jsx'
+import './helpers.css'
+
+const HELPER_STATUS = {
+  pending: 'Waiting for approval. Our team will call you to check your ID; then you can take tasks.',
+  approved: 'Approved. You can take tasks.',
+  rejected: 'Not approved. Write to us through the Contact page if you think this is a mistake.',
+  paused: 'Paused by our team. Write to us through the Contact page.',
+}
+
+export function Jobs() {
+  const [d, err, reload] = useLoad(() => get('/tasks/jobs/open'))
+  const nav = useNavigate()
+  const act = useAction()
+  if (err) return <Err>{err}</Err>
+  if (!d) return <Loading />
+  if (!d.approved) {
+    return (
+      <div className="card stack" style={{ maxWidth: 640 }}>
+        <h1 style={{ margin: 0 }}>Welcome, helper!</h1>
+        <p style={{ margin: 0 }}>{d.status ? HELPER_STATUS[d.status] : 'Fill your helper profile to get started: what you can do, where you live, and your bank account for payouts.'}</p>
+        <Link to="/helper-profile"><button>{d.status ? 'Open my helper profile' : 'Fill my helper profile'}</button></Link>
+      </div>
+    )
+  }
+  return (
+    <div className="stack">
+      <div className="tk-head"><h1 style={{ margin: 0 }}>Tasks near you</h1><button className="ghost" onClick={reload}>Refresh</button></div>
+      {!d.jobs.length && <p className="muted">No open tasks that match your skills right now. Add more skills in your <Link to="/helper-profile">helper profile</Link>, or check again later.</p>}
+      {d.jobs.map((t) => (
+        <div key={t.task_id} className="card stack">
+          <div className="spread"><b>{SERVICE_ICONS[t.service_slug]} {t.service_name}</b><b className="ok">You earn {rupees(t.my_share_paise)}</b></div>
+          <div className="small muted">{when(t.starts_at)}{t.hours ? ` · ${t.hours} h` : ''} · {t.area || ''} {t.city} {t.pincode}{t.kind === 'shift' ? ` · ${t.slots_left} of ${t.helpers_needed} places left` : ''}</div>
+          {t.details && <p style={{ margin: 0 }}>{t.details}</p>}
+          <div className="row">
+            <button disabled={act.busy} onClick={() => act.run(async () => { await post(`/tasks/${t.task_id}/take`); nav(`/my-jobs/${t.task_id}`) })}>Take this task</button>
+          </div>
+        </div>
+      ))}
+      <Err>{act.error}</Err>
+    </div>
+  )
+}
+
+export function MyJobs() {
+  const [rows, err] = useLoad(() => get('/tasks/jobs/mine'))
+  if (err) return <Err>{err}</Err>
+  if (!rows) return <Loading />
+  return (
+    <div className="stack">
+      <h1 style={{ margin: 0 }}>My jobs</h1>
+      {!rows.length && <p className="muted">You haven't taken a task yet. <Link to="/">See tasks near you →</Link></p>}
+      {rows.map((t) => (
+        <Link key={t.task_id} to={`/my-jobs/${t.task_id}`} className="card tk-card">
+          <div className="spread"><b>{t.service_name}</b><Status s={t.status} /></div>
+          <div className="small muted">{when(t.starts_at)} · {t.area || t.city} · you earn {rupees(t.my_share_paise)}</div>
+        </Link>
+      ))}
+    </div>
+  )
+}
+
+export function JobDetail() {
+  const { id } = useParams()
+  const nav = useNavigate()
+  const [t, err, reload] = useLoad(() => get(`/tasks/${id}`), [id])
+  const [otp, setOtp] = useState('')
+  const [note, setNote] = useState('')
+  const act = useAction()
+  if (err) return <Err>{err}</Err>
+  if (!t) return <Loading />
+  const st = t.my_status
+  return (
+    <div className="stack" style={{ maxWidth: 720 }}>
+      <Link to="/my-jobs" className="small">← My jobs</Link>
+      <div className="card stack">
+        <div className="spread"><h1 style={{ margin: 0 }}>{t.service_name}</h1><Status s={t.status} /></div>
+        <p style={{ margin: 0 }}>{when(t.starts_at)}{t.hours ? ` · ${t.hours} h` : ''} · for {t.customer_name || 'the customer'}{t.company_name ? ` (${t.company_name})` : ''}</p>
+        <p style={{ margin: 0 }}>📍 {[t.address, t.area, t.landmark, t.city, t.pincode].filter(Boolean).join(', ') || 'Address shown once you take the task'}</p>
+        {t.details && <p style={{ margin: 0 }}>{t.details}</p>}
+        <b className="ok">You earn {rupees(t.my_share_paise)}</b>
+      </div>
+      {st === 'assigned' && (
+        <div className="card stack">
+          <b>When you arrive</b>
+          <p className="small muted" style={{ margin: 0 }}>Ask the customer for the 4-digit start code on their booking. Five wrong codes and the customer gets a new one.</p>
+          <div className="row">
+            <input inputMode="numeric" maxLength={4} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="0000" style={{ width: 120, fontSize: '1.4rem', letterSpacing: '.3em' }} />
+            <button disabled={act.busy || otp.length !== 4} onClick={() => act.run(async () => { await post(`/tasks/${id}/start`, { otp }); setOtp(''); reload() })}>Start the task</button>
+          </div>
+          <button className="ghost small" disabled={act.busy} onClick={() => window.confirm('Step back from this task? It opens again for other helpers.') && act.run(async () => { await post(`/tasks/${id}/leave`); nav('/my-jobs') })}>I can't make it</button>
+        </div>
+      )}
+      {st === 'started' && (
+        <div className="card stack">
+          <b>Finish the task</b>
+          <label>Short report for the customer<textarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What you did, anything they should know." /></label>
+          <button disabled={act.busy || note.trim().length < 3} onClick={() => act.run(async () => { await post(`/tasks/${id}/finish`, { note }); reload() })}>Mark as finished</button>
+        </div>
+      )}
+      {st === 'finished' && <div className="card"><b>Finished.</b> <span className="muted">You're paid when the customer confirms (or 24 hours after you finished).</span></div>}
+      {st === 'paid' && <div className="card"><b className="ok">Paid {rupees(t.my_share_paise)} to your wallet.</b> <Link to="/wallet">See earnings →</Link></div>}
+      <div className="row"><Link to="/chats"><button className="ghost">Chat with the customer</button></Link></div>
+      <Err>{act.error}</Err>
+    </div>
+  )
+}
+
+export function HelperProfile() {
+  const [d, err, reload] = useLoad(() => get('/helpers/me'))
+  const [bank, , reloadBank] = useLoad(() => get('/payments/payout-account'))
+  const [f, setF] = useState(null)
+  const act = useAction()
+  if (err) return <Err>{err}</Err>
+  if (!d) return <Loading />
+  const p = d.profile
+  const v = f || { skills: [...(p?.skills || [])], pincode: p?.pincode || '', college: p?.college || '', about: p?.about || '' }
+  const toggle = (slug) => setF({ ...v, skills: v.skills.includes(slug) ? v.skills.filter((x) => x !== slug) : [...v.skills, slug] })
+  return (
+    <div className="stack" style={{ maxWidth: 760 }}>
+      <h1 style={{ margin: 0 }}>My helper profile</h1>
+      {p && <div className="card"><b>Status:</b> {HELPER_STATUS[p.status]}</div>}
+      <div className="card stack">
+        <b>Trust</b>
+        <div className="tk-trust">
+          <span>{d.selfie_verified ? '✅ Selfie verified' : '⚠️ Selfie not verified yet'}</span>
+          <span>⭐ {d.trust.rating ?? 'No ratings yet'}</span><span>{d.trust.tasks_done} tasks done</span>
+          {d.trust.trust_score != null && <span>🛡️ Trust {d.trust.trust_score}/100</span>}
+          {d.trust.badges.map((b) => <span key={b}>Care-cleared: {b.replaceAll('_', ' ')}</span>)}
+        </div>
+        {!d.selfie_verified && <p className="small" style={{ margin: 0 }}>Take the selfie check on your <Link to="/profile">Profile</Link> page. It's needed for approval.</p>}
+      </div>
+      <form className="card stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await put('/helpers/me', v); setF(null); reload() }) }}>
+        <b>What can you do?</b>
+        <div className="hm-grid" style={{ marginTop: 0 }}>
+          {d.services.map((s) => (
+            <label key={s.slug} className="card row" style={{ cursor: 'pointer', margin: 0 }}>
+              <input type="checkbox" checked={v.skills.includes(s.slug)} onChange={() => toggle(s.slug)} />
+              <span>{SERVICE_ICONS[s.slug]} {s.name}{s.needs_badge && <span className="small muted"> · needs care clearance</span>}</span>
+            </label>
+          ))}
+        </div>
+        <div className="row">
+          <PincodeInput required label="Your pincode (tasks near it)" value={v.pincode} onChange={(pincode) => setF({ ...v, pincode })} />
+          <label>College and course (if you study)<input maxLength={120} value={v.college} onChange={(e) => setF({ ...v, college: e.target.value })} /></label>
+        </div>
+        <label>About you<textarea rows={3} maxLength={600} value={v.about} onChange={(e) => setF({ ...v, about: e.target.value })} placeholder="Languages, experience, the hours you're usually free." /></label>
+        <button disabled={act.busy || !v.skills.length}>{p ? 'Save' : 'Send for approval'}</button>
+        <Err>{act.error}</Err>
+      </form>
+      <BankAccount current={bank} onSaved={reloadBank} />
+    </div>
+  )
+}
+
+function BankAccount({ current, onSaved }) {
+  const empty = { holder_name: '', account_number: '', confirm: '', ifsc: '' }
+  const [f, setF] = useState(null)
+  const act = useAction()
+  const v = f || empty
+  const mismatch = v.confirm && v.account_number.replace(/\s/g, '') !== v.confirm.replace(/\s/g, '')
+  return (
+    <div className="card stack">
+      <b>Bank account for payouts</b>
+      <p className="small muted" style={{ margin: 0 }}>Your share of each task goes to your wallet when the customer confirms; Razorpay sends it to this account. The account number is stored encrypted; only the last 4 digits are shown.</p>
+      {current?.bank_added && !f ? (
+        <div className="spread"><span><b>{current.holder_name}</b> · ••••{current.account_last4} · {current.ifsc}</span><button className="ghost small" onClick={() => setF(empty)}>Change</button></div>
+      ) : (
+        <form className="stack" autoComplete="off" onSubmit={(e) => { e.preventDefault(); if (!mismatch) act.run(async () => { await put('/payments/payout-account', { holder_name: v.holder_name, account_number: v.account_number, ifsc: v.ifsc }); setF(null); onSaved() }) }}>
+          <label>Name on the account<input required minLength={3} value={v.holder_name} onChange={(e) => setF({ ...v, holder_name: e.target.value })} /></label>
+          <label>Account number<input required inputMode="numeric" value={v.account_number} onChange={(e) => setF({ ...v, account_number: e.target.value.replace(/[^\d ]/g, '') })} /></label>
+          <label>Account number again<input required inputMode="numeric" value={v.confirm} onPaste={(e) => e.preventDefault()} onChange={(e) => setF({ ...v, confirm: e.target.value.replace(/[^\d ]/g, '') })} />
+            {mismatch && <span className="small warn">The two numbers don't match.</span>}</label>
+          <label>IFSC<input required maxLength={11} value={v.ifsc} onChange={(e) => setF({ ...v, ifsc: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} placeholder="e.g. HDFC0001234" /></label>
+          <button disabled={act.busy || mismatch}>Save bank account</button>
+          <Err>{act.error}</Err>
+        </form>
+      )}
+    </div>
+  )
+}

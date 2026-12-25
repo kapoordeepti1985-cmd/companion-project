@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from common import audit, catalogue, internal, pincodes
+from common import audit, catalogue, features, internal, pincodes
 from common.config import settings
 from common.security import CurrentUser, current_user, require_admin, require_internal
 from common.store import get_store
@@ -19,6 +19,17 @@ from common.textsafety import mask_contacts
 from common.web import create_app, jsonable, new_id, now, time_id
 
 app = create_app("booking-service")
+
+from . import tasks as _tasks   # noqa: E402  the helper marketplace (verified helpers for everyday tasks)
+app.include_router(_tasks.router)
+
+
+@app.on_event("startup")
+def _task_services():
+    try:
+        _tasks.seed_services()
+    except Exception:
+        logging.getLogger("booking").exception("could not add the default services")
 
 
 @app.on_event("startup")
@@ -52,6 +63,9 @@ def _expiry_loop():
                 n = expire_due_requests()
                 if n:
                     logging.getLogger("booking").info("expired %d unanswered booking requests", n)
+                r = _tasks.sweep()
+                if any(r.values()):
+                    logging.getLogger("booking").info("tasks: %s", r)
             except Exception:
                 logging.getLogger("booking").exception("expiring booking requests failed")
     threading.Thread(target=run, daemon=True).start()
@@ -520,7 +534,7 @@ class BookingIn(BaseModel):
     filming_ok: bool = False
 
 
-@app.post("/bookings")
+@app.post("/bookings", dependencies=[Depends(features.needs("companion_booking"))])
 def create_booking(body: BookingIn, user: CurrentUser = Depends(_companion_app)):
     _role(user, "seeker")
     if not body.public_place_confirmed:
@@ -935,13 +949,15 @@ def internal_open_bookings(user_id: uuid.UUID):
             b = s.get("bookings", {"booking_id": r["booking_id"]})
             if b and _expire_if_due(b)["status"] in OPEN_STATUSES:
                 n += 1
-    return {"open": n}
+    return {"open": n + _tasks.open_tasks_for(user_id)}
 
 
 @app.post("/internal/account/{user_id}/close", dependencies=[Depends(require_internal)])
 def internal_close_account(user_id: uuid.UUID):
     """Account deletion: take a companion off every list and remove saved-companion entries."""
     s = get_store()
+    if s.get("helper_profiles", {"user_id": user_id}):   # a helper: off the job board
+        s.update("helper_profiles", {"user_id": user_id}, {"status": "paused"})
     c = s.get("companion_profiles", {"user_id": user_id})
     if c:
         _reindex(c, None)
@@ -981,6 +997,10 @@ def internal_bookings_of(user_id: uuid.UUID, role: str = "seeker"):
 def internal_booking(booking_id: uuid.UUID):
     b = get_store().get("bookings", {"booking_id": booking_id})
     if not b:
+        t = get_store().get("tasks", {"task_id": booking_id})
+        if t:   # a helper task's chat is free while the task is live (status as the chat service knows it)
+            live = t["status"] in ("assigned", "in_progress", "done", "disputed", "open")
+            return {"booking_id": str(booking_id), "kind": "task", "status": "paid" if live else t["status"]}
         raise HTTPException(404, "No booking")
     return jsonable(_expire_if_due(b))
 

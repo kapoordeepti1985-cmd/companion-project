@@ -1,0 +1,92 @@
+"""Admin → Features: every part of the companion website with an on/off switch. Nothing is deleted when a part
+is switched off: its pages, links and API calls are just hidden or refused until it is switched on again.
+
+    "old"    the companion-booking site (paid company by the hour, paid chat…): off by default
+    "new"    the helper marketplace (verified helpers for everyday tasks): on by default
+    "core"   used by both (sign-in, wallet, payments…): always on, shown for completeness
+"""
+from __future__ import annotations
+
+import time
+
+from fastapi import HTTPException
+
+from .store import get_store
+
+FEATURES = [
+    # key, group, label, what it is
+    ("companion_listing", "old", "Browse companions", "Explore page, companion profiles and search by activity and city."),
+    ("companion_booking", "old", "Book a companion by the hour", "Hourly companion bookings with wallet hold, accept, check-in and payout."),
+    ("paid_chat", "old", "Paid per-minute chat", "Chat with a companion, charged per minute from the wallet."),
+    ("live_chat_requests", "old", "Online switch and live chat requests", "Companions go online; people send chat requests that ring for 60 seconds."),
+    ("saved_companions", "old", "Saved companions", "The heart button and the Saved page."),
+    ("companion_pages", "old", "Companion website pages", "The old home page, activity and city pages, sample companion cards."),
+    ("ai_saathi", "old", "AI Saathi", "Chat with AI characters (always labelled as AI)."),
+    ("companion_dashboard", "old", "Companion dashboard", "Companion earnings, availability, rate and chat settings."),
+    ("membership_plans", "old", "Membership plans", "Paid plans (already off: sign-up is free)."),
+
+    ("helper_home", "new", "New home page", "The services marketplace home page: services, for individuals, for business, become a helper."),
+    ("service_catalogue", "new", "Services and prices", "Services with a fixed price or an hourly rate, set in Admin."),
+    ("task_booking", "new", "Book a service", "Customers book a service; the amount is held in the wallet until the task is done."),
+    ("business_shifts", "new", "Business shifts", "Businesses book several helpers for a shift, with company name and GSTIN on the invoice."),
+    ("helper_signup", "new", "Become a helper", "Sign-up for helpers: skills, area, college, selfie check, admin approval."),
+    ("helper_jobs", "new", "Job board for helpers", "Approved helpers see tasks near them that match their skills, and take them."),
+    ("task_otp", "new", "Start code and finish report", "The helper starts with the customer's 4-digit code and finishes with a short report."),
+    ("trust_score", "new", "Trust score and badges", "Ratings, tasks done and care badges on every helper."),
+
+    ("signin", "core", "Sign-in and accounts", "Email code sign-in, profiles, selfie check, account deletion requests."),
+    ("wallet", "core", "Wallet and Razorpay", "Recharge, held money, refunds, transaction history."),
+    ("payouts", "core", "Payouts to bank", "Helpers' and companions' earnings sent to their bank through RazorpayX."),
+    ("booking_chat", "core", "Chat inside a booking", "Customer and helper (or companion) talk about a booking."),
+    ("safety", "core", "Safety and support", "Report, block, SOS, grievance page, WhatsApp/Telegram help."),
+    ("admin", "core", "Admin", "This admin panel."),
+]
+KEYS = {k for k, *_ in FEATURES}
+DEFAULT = {k: g != "old" for k, g, *_ in FEATURES}
+_cache: dict = {}
+
+
+def flags(app: str = "companion") -> dict:
+    """{key: on/off} for the app, cached for 30 seconds."""
+    hit = _cache.get(app)
+    if hit and hit[0] > time.monotonic():
+        return hit[1]
+    out = dict(DEFAULT)
+    if app == "companion":
+        for r in get_store().select("feature_flags", {"app": app}):
+            if r["key"] in KEYS and r["enabled"] is not None:
+                out[r["key"]] = bool(r["enabled"])
+        for k, g, *_ in FEATURES:
+            if g == "core":
+                out[k] = True
+    else:
+        out = {k: True for k in KEYS}   # Spark has no switches
+    _cache[app] = (time.monotonic() + 30, out)
+    return out
+
+
+def clear_cache():
+    _cache.clear()
+
+
+def on(key: str, app: str = "companion") -> bool:
+    return flags(app).get(key, True)
+
+
+def require(key: str, app: str = "companion"):
+    """For API endpoints of a part that can be switched off."""
+    if app == "companion" and not on(key, app):
+        raise HTTPException(404, "This part of the website is switched off")
+
+
+def listing(app: str = "companion") -> list[dict]:
+    f = flags(app)
+    return [{"key": k, "group": g, "label": label, "about": about, "enabled": f[k], "locked": g == "core"}
+            for k, g, label, about in FEATURES]
+
+
+def needs(key: str, app: str = "companion"):
+    """FastAPI dependency: refuses the call while the part is switched off, before anything else is checked."""
+    def check():
+        require(key, app)
+    return check

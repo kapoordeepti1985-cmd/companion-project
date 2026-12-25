@@ -858,6 +858,8 @@ def _site_settings(app_name: str, admin: bool = False) -> dict:
     ai = get_store().get("ai_settings", {"app": app_name}) or {}
     out["hide_sample_profiles"] = bool(ai.get("hide_ai_profiles"))   # Admin → AI: "Hide AI profiles" also hides the sample profiles
     out["hide_ai_chat"] = bool(ai.get("hide_ai_chat"))
+    from common import features
+    out["features"] = features.flags(app_name)   # Admin → Features
     if admin:
         out["signups_are_test"] = settings.signups_are_test   # from .env (SIGNUPS_ARE_TEST)
         out["production"] = settings.production
@@ -902,6 +904,37 @@ def save_site_settings(body: SiteSettingsIn, admin: CurrentUser = Depends(requir
             raise HTTPException(400, f"{f.replace('_', ' ').capitalize()} is not a valid email")
     get_store().insert("site_settings", {"app": admin.app, **values, "updated_by": admin.user_id, "updated_at": now()})
     return _site_settings(admin.app, admin=True)
+
+
+# ---------------- feature switches (Admin → Features) ----------------
+
+@app.get("/admin/features")
+def admin_features(admin: CurrentUser = Depends(require_admin)):
+    from common import features
+    return features.listing(admin.app)
+
+
+class FeatureIn(BaseModel):
+    key: str = Field(max_length=40)
+    enabled: bool
+
+
+@app.put("/admin/features")
+def set_feature(body: FeatureIn, admin: CurrentUser = Depends(require_admin)):
+    """Switch a part of the companion website on or off. Nothing is deleted; switched-off parts are hidden."""
+    from common import features
+    if admin.app != "companion":
+        raise HTTPException(400, "Feature switches are for the companion website")
+    item = next((f for f in features.FEATURES if f[0] == body.key), None)
+    if not item:
+        raise HTTPException(404, "Unknown feature")
+    if item[1] == "core":
+        raise HTTPException(400, "This part is used by the whole website and stays on")
+    audit.record(admin, "feature.set", "feature", body.key, {"enabled": body.enabled})
+    get_store().insert("feature_flags", {"app": admin.app, "key": body.key, "enabled": body.enabled,
+                                         "updated_by": admin.user_id, "updated_at": now()})
+    features.clear_cache()
+    return features.listing(admin.app)
 
 
 # ---------------- pincode lookup ----------------

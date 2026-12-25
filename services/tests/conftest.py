@@ -113,3 +113,15 @@ def _many_codes(monkeypatch):
     monkeypatch.setattr(auth_main, "MAX_CODES_PER_10_MIN", 1000)
     monkeypatch.setattr(settings, "code_requests_per_ip_hour", 100000)
     monkeypatch.setattr(settings, "login_ip_fail_limit", 100000)
+
+
+@pytest.fixture(autouse=True)
+def _all_features_on(request, monkeypatch):
+    """The older tests cover the companion-booking site, which is switched off by default (Admin → Features).
+    They run with every part on; tests marked `default_features` see the real defaults."""
+    from common import features
+    features.clear_cache()
+    if "default_features" not in request.keywords:
+        monkeypatch.setattr(features, "DEFAULT", {k: True for k in features.KEYS})
+    yield
+    features.clear_cache()

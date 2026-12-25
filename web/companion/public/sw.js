@@ -1,15 +1,13 @@
 // Minimal PWA service worker for Saathi.
 // Enables "Install App" / "Add to Home Screen" and caches static shell assets safely.
 // Never caches API calls, auth requests, WebSockets, or non-GET requests.
-const CACHE = 'saathi-shell-v1'
+const CACHE = 'saathi-shell-v2'   // v2: drops anything the old worker cached
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/apple-touch-icon.png', '/logo-512.png']
 
-const SKIP_PREFIXES = [
-  '/auth/', '/profiles/', '/site/', '/admin/', '/companions', '/services', '/bookings',
-  '/payments/', '/wallet/', '/memberships/', '/membership-plans', '/conversations',
-  '/notifications', '/chat/', '/config', '/favorites', '/ai/', '/media/', '/ws', '/client-errors',
-  '/activities', '/cities', '/verification', '/safety',
-]
+// Only the website's own files are cached: built assets (/assets/…, names change with every release) and the
+// shell files above. Everything else, every API answer included, always goes to the network. (An allow-list,
+// so a new API path can never be cached by mistake.)
+const STATIC = /^\/assets\/|\.(?:png|svg|ico|webmanifest|woff2?)$/
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -30,7 +28,6 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return
   const url = new URL(req.url)
   if (url.origin !== self.location.origin) return
-  if (SKIP_PREFIXES.some((p) => url.pathname.startsWith(p))) return
 
   // Network-first for HTML navigations so users always get fresh releases.
   if (req.mode === 'navigate') {
@@ -40,6 +37,7 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
+  if (!STATIC.test(url.pathname) || url.pathname.startsWith('/media/')) return   // people's photos: never cached
   // Cache-first for hashed static assets (JS/CSS/icons/fonts).
   event.respondWith(
     caches.match(req).then((hit) => hit || fetch(req).then((res) => {

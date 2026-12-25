@@ -1122,3 +1122,131 @@ CREATE TABLE IF NOT EXISTS chat_sessions_active (  -- at most one running sessio
   conversation_id  uuid PRIMARY KEY,
   session_id       uuid
 );
+
+-- ================= helper marketplace (verified helpers for everyday tasks) =================
+
+CREATE TABLE IF NOT EXISTS feature_flags (         -- Admin → Features: switch a part of the website on or off
+  app         text,
+  key         text,
+  enabled     boolean,
+  updated_by  uuid,
+  updated_at  timestamp,
+  PRIMARY KEY (app, key)
+);
+
+CREATE TABLE IF NOT EXISTS task_settings (         -- Admin → Services & prices: the platform's margin
+  app             text PRIMARY KEY,
+  margin_percent  int,       -- the platform keeps this share of every task; the helper gets the rest
+  updated_by      uuid,
+  updated_at      timestamp
+);
+
+CREATE TABLE IF NOT EXISTS service_items (         -- what customers can book, and its price
+  slug              text PRIMARY KEY,
+  name              text,
+  category          text,      -- 'home' | 'care' | 'pets' | 'events' | 'tech' | 'business'
+  description       text,
+  price_type        text,      -- 'fixed' (one price per task) | 'hourly'
+  price_paise       bigint,    -- the customer's price: per task, or per hour
+  min_hours         int,       -- hourly services: the least that can be booked
+  duration_minutes  int,       -- fixed services: about how long it takes
+  needs_badge       boolean,   -- elder, child or pet care: only helpers the admin has cleared for it
+  for_business      boolean,   -- shown to businesses (shifts) rather than households
+  active            boolean,
+  sort              int,
+  updated_at        timestamp
+);
+
+CREATE TABLE IF NOT EXISTS helper_profiles (       -- a person who does tasks (role 'companion' in the companion app)
+  user_id         uuid PRIMARY KEY,
+  status          text,      -- 'pending' | 'approved' | 'rejected' | 'paused'
+  skills          set<text>, -- service slugs they can do
+  badges          set<text>, -- slugs of badge services the admin cleared them for
+  pincode         text,
+  city            text,
+  state           text,
+  college         text,      -- students: college and course; others blank
+  about           text,
+  phone_verified  boolean,
+  tasks_done      int,
+  rating_sum      int,
+  rating_count    int,
+  admin_note      text,
+  applied_at      timestamp,
+  decided_by      uuid,
+  decided_at      timestamp
+);
+
+CREATE TABLE IF NOT EXISTS tasks (                 -- one booking: a household task or a business shift
+  task_id          uuid PRIMARY KEY,
+  customer_id      uuid,
+  kind             text,      -- 'task' | 'shift'
+  service_slug     text,
+  service_name     text,
+  details          text,
+  day              date,
+  start_time       time,
+  starts_at        timestamp,
+  hours            int,       -- hourly services and shifts
+  helpers_needed   int,
+  address          text,
+  area             text,
+  landmark         text,
+  pincode          text,
+  city             text,
+  state            text,
+  price_type       text,
+  unit_price_paise bigint,
+  amount_paise     bigint,    -- what the customer pays (held in the wallet when booking)
+  margin_percent   int,       -- the platform margin when it was booked
+  fee_paise        bigint,    -- the platform's share of amount_paise
+  status           text,      -- 'open' | 'assigned' | 'in_progress' | 'done' | 'completed' | 'cancelled' | 'expired' | 'disputed'
+  company_name     text,
+  gstin            text,
+  cancel_reason    text,
+  cancelled_by     uuid,
+  refund_paise     bigint,
+  dispute_reason   text,
+  created_at       timestamp,
+  done_at          timestamp,
+  completed_at     timestamp,
+  updated_at       timestamp
+);
+
+CREATE TABLE IF NOT EXISTS tasks_by_customer (
+  customer_id  uuid,
+  created_at   timestamp,
+  task_id      uuid,
+  PRIMARY KEY (customer_id, created_at, task_id)
+) WITH CLUSTERING ORDER BY (created_at DESC, task_id ASC);
+
+CREATE TABLE IF NOT EXISTS task_assignments (      -- a helper on a task (a shift can have several)
+  task_id       uuid,
+  helper_id     uuid,
+  status        text,      -- 'assigned' | 'started' | 'finished' | 'paid' | 'left'
+  start_otp     text,      -- the customer reads it out when the helper arrives
+  otp_tries     int,       -- wrong codes in a row; after 5 a new code is made and the customer is told
+  share_paise   bigint,    -- what this helper earns (after the platform margin)
+  assigned_at   timestamp,
+  started_at    timestamp,
+  finished_at   timestamp,
+  finish_note   text,
+  PRIMARY KEY (task_id, helper_id)
+);
+
+CREATE TABLE IF NOT EXISTS assignments_by_helper (
+  helper_id    uuid,
+  task_id      uuid,
+  starts_at    timestamp,
+  PRIMARY KEY (helper_id, task_id)
+);
+
+CREATE TABLE IF NOT EXISTS task_reviews (
+  task_id      uuid,
+  helper_id    uuid,
+  customer_id  uuid,
+  rating       int,
+  body         text,
+  created_at   timestamp,
+  PRIMARY KEY (task_id, helper_id)
+);

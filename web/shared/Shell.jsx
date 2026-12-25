@@ -75,7 +75,9 @@ export default function Shell({ title, links, extra, children }) {
                 </Link>
               ))}
               {notes.slice(0, 15).map((n) => {
-                const to = n.payload?.booking_id ? `/my-bookings/${n.payload.booking_id}` : n.kind === 'new_match' ? '/your-matches' : n.kind === 'new_like' ? '/liked-you'
+                const to = n.payload?.task_id ? (TASK_HELPER.has(n.kind) ? `/my-jobs/${n.payload.task_id}` : `/my-tasks/${n.payload.task_id}`)
+                  : n.kind === 'helper_approved' || n.kind === 'helper_rejected' ? '/helper-profile'
+                  : n.payload?.booking_id ? `/my-bookings/${n.payload.booking_id}` : n.kind === 'new_match' ? '/your-matches' : n.kind === 'new_like' ? '/liked-you'
                   : ['low_balance', 'chat_ended_balance', 'wallet_recharged', 'chat_ended_left'].includes(n.kind) ? '/wallet' : n.payload?.conversation_id ? `/chats/${n.payload.conversation_id}` : null
                 const body = <><span className="bell-ico" aria-hidden="true">🔔</span><span>{NOTIFY[n.kind] || 'You have a new update.'}<span className="muted small bell-preview">{ago(n.created_at)}</span></span></>
                 return to
@@ -103,7 +105,24 @@ function ago(t) {
   return new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 }
 
+// task notices that go to the helper (the others go to the customer)
+const TASK_HELPER = new Set(['task_paid', 'task_disputed', 'task_cancelled_helper'])
+
 const NOTIFY = {
+  task_booked: 'Task booked. The amount is held in your wallet while we find a helper.',
+  task_assigned: 'A verified helper took your task.',
+  task_helper_left: "Your helper can't make it. Your task is open again for other helpers.",
+  task_started: 'Your helper has started the task.',
+  task_done: 'Your helper finished the task. Please confirm to pay them.',
+  task_completed: 'Task completed and paid. You can rate your helper.',
+  task_cancelled: 'A task was cancelled. Any refund is back in your wallet.',
+  task_expired: 'No helper was free for your task, so the full amount is back in your wallet.',
+  task_code_reset: 'Too many wrong start codes were tried. Your task has a new start code.',
+  task_paid: 'You were paid for a task. The money is in your wallet.',
+  task_disputed: 'The customer reported a problem with a task. Our team will contact you.',
+  task_cancelled_helper: 'A task you took was cancelled by the customer.',
+  helper_approved: 'Your helper profile is approved. You can take tasks now.',
+  helper_rejected: "Your helper profile wasn't approved.",
   new_match: 'You have a new match.',
   new_like: 'Someone liked you.',
   booking_completed: 'A booking is complete. Your payout is scheduled.',

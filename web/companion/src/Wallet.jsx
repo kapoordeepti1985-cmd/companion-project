@@ -15,7 +15,7 @@ export const CHAT_PACKS = [5000, 10000, 20000, 50000]   // ₹50, ₹100, ₹200
 export const LEDGER = {
   recharge: ['💳', 'Recharge'], chat_refund: ['↩️', 'Chat minute refunded'], plan: ['⭐', 'Plan'], chat: ['💬', 'Chat'], chat_earning: ['💰', 'Chat earning'],
   booking_hold: ['⏳', 'Held for booking request'], booking_release: ['↩️', 'Returned'], booking: ['📅', 'Booking paid'],
-  refund: ['↩️', 'Refund'], payout: ['🏦', 'Sent to your bank'], payout_reversed: ['↩️', 'Payout failed, money put back'], admin: ['🛠️', 'Adjusted by admin'],
+  refund: ['↩️', 'Refund'], task_earning: ['💰', 'Task earning'], payout: ['🏦', 'Sent to your bank'], payout_reversed: ['↩️', 'Payout failed, money put back'], admin: ['🛠️', 'Adjusted by admin'],
 }
 
 export function Ledger({ rows }) {

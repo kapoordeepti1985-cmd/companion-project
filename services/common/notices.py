@@ -139,6 +139,33 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
         "new_match": ("You have a new match", ["Someone you liked liked you back. Say hello!"], None, "success", "See your matches", "/your-matches"),
         "new_like": ("Someone liked you", ["Open the app to see who."], None, "info", "See who", "/liked-you"),
     }
+    title = payload.get("title") or "your task"
+    task_link = f"/my-tasks/{payload['task_id']}" if payload.get("task_id") else "/my-tasks"
+    job_link = f"/my-jobs/{payload['task_id']}" if payload.get("task_id") else "/my-jobs"
+    amt = (_rs(payload.get("amount_paise")), "") if payload.get("amount_paise") else None
+    simple.update({
+        "task_booked": (f"Booked: {title}", [f"Your booking for {title} is in. The amount is held in your wallet, not paid, while a verified helper near you takes it. If nobody does by the start time, it all comes back."],
+                        (amt[0], "held in your wallet") if amt else None, "info", "See your task", task_link),
+        "task_assigned": (f"{payload.get('name') or 'A helper'} took your task", [f"{payload.get('name') or 'A verified helper'} will do {title}. When they arrive, read out the 4-digit start code shown on your booking."],
+                          None, "success", "See the start code", task_link),
+        "task_helper_left": ("Your helper can't make it", [f"The helper who took {title} stepped back. Your task is open again for other helpers; your money stays held."], None, "warn", "See your task", task_link),
+        "task_started": (f"Started: {title}", [f"Your helper started {title}."], None, "info", "See your task", task_link),
+        "task_done": (f"Done: please confirm {title}", [f"Your helper finished {title} and left a short report. Confirm to pay them. If you don't, it confirms by itself in {payload.get('hours') or 24} hours.",
+                                                       "Not happy? Report a problem on the booking and we'll hold the payment while we look into it."], None, "success", "Confirm the job", task_link),
+        "task_completed": (f"Completed: {title}", [f"Thank you! {title} is complete and the helper has been paid. You can rate them in the app."],
+                           (amt[0], "paid") if amt else None, "success", "Rate your helper", task_link),
+        "task_cancelled": (f"Cancelled: {title}", [f"{title} was cancelled. {_rs(payload.get('amount_paise'))} is back in your wallet." if payload.get("amount_paise") else f"{title} was cancelled."],
+                           (amt[0], "back in your wallet") if amt else None, "warn", "Open your wallet", "/wallet"),
+        "task_expired": ("No helper was free", [f"Nobody could take {title} in time, so it was cancelled and the full amount is back in your wallet. Please try another time."],
+                         (amt[0], "back in your wallet") if amt else None, "warn", "Book again", "/"),
+        "task_code_reset": ("Your start code was changed", [f"Someone tried wrong start codes for {title} five times, so we made a new code. Share it only with the helper in front of you."], None, "danger", "See the new code", task_link),
+        "task_paid": (f"You earned {_rs(payload.get('amount_paise'))}", [f"The customer confirmed {title}. Your share is in your wallet, and Razorpay sends it to your bank account."],
+                      (amt[0], "added to your wallet") if amt else None, "success", "See earnings", "/wallet"),
+        "task_disputed": ("A customer reported a problem", [f"The customer reported a problem with {title}. The payment is on hold; our team will contact you."], None, "warn", "Open the job", job_link),
+        "task_cancelled_helper": ("A task was cancelled", [f"The customer cancelled {title}. If it was late, your share for keeping the time free is in your wallet."], None, "warn", "See your jobs", "/my-jobs"),
+        "helper_approved": ("You're approved as a helper", ["Your helper profile is approved. Open the app to see tasks near you that match your skills."], None, "success", "See tasks near you", "/"),
+        "helper_rejected": ("Your helper profile wasn't approved", ["Your helper profile wasn't approved. Write to us through the Contact page if you'd like to know more."], None, "warn", "Open the app", "/helper-profile"),
+    })
     if not m and kind in simple:
         subject, paras, hl, tone, btn, path = simple[kind]
         m = (subject, paras, hl, tone, btn, None, None, url + path)

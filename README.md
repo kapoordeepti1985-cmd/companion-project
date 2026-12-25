@@ -333,6 +333,28 @@ docker compose -f deploy/docker-compose.yml up --build -d
 
 Add HTTPS (for example with certbot) before going live. Photos and selfies are stored on the server's disk in the `appdata` volume; back it up.
 
+## Helper marketplace (Saathi, on by default)
+
+Saathi is now a marketplace of verified local helpers for everyday tasks (errands, company for elders, kids,
+pets, events, tech help) and staff for businesses by the shift. The old companion-booking site is still in the
+code, switched off: **Admin → Settings → Features** turns every part on or off (nothing is deleted; a part that is
+off is hidden and its API calls are refused). Code: `services/booking_service/tasks.py`, `services/common/features.py`,
+`web/companion/src/helpers/`.
+
+* **Services & prices** (Admin): each service has a fixed price or an hourly rate (with a minimum), and can need a
+  care clearance (elders, children, pets) or be a business shift. **Our margin %** (default 20) is the platform's
+  share; helpers get the rest. A new margin applies to new bookings only.
+* **Money**: booking holds the price in the customer's wallet → a nearby approved helper with that skill takes it →
+  the helper starts with the customer's 4-digit code (5 wrong codes make a new one) → finishes with a report → the
+  customer confirms (or it confirms itself after `PAYOUT_HOLD_HOURS`) → each helper's share goes to their wallet,
+  unfilled places are refunded, and Razorpay sends earnings to the bank (Admin → Wallets → payout). Free cancel
+  until `CANCEL_FULL_REFUND_HOURS` before the start or while nobody took the task; later
+  `LATE_CANCEL_REFUND_PERCENT` comes back. Untaken tasks are cancelled with a full refund at the start time.
+* **Helpers** are role `companion` accounts: helper profile (skills, pincode, college), selfie check, then
+  **Admin → Helper approvals** (call them and check an ID first; tick care clearances). Helpers see only the area
+  until they take a task.
+* **Problems**: the customer reports one on the task; **Admin → Helper tasks** pays the helpers or refunds in full.
+
 ## Put Saathi online on one server (Oracle Cloud free tier, Hostinger, any Ubuntu VPS)
 
 The cheapest way: the whole Docker setup on one small server, with Caddy in front for HTTPS

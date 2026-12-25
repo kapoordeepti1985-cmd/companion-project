@@ -266,7 +266,7 @@ def charge_hold(body: RefIn):
 
 class CreditIn(BaseModel):
     amount_paise: int = Field(gt=0)
-    kind: str = Field(pattern="^(refund|admin)$")
+    kind: str = Field(pattern="^(refund|admin|task_earning)$")
     ref: str = ""
     note: str = ""
 
