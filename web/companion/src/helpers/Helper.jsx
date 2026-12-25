@@ -1,5 +1,6 @@
-// Helpers: profile (skills, area, college, bank account), job board near them, take a task, start with the
-// customer's code, finish with a report. Earnings go to the wallet; Razorpay sends them to the bank.
+// Helpers: profile (skills, their own charges, area, college, bank account), requests from customers who picked
+// them, job board near them, start with the customer's code, finish with a report. Earnings go to the wallet and
+// they withdraw them to the bank.
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { get, post, put } from '@shared/api.js'
@@ -27,7 +28,7 @@ export function Jobs() {
     return (
       <div className="card stack" style={{ maxWidth: 640 }}>
         <h1 style={{ margin: 0 }}>Welcome, helper!</h1>
-        <p style={{ margin: 0 }}>{d.status ? HELPER_STATUS[d.status] : 'Fill your helper profile to get started: what you can do, where you live, and your bank account for payouts.'}</p>
+        <p style={{ margin: 0 }}>{d.status ? HELPER_STATUS[d.status] : 'Fill your helper profile to get started: what you can do, what you charge, where you live, and your bank account for payouts.'}</p>
         <Link to="/helper-profile"><button>{d.status ? 'Open my helper profile' : 'Fill my helper profile'}</button></Link>
       </div>
     )
@@ -35,14 +36,16 @@ export function Jobs() {
   return (
     <div className="stack">
       <div className="tk-head"><h1 style={{ margin: 0 }}>Tasks near you</h1><button className="ghost" onClick={reload}>Refresh</button></div>
-      {!d.jobs.length && <p className="muted">No open tasks that match your skills right now. Add more skills in your <Link to="/helper-profile">helper profile</Link>, or check again later.</p>}
+      {!d.jobs.length && <p className="muted">No requests right now. Customers can pick you from the list of helpers near them. Add more skills in your <Link to="/helper-profile">helper profile</Link>, or check again later.</p>}
       {d.jobs.map((t) => (
         <div key={t.task_id} className="card stack">
+          {t.for_me && <span><span className="tk-status">Asked for you</span> <span className="small muted">Answer by {when(t.respond_by)}</span></span>}
           <div className="spread"><b>{SERVICE_ICONS[t.service_slug]} {t.service_name}</b><b className="ok">You earn {rupees(t.my_share_paise)}</b></div>
           <div className="small muted">{when(t.starts_at)}{t.hours ? ` · ${t.hours} h` : ''} · {t.area || ''} {t.city} {t.pincode}{t.kind === 'shift' ? ` · ${t.slots_left} of ${t.helpers_needed} places left` : ''}</div>
           {t.details && <p style={{ margin: 0 }}>{t.details}</p>}
           <div className="row">
-            <button disabled={act.busy} onClick={() => act.run(async () => { await post(`/tasks/${t.task_id}/take`); nav(`/my-jobs/${t.task_id}`) })}>Take this task</button>
+            <button disabled={act.busy} onClick={() => act.run(async () => { await post(`/tasks/${t.task_id}/take`); nav(`/my-jobs/${t.task_id}`) })}>{t.for_me ? 'Accept' : 'Take this task'}</button>
+            {t.for_me && <button className="ghost" disabled={act.busy} onClick={() => window.confirm('Decline this request? The customer gets their money back.') && act.run(async () => { await post(`/tasks/${t.task_id}/decline`); reload() })}>Decline</button>}
           </div>
         </div>
       ))}
@@ -89,6 +92,7 @@ export function JobDetail() {
         {t.details && <p style={{ margin: 0 }}>{t.details}</p>}
         <b className="ok">You earn {rupees(t.my_share_paise)}</b>
       </div>
+      {!st && t.for_me && t.status === 'open' && <div className="card"><b>This customer picked you.</b> <Link to="/">Accept or decline →</Link></div>}
       {st === 'assigned' && (
         <div className="card stack">
           <b>When you arrive</b>
@@ -97,7 +101,7 @@ export function JobDetail() {
             <input inputMode="numeric" maxLength={4} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="0000" style={{ width: 120, fontSize: '1.4rem', letterSpacing: '.3em' }} />
             <button disabled={act.busy || otp.length !== 4} onClick={() => act.run(async () => { await post(`/tasks/${id}/start`, { otp }); setOtp(''); reload() })}>Start the task</button>
           </div>
-          <button className="ghost small" disabled={act.busy} onClick={() => window.confirm('Step back from this task? It opens again for other helpers.') && act.run(async () => { await post(`/tasks/${id}/leave`); nav('/my-jobs') })}>I can't make it</button>
+          <button className="ghost small" disabled={act.busy} onClick={() => window.confirm(t.for_me ? 'Cancel this job? The customer gets their money back.' : 'Step back from this task? It opens again for other helpers.') && act.run(async () => { await post(`/tasks/${id}/leave`); nav('/my-jobs') })}>I can't make it</button>
         </div>
       )}
       {st === 'started' && (
@@ -108,7 +112,7 @@ export function JobDetail() {
         </div>
       )}
       {st === 'finished' && <div className="card"><b>Finished.</b> <span className="muted">You're paid when the customer confirms (or 24 hours after you finished).</span></div>}
-      {st === 'paid' && <div className="card"><b className="ok">Paid {rupees(t.my_share_paise)} to your wallet.</b> <Link to="/wallet">See earnings →</Link></div>}
+      {st === 'paid' && <div className="card"><b className="ok">Paid {rupees(t.my_share_paise)} to your wallet.</b> <Link to="/wallet">Withdraw it to your bank →</Link></div>}
       <div className="row"><Link to="/chats"><button className="ghost">Chat with the customer</button></Link></div>
       <Err>{act.error}</Err>
     </div>
@@ -123,7 +127,8 @@ export function HelperProfile() {
   if (err) return <Err>{err}</Err>
   if (!d) return <Loading />
   const p = d.profile
-  const v = f || { skills: [...(p?.skills || [])], pincode: p?.pincode || '', college: p?.college || '', about: p?.about || '' }
+  const v = f || { skills: [...(p?.skills || [])], pincode: p?.pincode || '', college: p?.college || '', about: p?.about || '', rupees: Object.fromEntries(d.services.filter((s) => !s.for_business).map((s) => [s.slug, String((d.prices[s.slug] || s.price_paise) / 100)])) }
+  const prices = Object.fromEntries(v.skills.filter((k) => v.rupees[k] != null).map((k) => [k, Math.round(Number(v.rupees[k]) * 100)]))
   const toggle = (slug) => setF({ ...v, skills: v.skills.includes(slug) ? v.skills.filter((x) => x !== slug) : [...v.skills, slug] })
   return (
     <div className="stack" style={{ maxWidth: 760 }}>
@@ -139,16 +144,30 @@ export function HelperProfile() {
         </div>
         {!d.selfie_verified && <p className="small" style={{ margin: 0 }}>Take the selfie check on your <Link to="/profile">Profile</Link> page. It's needed for approval.</p>}
       </div>
-      <form className="card stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await put('/helpers/me', v); setF(null); reload() }) }}>
+      <form className="card stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await put('/helpers/me', { skills: v.skills, pincode: v.pincode, college: v.college, about: v.about, prices }); setF(null); reload() }) }}>
         <b>What can you do?</b>
         <div className="hm-grid" style={{ marginTop: 0 }}>
           {d.services.map((s) => (
-            <label key={s.slug} className="card row" style={{ cursor: 'pointer', margin: 0 }}>
+            <label key={s.slug} className="card row" style={{ cursor: 'pointer', margin: 0, flexWrap: 'nowrap' }}>
               <input type="checkbox" checked={v.skills.includes(s.slug)} onChange={() => toggle(s.slug)} />
               <span>{SERVICE_ICONS[s.slug]} {s.name}{s.needs_badge && <span className="small muted"> · needs care clearance</span>}</span>
             </label>
           ))}
         </div>
+        {v.skills.some((k) => v.rupees[k] != null) && (
+          <div className="stack">
+            <b>What do you charge?</b>
+            <p className="small muted" style={{ margin: 0 }}>This is what the customer pays. Our {d.margin_percent}% fee is taken only when you complete a job. You can change it any time; bookings already made keep their price.</p>
+            {d.services.filter((s) => v.skills.includes(s.slug) && !s.for_business).map((s) => (
+              <label key={s.slug} className="tk-charge">
+                <span>{s.name}<span className="small muted"> · {s.price_type === 'hourly' ? 'per hour' : 'per task'}, usually {rupees(s.price_paise)}</span></span>
+                <span className="tk-charge-in">₹ <input type="number" required min={10} max={100000} step={1} value={v.rupees[s.slug]} onChange={(e) => setF({ ...v, rupees: { ...v.rupees, [s.slug]: e.target.value } })} /></span>
+                <span className="small muted">You get {rupees(prices[s.slug] - Math.round(prices[s.slug] * d.margin_percent / 100)) || '₹0'}</span>
+              </label>
+            ))}
+          </div>
+        )}
+        {d.services.some((s) => s.for_business && v.skills.includes(s.slug)) && <p className="small muted" style={{ margin: 0 }}>Business shifts pay the same rate to every helper, so there's no charge to set.</p>}
         <div className="row">
           <PincodeInput required label="Your pincode (tasks near it)" value={v.pincode} onChange={(pincode) => setF({ ...v, pincode })} />
           <label>College and course (if you study)<input maxLength={120} value={v.college} onChange={(e) => setF({ ...v, college: e.target.value })} /></label>
@@ -171,7 +190,7 @@ function BankAccount({ current, onSaved }) {
   return (
     <div className="card stack">
       <b>Bank account for payouts</b>
-      <p className="small muted" style={{ margin: 0 }}>Your share of each task goes to your wallet when the customer confirms; Razorpay sends it to this account. The account number is stored encrypted; only the last 4 digits are shown.</p>
+      <p className="small muted" style={{ margin: 0 }}>Your share of each task goes to your wallet when the customer confirms. When you withdraw, Razorpay sends it to this account. The account number is stored encrypted; only the last 4 digits are shown.</p>
       {current?.bank_added && !f ? (
         <div className="spread"><span><b>{current.holder_name}</b> · ••••{current.account_last4} · {current.ifsc}</span><button className="ghost small" onClick={() => setF(empty)}>Change</button></div>
       ) : (

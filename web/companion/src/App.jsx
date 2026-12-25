@@ -157,7 +157,7 @@ function Gate() {
         <Route path="/profile" element={<ProfileEditor />} />
         <Route path="/ai-chats" element={<AiHome />} />
         <Route path="/transactions" element={<Transactions />} />
-        <Route path="/wallet" element={<Wallet />} />
+        <Route path="/wallet" element={<Wallet bankAt="/" />} />
         {!isCompanion && <Route path="/saved" element={<Saved />} />}
         <Route path="/saathi-chat/:id" element={<AiChat />} />
         <Route path="/signin" element={<AfterSignIn />} />

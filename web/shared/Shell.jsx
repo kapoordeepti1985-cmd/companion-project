@@ -106,15 +106,18 @@ function ago(t) {
 }
 
 // task notices that go to the helper (the others go to the customer)
-const TASK_HELPER = new Set(['task_paid', 'task_disputed', 'task_cancelled_helper'])
+const TASK_HELPER = new Set(['task_request', 'task_paid', 'task_disputed', 'task_cancelled_helper'])
 
 const NOTIFY = {
   task_booked: 'Task booked. The amount is held in your wallet while we find a helper.',
+  task_requested: 'Request sent. The amount is held in your wallet until your helper answers.',
+  task_request: 'A customer picked you for a task. Accept or decline it.',
+  task_declined: "The helper you picked isn't free, so the full amount is back in your wallet.",
   task_assigned: 'A verified helper took your task.',
   task_helper_left: "Your helper can't make it. Your task is open again for other helpers.",
   task_started: 'Your helper has started the task.',
   task_done: 'Your helper finished the task. Please confirm to pay them.',
-  task_completed: 'Task completed and paid. You can rate your helper.',
+  task_completed: 'Task completed and paid. Please rate your helper.',
   task_cancelled: 'A task was cancelled. Any refund is back in your wallet.',
   task_expired: 'No helper was free for your task, so the full amount is back in your wallet.',
   task_code_reset: 'Too many wrong start codes were tried. Your task has a new start code.',

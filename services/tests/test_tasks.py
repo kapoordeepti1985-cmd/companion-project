@@ -163,3 +163,146 @@ def test_business_shift_with_several_helpers(clients):
     # household tasks are for one helper only
     assert b.post("/tasks", headers=H(biz), json={"service_slug": "errands", "day": DAY, "start": "09:00", "hours": 1,
                                                   "helpers": 2, "address": "Somewhere 12", "pincode": "201301"}).status_code == 400
+
+
+ORDER = {"day": DAY, "start": "11:00", "hours": 2, "address": "C-7, Sector 50, Noida", "pincode": "201301"}
+
+
+def test_helper_sets_a_price_and_the_customer_picks_them(clients):
+    b, a = clients["booking_service"], _admin(clients)
+    b.put("/admin/task-settings", headers=H(a), json={"margin_percent": 10})
+    cust = sign_up(clients, "companion", "tk-pick@test.in", "seeker", "Neha")
+    _money(clients, cust, 1000)
+    one = _helper(clients, "tk-one@test.in", ["shopping_helper", "biz_sales"], a)
+    two = _helper(clients, "tk-two@test.in", ["shopping_helper"], a)
+    prof = {"skills": ["shopping_helper", "biz_sales"], "pincode": "201301"}
+    assert b.put("/helpers/me", headers=H(one), json={**prof, "prices": {"shopping_helper": 500}}).status_code == 400   # Rs 5
+    me = b.put("/helpers/me", headers=H(one), json={**prof, "prices": {"shopping_helper": 25000, "biz_sales": 90000}}).json()
+    assert me["prices"] == {"shopping_helper": 25000}                       # business shifts keep the standard rate
+    assert me["profile"]["status"] == "approved"                            # a new price needs no new approval
+    ids = {who: x["user"]["user_id"] for who, x in (("one", one), ("two", two))}
+    near = {h["helper_id"]: h for h in b.get("/helpers/for/shopping_helper?pincode=201301", headers=H(cust)).json()}
+    assert near[ids["one"]]["price_paise"] == 25000 and near[ids["two"]]["price_paise"] == 14900   # own / standard
+    assert b.get("/helpers/for/shopping_helper?pincode=110001", headers=H(cust)).json() == []
+    assert b.get("/helpers/for/shopping_helper?pincode=201301").status_code == 401
+
+    order = {**ORDER, "service_slug": "shopping_helper", "helper_id": ids["one"]}
+    assert b.post("/tasks", headers=H(cust), json={**order, "unit_price_paise": 14900}).status_code == 409   # price moved
+    t = b.post("/tasks", headers=H(cust), json={**order, "unit_price_paise": 25000}).json()
+    assert t["amount_paise"] == 50000 and t["fee_paise"] == 5000 and t["chosen_name"] == "Tk-One"
+    # a later price change doesn't touch this booking
+    b.put("/helpers/me", headers=H(one), json={**prof, "prices": {"shopping_helper": 40000}})
+    # only the picked helper can see, accept or decline it
+    assert not any(j["task_id"] == t["task_id"] for j in b.get("/tasks/jobs/open", headers=H(two)).json()["jobs"])
+    assert b.get(f"/tasks/{t['task_id']}", headers=H(two)).status_code == 404
+    assert b.post(f"/tasks/{t['task_id']}/take", headers=H(two)).status_code == 403
+    assert b.post(f"/tasks/{t['task_id']}/decline", headers=H(two)).status_code == 404
+    job = next(j for j in b.get("/tasks/jobs/open", headers=H(one)).json()["jobs"] if j["task_id"] == t["task_id"])
+    assert job["for_me"] and job["my_share_paise"] == 45000 and job["address"] is None
+    assert b.post(f"/tasks/{t['task_id']}/take", headers=H(one)).json()["my_share_paise"] == 45000
+    # the picked helper can't make it: all the money comes back, nobody else gets it at this price
+    assert b.post(f"/tasks/{t['task_id']}/leave", headers=H(one)).json() == {"ok": True}
+    assert b.get(f"/tasks/{t['task_id']}", headers=H(cust)).json()["status"] == "cancelled"
+    assert _wallet(clients, cust)["available_paise"] == 100000
+
+    t2 = b.post("/tasks", headers=H(cust), json={**order, "helper_id": ids["two"]}).json()
+    assert t2["amount_paise"] == 29800
+    assert b.post(f"/tasks/{t2['task_id']}/decline", headers=H(two)).json() == {"ok": True}
+    assert b.post(f"/tasks/{t2['task_id']}/take", headers=H(two)).status_code == 409
+    assert _wallet(clients, cust)["available_paise"] == 100000
+
+    # no answer in time: the sweep returns the money
+    import uuid
+    from booking_service import tasks
+    from common.store import get_store
+    t3 = b.post("/tasks", headers=H(cust), json={**order, "helper_id": ids["two"]}).json()
+    get_store().update("tasks", {"task_id": uuid.UUID(t3["task_id"])}, {"respond_by": dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=1)})
+    assert b.post(f"/tasks/{t3['task_id']}/take", headers=H(two)).status_code == 409
+    tasks.sweep()
+    assert b.get(f"/tasks/{t3['task_id']}", headers=H(cust)).json()["status"] == "expired"
+    assert _wallet(clients, cust)["available_paise"] == 100000 and _wallet(clients, cust)["held_paise"] == 0
+    # someone who doesn't offer the service, or is far away, can't be picked
+    assert b.post("/tasks", headers=H(cust), json={**order, "service_slug": "errands"}).status_code == 409
+    assert b.post("/tasks", headers=H(cust), json={**order, "pincode": "560001"}).status_code == 409
+    b.put("/admin/task-settings", headers=H(a), json={"margin_percent": 20})
+
+
+def test_paid_into_the_wallet_then_withdrawn_and_rated(clients, monkeypatch):
+    b, pay, a = clients["booking_service"], clients["payment_service"], _admin(clients)
+    from booking_service import tasks
+    from common.store import get_store
+    import uuid
+    b.put("/admin/task-settings", headers=H(a), json={"margin_percent": 10})
+    hp = _helper(clients, "tk-star@test.in", ["tech_setup"], a)
+    hid = hp["user"]["user_id"]
+    b.put("/helpers/me", headers=H(hp), json={"skills": ["tech_setup"], "pincode": "201301", "prices": {"tech_setup": 50000}})
+    for i in range(3):
+        tasks._top_cache.clear()
+        assert not any(x["helper_id"] == hid for x in b.get("/helpers/top").json())     # three ratings are needed
+        cust = sign_up(clients, "companion", f"tk-fan{i}@test.in", "seeker", "Fan")
+        _money(clients, cust, 500)
+        t = b.post("/tasks", headers=H(cust), json={**ORDER, "service_slug": "tech_setup", "helper_id": hid}).json()
+        url = f"/tasks/{t['task_id']}"
+        b.post(f"{url}/take", headers=H(hp))
+        get_store().update("tasks", {"task_id": uuid.UUID(t["task_id"])}, {"starts_at": dt.datetime.now(dt.timezone.utc)})
+        otp = b.get(url, headers=H(cust)).json()["helpers"][0]["start_otp"]
+        b.post(f"{url}/start", headers=H(hp), json={"otp": otp})
+        b.post(f"{url}/finish", headers=H(hp), json={"note": "All set up"})
+        assert _wallet(clients, hp)["balance_paise"] == 45000 * i                       # held until the customer confirms
+        done = b.post(f"{url}/confirm", headers=H(cust)).json()
+        assert done["helpers"][0]["my_rating"] is None                                  # so the page asks for a rating
+        b.post(f"{url}/review", headers=H(cust), json={"helper_id": hid, "rating": 5, "body": "Great"})
+        assert b.get(url, headers=H(cust)).json()["helpers"][0]["my_rating"] == 5
+        assert _wallet(clients, hp)["balance_paise"] == 45000 * (i + 1)                 # Rs 500 less 10%
+    tasks._top_cache.clear()
+    top = next(x for x in b.get("/helpers/top").json() if x["helper_id"] == hid)        # public
+    assert top["rating"] == 5.0 and top["tasks_done"] == 3 and top["name"] == "Tk-Star"
+    assert "photo" not in top and "about" not in top
+    monkeypatch.setattr(tasks.settings, "production", True)                             # live website: no test accounts
+    tasks._top_cache.clear()
+    assert not any(x["helper_id"] == hid for x in b.get("/helpers/top").json())
+    monkeypatch.setattr(tasks.settings, "production", False)
+    tasks._top_cache.clear()
+
+    w = lambda who, amt: pay.post("/wallet/withdraw", headers=H(who), json={"amount_paise": amt})
+    assert w(cust, 10000).status_code == 403
+    assert w(hp, 50000).status_code == 409                                              # no bank account yet
+    pay.put("/payments/payout-account", headers=H(hp), json={"holder_name": "Star Helper", "account_number": "000123456789", "ifsc": "ICIC0000001"})
+    assert w(hp, 5000).status_code == 400 and w(hp, 200000).status_code == 402          # under Rs 100; more than there is
+    assert w(hp, 50000).json()["balance_paise"] == 85000
+
+    # Razorpay refuses: the money is put back. No clear answer: it is not (it may have been sent).
+    from fastapi import HTTPException
+    import payment_service.main as pm
+    from payment_service import razorpay
+    def fail(exc):
+        def f(*a, **k): raise exc
+        monkeypatch.setattr(pm, "send_to_bank", f)
+    fail(HTTPException(502, "Razorpay: bad account"))
+    assert w(hp, 20000).status_code == 502 and _wallet(clients, hp)["balance_paise"] == 85000
+    fail(razorpay.PayoutUnclear(503, "?"))
+    assert w(hp, 20000).json()["razorpay_status"] == "checking" and _wallet(clients, hp)["balance_paise"] == 65000
+    ref = next(e["ref"] for e in _wallet(clients, hp)["ledger"] if e["kind"] == "payout")
+    assert pm.payout_failed(ref, "pout_x", "Account closed") and _wallet(clients, hp)["balance_paise"] == 85000
+    b.put("/admin/task-settings", headers=H(a), json={"margin_percent": 20})
+
+
+def test_a_payout_is_retried_with_the_same_key(monkeypatch):
+    import httpx
+    from payment_service import razorpay
+    monkeypatch.setattr(razorpay.settings, "razorpay_test_key_id", "rzp_test_x")
+    monkeypatch.setattr(razorpay.settings, "razorpay_test_key_secret", "s")
+    keys, answers = [], []
+    def handler(req):
+        keys.append(req.headers["X-Payout-Idempotency"])
+        r = answers.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+    monkeypatch.setattr(razorpay, "transport", httpx.MockTransport(handler))
+    go = lambda: razorpay.create_payout("test", "1", "fa", 100, "w:1", "x", "key-1")
+    answers[:] = [httpx.ReadTimeout("slow"), httpx.Response(200, json={"id": "pout_1"})]
+    assert go()["id"] == "pout_1" and keys == ["key-1", "key-1"]
+    answers[:] = [httpx.ReadTimeout("slow"), httpx.Response(500)]
+    with pytest.raises(razorpay.PayoutUnclear):
+        go()

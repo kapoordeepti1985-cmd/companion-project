@@ -4,6 +4,7 @@ import { del, get, post, put } from '@shared/api.js'
 import { useAuth } from '@shared/auth.jsx'
 import { dayLabel, indiaDay, rupees, when } from '@shared/format.js'
 import { Err, Loading, useAction, useLoad } from '@shared/ui.jsx'
+import { site } from './site.js'
 import './dashboard.css'
 import { TransactionList } from './Transactions.jsx'
 
@@ -308,7 +309,7 @@ function Payout({ current, onSaved }) {
   }
   return (
     <div className="stack dash-form">
-      <div className="dash-info">🏦 You keep <b>80%</b> of every booking and paid chat minute; the platform fee is 20%. Razorpay sends your 80% straight to your bank account, about 24 hours after each booking ends.</div>
+      <div className="dash-info">🏦 You keep <b>{100 - site.commissionPct}%</b> of every booking and paid chat minute; the platform fee is {site.commissionPct}%. Razorpay sends your share straight to your bank account, about 24 hours after each booking ends.</div>
       {has && !f ? (
         <div className="card row" style={{ justifyContent: 'space-between' }}>
           <div><b>{current.holder_name}</b><div className="muted small">Account ending {current.account_last4} · IFSC {current.ifsc}</div></div>
@@ -330,7 +331,7 @@ function Payout({ current, onSaved }) {
         </form>
       )}
       <h3 style={{ marginBottom: 0 }}>Earnings from paid chat</h3>
-      <p className="small muted" style={{ marginTop: 0 }}>Your 80% of every chat minute is added to your wallet, and Razorpay sends it to your bank account. <Link to="/wallet">See every entry →</Link></p>
+      <p className="small muted" style={{ marginTop: 0 }}>Your share of every chat minute is added to your wallet, and you can withdraw it to your bank account. <Link to="/wallet">See every entry →</Link></p>
       <h3 style={{ marginBottom: 0 }}>Booking earnings</h3>
       <TransactionList />
     </div>

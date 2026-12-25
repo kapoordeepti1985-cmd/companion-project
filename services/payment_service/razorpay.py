@@ -17,6 +17,14 @@ from common.config import settings
 transport: httpx.BaseTransport | None = None
 
 
+class Unclear(HTTPException):
+    """Razorpay didn't answer, or broke while answering: the request may or may not have gone through."""
+
+
+class PayoutUnclear(Unclear):
+    """A payout that may or may not have been made. Never pay the money again or put it back on this."""
+
+
 def keys(mode: str) -> tuple[str, str]:
     if mode == "live":
         return settings.razorpay_live_key_id, settings.razorpay_live_key_secret
@@ -40,8 +48,12 @@ def _call(mode: str, method: str, path: str, json=None, headers: dict | None = N
     try:
         with httpx.Client(timeout=15, transport=transport, auth=(kid, sec)) as c:
             r = c.request(method, settings.razorpay_api.rstrip("/") + path, json=json, headers=headers)
-    except httpx.HTTPError as e:
+    except (httpx.ConnectError, httpx.ConnectTimeout) as e:   # never got there
         raise HTTPException(503, f"Razorpay is not reachable: {e.__class__.__name__}")
+    except httpx.HTTPError as e:
+        raise Unclear(503, f"Razorpay is not reachable: {e.__class__.__name__}")
+    if r.status_code >= 500:
+        raise Unclear(502, "Razorpay had a problem. Please try again later.")
     if r.status_code >= 400:
         try:
             msg = r.json().get("error", {}).get("description") or r.text
@@ -103,11 +115,19 @@ def create_bank_fund_account(mode: str, contact_id: str, holder: str, ifsc: str,
 def create_payout(mode: str, account_number: str, fund_account_id: str, amount_paise: int,
                   reference_id: str, narration: str, idempotency_key: str) -> dict:
     """Sends money to a companion's bank account. The idempotency key makes a retry safe (no double payment)."""
-    return _call(mode, "POST", "/payouts", {
+    body = {
         "account_number": account_number, "fund_account_id": fund_account_id, "amount": int(amount_paise),
         "currency": "INR", "mode": "IMPS", "purpose": "payout", "queue_if_low_balance": True,
-        "reference_id": reference_id[:40], "narration": narration[:30]},
-        headers={"X-Payout-Idempotency": idempotency_key})
+        "reference_id": reference_id[:40], "narration": narration[:30]}
+    headers = {"X-Payout-Idempotency": idempotency_key}
+    try:
+        return _call(mode, "POST", "/payouts", body, headers)
+    except Unclear:
+        pass
+    try:   # the same key: if the first one went through, Razorpay answers with that payout
+        return _call(mode, "POST", "/payouts", body, headers)
+    except HTTPException as e:
+        raise PayoutUnclear(e.status_code, "Razorpay didn't confirm this payout. Check it in RazorpayX before sending it again.")
 
 
 def fetch_payout(mode: str, payout_id: str) -> dict:

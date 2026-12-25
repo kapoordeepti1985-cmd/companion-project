@@ -12,9 +12,10 @@ const img = (id, w) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w
 
 export function priceLine(s) {
   if (!s) return ''
+  const about = s.for_business ? '' : 'Around '   // each helper sets their own charge; this is the standard price
   return s.price_type === 'hourly'
-    ? `${rupees(s.price_paise)}/hour${s.min_hours > 1 ? ` · min ${s.min_hours} h` : ''}`
-    : `${rupees(s.price_paise)}${s.duration_minutes ? ` · about ${s.duration_minutes} min` : ''}`
+    ? `${about}${rupees(s.price_paise)}/hour${s.min_hours > 1 ? ` · min ${s.min_hours} h` : ''}`
+    : `${about}${rupees(s.price_paise)}${s.duration_minutes ? ` · about ${s.duration_minutes} min` : ''}`
 }
 
 export function useCatalogue() {
@@ -30,6 +31,32 @@ export function ServiceCard({ s, to }) {
       <span className="hm-svc-about">{s.description}</span>
       <span className="hm-svc-price">{priceLine(s)}{s.needs_badge && <i title="Only helpers cleared for care work"> · care-cleared</i>}</span>
     </Link>
+  )
+}
+
+// The best rated helpers, on the front page. Shows nothing until some have enough ratings.
+export function TopHelpers() {
+  const [rows] = useLoad(() => get('/helpers/top'))
+  if (!rows?.length) return null
+  return (
+    <section className="lp-sec" id="top-rated">
+      <div className="lp-wrap">
+        <p className="lp-kicker">Top rated</p>
+        <h2 className="lp-h2">Our highest rated helpers</h2>
+        <p className="lp-muted">Rated by customers after a completed job.</p>
+        <div className="hm-grid">
+          {rows.map((h) => (
+            <div key={h.helper_id} className="hm-svc hm-top">
+              <span className="hm-face" aria-hidden="true">{h.name[0]}</span>
+              <b>{h.name}</b>
+              <span className="hm-stars">★ {h.rating} <i>({h.ratings} ratings)</i></span>
+              <span className="hm-svc-about">{h.tasks_done} jobs done{h.city ? ` · ${h.city}` : ''}</span>
+              <span className="hm-top-svcs">{h.services.map((s) => <Link key={s.slug} to={`/book/${s.slug}?helper=${h.helper_id}`}>{s.name}</Link>)}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
   )
 }
 
@@ -86,6 +113,8 @@ function Home({ site }) {
         </div>
       </section>
 
+      <TopHelpers />
+
       <section className="lp-sec">
         <div className="lp-wrap">
           <h2 className="lp-h2">{c.forTitle}</h2>
@@ -135,7 +164,7 @@ function Home({ site }) {
 }
 
 export function OurServices({ site }) {
-  useMeta(`Services and prices — ${site.brand}`, 'Everyday help from verified helpers, with the price shown up front.')
+  useMeta(`Services and prices — ${site.brand}`, 'Everyday help from verified helpers. See each helper\'s price before you book.')
   const [cat, err] = useCatalogue()
   if (err) return <div className="lp-wrap lp-sec"><p>{err}</p></div>
   const services = cat?.services || []
@@ -143,7 +172,7 @@ export function OurServices({ site }) {
   return (
     <>
       <PageHead eyebrow="Services and prices" title="What can we help with?"
-        lead={`Prices are what you pay, all-inclusive. Free cancellation until ${cat?.cancel_free_hours ?? 24} hours before the start.`} />
+        lead={`Each helper sets their own charge, so these are typical prices. You see the exact price before you book. Free cancellation until ${cat?.cancel_free_hours ?? 24} hours before the start.`} />
       <section className="lp-sec lp-pt0">
         <div className="lp-wrap">
           {!cat && <p className="lp-muted">Loading…</p>}

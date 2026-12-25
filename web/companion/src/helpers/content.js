@@ -41,8 +41,8 @@ export const helperHome = {
   ],
   howTitle: 'Built so you get your time back',
   steps: [
-    ['Pick a service', 'Choose what you need, the day and the time. The price is shown before you book.'],
-    ['Pay into your wallet', 'The amount is held, not paid. A verified helper near you takes the task.'],
+    ['Pick a service and a helper', 'Choose what you need, compare helpers near you by rating and price, and pick one. Signing up is free.'],
+    ['Pay into your wallet', 'You pay only when you book. The amount is held, not paid, until the job is done. If your helper can\'t do it, it all comes back.'],
     ['Share the start code', 'When the helper arrives, read out your 4-digit code. The job starts.'],
     ['Confirm and rate', 'The helper sends a short report. You confirm, and only then the helper is paid.'],
   ],
@@ -55,10 +55,11 @@ export const helperHome = {
   faq: [
     ['Who are the helpers?', 'College students and local people who passed our checks: a selfie check, ID and college details, and a call with our team. Care tasks (elders, children, pets) need an extra clearance.'],
     ['How do I pay?', 'Add money to your wallet by UPI, card or net banking through Razorpay. When you book, the price is held in the wallet. It goes to the helper only after the job is done and you confirm it (or 24 hours after the helper finishes, if you don\'t respond).'],
-    ['What if nobody takes my task?', 'If no helper takes it by the start time, it is cancelled automatically and the full amount comes back to your wallet.'],
-    ['Can I cancel?', 'Yes. It\'s free until 24 hours before the start, or any time before a helper takes the task. After that, half comes back to you and the helper gets a share for keeping the time free.'],
-    ['Is my address safe?', 'Helpers see only your area until they take your task. Phone numbers stay hidden in the chat until you both choose to share them.'],
-    ['How do helpers get paid?', 'Their share (the price minus our platform fee) goes to their wallet when the job is confirmed, and Razorpay sends it to their bank account.'],
+    ['Who sets the price?', 'Each helper sets their own charge, and you see it before you book. Once you\'ve booked, that price doesn\'t change.'],
+    ['What if the helper can\'t do it?', 'They have 24 hours to accept, or until the start if that is sooner. If they decline, don\'t answer or can\'t come, the full amount comes back to your wallet and you can pick someone else.'],
+    ['Can I cancel?', 'Yes. It\'s free until 24 hours before the start, or any time before the helper accepts. After that, half comes back to you and the helper gets a share for keeping the time free.'],
+    ['Is my address safe?', 'Helpers see only your area until they accept. Phone numbers stay hidden in the chat until you both choose to share them.'],
+    ['How do helpers get paid?', 'Their share (the price minus our platform fee) goes to their wallet when the job is confirmed. They withdraw it to their bank account whenever they like.'],
     ['Something went wrong. What now?', 'Use "Report a problem" on the booking. The payment stays on hold while our team looks into it and decides on a refund or the payout.'],
   ],
   finalTitle: 'Get your time back today',
@@ -79,14 +80,14 @@ export const business = {
 
 export const becomeHelper = {
   title: 'Earn on your own time, near your home',
-  lead: 'Pick the work you\'re good at: errands, company for elders, pets, events, tech help or business shifts. Take tasks when you\'re free.',
+  lead: 'Pick the work you\'re good at: errands, company for elders, pets, events, tech help or business shifts. Set your own charges and work when you\'re free. Joining is free.',
   steps: [
     ['Sign up as a helper', 'Use your email. It takes a minute.'],
-    ['Take a selfie check and fill your helper profile', 'Your skills, your pincode and your college (if you study).'],
+    ['Take a selfie check and fill your helper profile', 'Your skills, what you charge for each, your pincode and your college (if you study). You can change your charges any time.'],
     ['A short call with our team', 'We check your ID and explain how tasks and safety work. Then you\'re approved.'],
-    ['Take tasks near you', 'See tasks that match your skills, take one, start with the customer\'s code, finish with a short report.'],
+    ['Accept requests near you', 'Customers pick you by your rating and price. Accept, start with the customer\'s code, finish with a short report.'],
   ],
-  pay: 'You keep the price minus our platform fee. The money goes to your wallet when the customer confirms the job, and Razorpay sends it to your bank account.',
+  pay: 'Joining is free and there is no plan to buy. We take a small platform fee only when you complete a job. The rest goes to your wallet when the customer confirms, and you withdraw it to your bank account whenever you like.',
 }
 
 // ---------------- Design "care": care for parents (Admin → Websites → Design) ----------------

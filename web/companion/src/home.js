@@ -45,7 +45,7 @@ export const home = {
     ['Is this a dating service?', 'No. Saathi is for platonic company only. Any request for sexual services or romance leads to a permanent ban.'],
     ['How do I pay?', 'When the companion accepts, pay online securely through Razorpay, or from your Saathi wallet. Your payment is held safely until the booking ends.'],
     ['What if I need to cancel?', 'Cancel 24 hours or more before the start for a full refund. Later than that, you get 50% back.'],
-    ['How do companions get paid?', 'After the booking ends and a short hold for problem reports, Razorpay sends the companion\'s share (after the 20% platform fee) to her bank account.'],
+    ['How do companions get paid?', 'After the booking ends and a short hold for problem reports, Razorpay sends the companion\'s share (after the platform fee) to her bank account.'],
     ['How do I become a companion?', 'Sign up as a companion, add your photos, services, rate and free times, and take a selfie check. Our team reviews you before you are listed.'],
     ['Who can join?', 'Only people 18 or older.'],
   ],

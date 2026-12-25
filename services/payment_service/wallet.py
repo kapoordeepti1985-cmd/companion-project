@@ -3,7 +3,8 @@
 * Plans and recharges add money. Per-minute chat and bookings take it.
 * A booking request HOLDS its amount (still in the wallet, but not spendable); the companion accepting it
   CHARGES the hold; declining, expiry or cancelling a request RELEASES it.
-* Companions earn into their own wallet from paid chat (after the platform's commission); admins pay that out.
+* Helpers and companions earn into their own wallet (after the platform's commission) and withdraw it to their
+  bank account when they like; admins can send it too.
 Every change is a compare-and-set on wallets.version, so two requests at once can never spend the same money.
 """
 from __future__ import annotations
@@ -24,6 +25,7 @@ from . import razorpay
 
 log = logging.getLogger("wallet")
 router = APIRouter()
+MIN_WITHDRAW = 10_000   # ₹100: Razorpay charges for each bank transfer
 MIN_RECHARGE, MAX_RECHARGE = 5_000, 10_000_000       # ₹50 to ₹1,00,000
 DEFAULT_RATES = {"chat_rate_min_paise": 500, "chat_rate_max_paise": 5000, "chat_rate_default_paise": 1000}
 
@@ -105,7 +107,7 @@ def my_wallet(user: CurrentUser = Depends(current_user)):
     from .membership import razorpay_live, test_payments_on
     ledger = get_store().select("wallet_ledger", {"user_id": user.user_id}, limit=100)
     on, _ = razorpay_live()
-    return {**balances(user.user_id), "ledger": [jsonable(r, drop=("user_id",)) for r in ledger], "rates": chat_rates(),
+    return {**balances(user.user_id), "ledger": [jsonable(r, drop=("user_id",)) for r in ledger], "rates": chat_rates(), "min_withdraw_paise": MIN_WITHDRAW,
             "razorpay": on, "test_payments": (not on) and test_payments_on()}
 
 
@@ -348,18 +350,38 @@ class PayoutIn(BaseModel):
 def admin_wallet_payout(user_id: uuid.UUID, body: PayoutIn, request: Request, admin: CurrentUser = Depends(require_admin)):
     """Sends a companion's chat earnings (already after the platform fee) from her wallet to her bank account
     through Razorpay. The money leaves the wallet first; if Razorpay refuses, it is put back."""
-    from .main import send_to_bank
     audit.record(admin, "wallet.payout", "user", user_id, body.model_dump(), request)
+    return _to_bank(user_id, body.amount_paise)
+
+
+def _to_bank(user_id, amount: int) -> dict:
+    from .main import send_to_bank
     ref = "w:" + uuid.uuid4().hex
-    left = apply(user_id, -body.amount_paise, 0, "payout", ref, "Sent to your bank account by Razorpay",
-                 need=body.amount_paise, what="This payout")
+    left = apply(user_id, -amount, 0, "payout", ref, "Sent to your bank account by Razorpay", need=amount, what="This payout")
     try:
-        po = send_to_bank(user_id, body.amount_paise, ref, "Saathi chat earnings", ref[2:])
+        po = send_to_bank(user_id, amount, ref, "Your earnings", ref[2:])
+    except razorpay.PayoutUnclear:
+        # Razorpay may have sent it, so putting the money back could pay twice. It stays out of the wallet; if the
+        # transfer failed, Razorpay's webhook puts it back (payout_reversed).
+        log.error("payout %s of %s paise for %s: no clear answer from Razorpay. Check it in the RazorpayX dashboard.", ref, amount, user_id)
+        return {**left, "payout_id": None, "razorpay_status": "checking"}
     except HTTPException:
-        apply(user_id, body.amount_paise, 0, "payout_reversed", ref, "Payout could not be sent: money put back")
+        apply(user_id, amount, 0, "payout_reversed", ref, "Payout could not be sent: money put back")
         raise
     log.info("wallet payout %s for %s: %s", ref, user_id, po.get("id"))
     return {**left, "payout_id": po["id"], "razorpay_status": po.get("status")}
+
+
+@router.post("/wallet/withdraw")
+def withdraw(body: PayoutIn, user: CurrentUser = Depends(current_user)):
+    """A helper sends money from their wallet to their own bank account."""
+    if user.app != "companion" or user.role != "companion":
+        raise HTTPException(403, "Only helpers' earnings can be withdrawn")
+    if not (get_store().get("payout_accounts", {"companion_id": user.user_id}) or {}).get("account_number"):
+        raise HTTPException(409, "Add your bank account first")
+    if body.amount_paise < MIN_WITHDRAW:
+        raise HTTPException(400, f"Withdraw at least {rupees(MIN_WITHDRAW)}")
+    return _to_bank(user.user_id, body.amount_paise)
 
 
 def payout_reversed(ref: str, payout_id: str, reason: str) -> bool:

@@ -351,7 +351,7 @@ function PayoutPanel({ id }) {
   const text = po.status === 'released' ? `Sent to your bank account by Razorpay${po.provider_transfer_id ? ` (reference ${po.provider_transfer_id})` : ''}. It usually arrives within a few hours.`
     : po.on_hold ? 'On hold while a problem report is reviewed.'
       : `Scheduled for after ${when(po.release_after)}.`
-  return <div className="card"><h2>Your payout: {rupees(po.amount_paise)}</h2><p className="small muted" style={{ margin: 0 }}>Your 80% after the 20% platform fee.</p><p className="muted">{text}</p></div>
+  return <div className="card"><h2>Your payout: {rupees(po.amount_paise)}</h2><p className="small muted" style={{ margin: 0 }}>Your share after the platform fee.</p><p className="muted">{text}</p></div>
 }
 
 function Review({ id, name }) {

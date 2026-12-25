@@ -10,6 +10,40 @@ import { TestCard } from './TestCard.jsx'
 import { TransactionList } from './Transactions.jsx'
 import { site } from './site.js'
 
+// helpers and companions: move earnings to their own bank account
+function Withdraw({ w, bankAt, onDone }) {
+  const [bank, err] = useLoad(() => get('/payments/payout-account'))
+  const [v, setV] = useState('')
+  const [done, setDone] = useState('')
+  const act = useAction()
+  if (err) return <Err>{err}</Err>
+  if (!bank) return null
+  const paise = Math.round(Number(v) * 100)
+  const min = w.min_withdraw_paise
+  return (
+    <div className="card stack">
+      <h2 style={{ margin: 0 }}>Withdraw to your bank</h2>
+      {!bank.bank_added ? <p style={{ margin: 0 }}>Add your bank account first, in your <Link to={bankAt}>{bankAt === '/' ? 'dashboard' : 'helper profile'}</Link>.</p>
+        : w.available_paise < min ? <p className="muted" style={{ margin: 0 }}>You can withdraw once you have {rupees(min)} or more.</p> : (
+          <form className="row" onSubmit={(e) => { e.preventDefault(); setDone(''); act.run(async () => {
+            const r = await post('/wallet/withdraw', { amount_paise: paise })
+            setDone(r.razorpay_status === 'checking'
+              ? `Your withdrawal of ${rupees(paise)} is being checked with the bank. If it doesn't go through, the money comes back to your wallet.`
+              : `${rupees(paise)} is on its way to ••••${bank.account_last4}. It usually arrives within a few hours.`)
+            setV(''); onDone()
+          }) }}>
+            <label>Amount (₹)<input type="number" required min={min / 100} max={w.available_paise / 100} step="0.01" value={v} onChange={(e) => setV(e.target.value)} style={{ width: 160 }} /></label>
+            <button type="button" className="ghost" onClick={() => setV(String(w.available_paise / 100))}>All of it</button>
+            <button disabled={act.busy || !(paise >= min && paise <= w.available_paise)}>{act.busy ? 'Sending…' : 'Withdraw'}</button>
+            <span className="small muted">To {bank.holder_name}, ••••{bank.account_last4}</span>
+          </form>
+        )}
+      {done && <p className="ok" style={{ margin: 0 }}>{done}</p>}
+      <Err>{act.error}</Err>
+    </div>
+  )
+}
+
 const PACKS = [5000, 10000, 20000, 50000, 100000, 200000, 500000]
 export const CHAT_PACKS = [5000, 10000, 20000, 50000]   // ₹50, ₹100, ₹200, ₹500: asked when starting a chat
 export const LEDGER = {
@@ -40,7 +74,7 @@ export function Ledger({ rows }) {
   )
 }
 
-export default function Wallet() {
+export default function Wallet({ bankAt = '/helper-profile' }) {
   const { user } = useAuth()
   const [params] = useSearchParams()
   const [w, err, reload] = useLoad(() => get('/wallet/me'))
@@ -71,10 +105,11 @@ export default function Wallet() {
         <div><span className="muted small">{isCompanion ? 'Your earnings' : 'Available'}</span><b className="wallet-big">{rupees(w.available_paise) || '₹0'}</b></div>
         {w.held_paise > 0 && <div><span className="muted small">Held for booking requests</span><b>{rupees(w.held_paise)}</b><span className="small muted">Paid if accepted, returned if not</span></div>}
         {!isCompanion && <div className="muted small" style={{ maxWidth: 360 }}>Chat is paid per minute at each companion's rate. A booking request holds rate × hours; it is paid when she accepts and returned if she declines or doesn't answer within 24 hours.</div>}
-        {isCompanion && <div className="muted small" style={{ maxWidth: 360 }}>Your share of paid chats comes here. Razorpay sends it to your bank account; every payout is listed here.</div>}
+        {isCompanion && <div className="muted small" style={{ maxWidth: 360 }}>Your share of each completed job comes here. Withdraw it to your bank account whenever you like.</div>}
       </div>
       {need > 0 && <p className="need-plan">You need {rupees(need)} more. Choose an amount below.</p>}
       {done && <p className="card ok">{done} {params.get('back') && <Link to={params.get('back')}><b>← Go back</b></Link>}</p>}
+      {isCompanion && <Withdraw w={w} bankAt={bankAt} onDone={reload} />}
       {!isCompanion && (
         <div className="card stack">
           <h2 style={{ margin: 0 }}>Recharge</h2>

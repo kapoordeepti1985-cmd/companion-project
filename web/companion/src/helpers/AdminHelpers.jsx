@@ -57,7 +57,7 @@ export function ServicesTab() {
     <div className="stack">
       <div className="card stack">
         <b>Our margin</b>
-        <p className="small muted" style={{ margin: 0 }}>The share of every task price the platform keeps. The helper gets the rest. A change applies to new bookings; bookings already made keep the margin they were booked with.</p>
+        <p className="small muted" style={{ margin: 0 }}>Our commission: the share of every task price the platform keeps when a job is completed. The helper gets the rest. A change applies to new bookings; bookings already made keep the margin they were booked with.</p>
         <div className="row">
           <input type="number" min={0} max={60} value={m} onChange={(e) => setMargin(Math.max(0, Math.min(60, +e.target.value)))} style={{ width: 90 }} /> %
           <button disabled={act.busy || m === d.margin_percent} onClick={() => act.run(async () => { await put('/admin/task-settings', { margin_percent: m }); setMargin(null); reload() })}>Save margin</button>
@@ -65,7 +65,8 @@ export function ServicesTab() {
         </div>
       </div>
       <div className="card">
-        <div className="spread"><b>Services and prices</b><button className="small" onClick={() => setEdit({ ...BLANK, isNew: true })}>Add a service</button></div>
+        <div className="spread"><b>Services and standard prices</b><button className="small" onClick={() => setEdit({ ...BLANK, isNew: true })}>Add a service</button></div>
+        <p className="small muted">Helpers set their own charges. The standard price is what we suggest to them, what the website shows as "around", and what is charged for business shifts or when no helper near the customer offers the service.</p>
         <table><thead><tr><th>Service</th><th>Category</th><th>Price</th><th>Helper gets</th><th /></tr></thead>
           <tbody>{d.services.map((s) => (
             <tr key={s.slug} style={s.active ? undefined : { opacity: 0.5 }}>
@@ -203,7 +204,7 @@ export function TasksTab() {
             <p style={{ margin: 0 }}>{when(open.starts_at)} · {[open.address, open.area, open.city, open.pincode].filter(Boolean).join(', ')}</p>
             {open.details && <p style={{ margin: 0 }}>{open.details}</p>}
             {open.dispute_reason && <p className="warn" style={{ margin: 0 }}>Problem: {open.dispute_reason}</p>}
-            <p style={{ margin: 0 }}>Helpers: {open.helpers.length ? open.helpers.map((h) => `${h.name} (${h.status}${h.finish_note ? `: ${h.finish_note}` : ''})`).join('; ') : 'none yet'}</p>
+            <p style={{ margin: 0 }}>{open.chosen_name && !open.helpers.length && `Asked: ${open.chosen_name}. `}Helpers: {open.helpers.length ? open.helpers.map((h) => `${h.name} (${h.status}${h.finish_note ? `: ${h.finish_note}` : ''})`).join('; ') : 'none yet'}</p>
             <div className="row">
               {['done', 'disputed'].includes(open.status) && <button disabled={act.busy} onClick={() => window.confirm('Pay the helpers for this task?') && act.run(async () => { await post(`/admin/tasks/${open.task_id}/resolve`, { outcome: 'pay_helpers' }); setOpen(null); reload() })}>Pay the helpers</button>}
               {['assigned', 'in_progress', 'done', 'disputed'].includes(open.status) && <button className="ghost" disabled={act.busy} onClick={() => window.confirm(`Refund the full ${rupees(open.amount_paise)} to the customer? The helpers get nothing.`) && act.run(async () => { await post(`/admin/tasks/${open.task_id}/resolve`, { outcome: 'refund_customer' }); setOpen(null); reload() })}>Refund the customer</button>}

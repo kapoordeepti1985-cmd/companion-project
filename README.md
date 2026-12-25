@@ -262,7 +262,7 @@ Browsers allow the camera only on `https://` addresses (or `localhost`), so a pu
 Every rupee goes through the payment gateway (Razorpay); nobody sends money by hand.
 
 1. The person pays from the wallet (topped up through Razorpay) or in the Razorpay checkout.
-2. The platform keeps `COMMISSION_PERCENT` (**20%**) of each booking and each paid chat minute. The companion's 80% waits
+2. The platform keeps `COMMISSION_PERCENT` (**10%**) of each booking and each paid chat minute. The companion's share waits
    `PAYOUT_HOLD_HOURS` (24 by default) after the booking ends, in case of a problem report.
 3. Each companion adds her bank account (name, account number, IFSC) in Dashboard → Payments. The number is stored
    encrypted and only the last 4 digits are ever shown.

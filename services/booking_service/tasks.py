@@ -1,6 +1,10 @@
 """Helper marketplace (companion app): customers book everyday help (errands, elder company, pets, events, tech
 setup…) or, for a business, several helpers for a shift; verified helpers near them take the task.
 
+A customer picks one helper near them, at the price that helper set (helper_prices), and that helper accepts or
+declines; no answer in BOOKING_ACCEPT_HOURS returns the money. When nobody near them offers the service, and for
+business shifts, the task goes to every matching helper at the standard price from Admin instead.
+
 Money, all through the wallet:
   * booking holds the whole price in the customer's wallet (nothing is paid yet)
   * the helper starts with the customer's 4-digit code and finishes with a short report
@@ -17,6 +21,7 @@ import datetime as dt
 import logging
 import re
 import secrets
+import time
 import uuid
 from zoneinfo import ZoneInfo
 
@@ -26,6 +31,7 @@ from pydantic import BaseModel, Field
 from common import audit, features, internal, pincodes
 from common.config import settings
 from common.security import CurrentUser, current_user, require_admin
+from common.request_context import site as current_site
 from common.store import get_store
 from common.textsafety import mask_contacts
 from common.web import jsonable, new_id, now
@@ -35,6 +41,8 @@ log = logging.getLogger("tasks")
 TZ = ZoneInfo(settings.app_tz)
 APP = "companion"
 OTP_TRIES = 5   # wrong start codes before the code is changed
+MIN_PRICE, MAX_PRICE = 1_000, 10_000_000   # what a helper can charge: ₹10 to ₹1,00,000
+TOP_MIN_RATINGS = 3   # ratings needed to be shown as top rated, so one friend's 5 stars isn't enough
 LIVE = ("open", "assigned", "in_progress", "done", "disputed")
 CATEGORIES = {"home": "Home and errands", "care": "Care and company", "pets": "Pets", "events": "Events",
               "tech": "Tech and study", "business": "For business"}
@@ -155,6 +163,26 @@ def _helper(user_id) -> dict | None:
     return get_store().get("helper_profiles", {"user_id": user_id})
 
 
+def _prices(user_id) -> dict:
+    return {r["service_slug"]: r["price_paise"] for r in get_store().select("helper_prices", {"user_id": user_id})}
+
+
+def _can_do(h: dict | None, item: dict) -> bool:
+    """Approved, offers this service, and cleared for it when it needs a care badge."""
+    return bool(h) and h["status"] == "approved" and item["slug"] in (h.get("skills") or set()) \
+        and (not item.get("needs_badge") or item["slug"] in (h.get("badges") or set()))
+
+
+def _rank(h: dict) -> tuple:
+    """Best first. Each helper starts with five 4-star ratings, so 4.9 from 40 people beats 5.0 from one."""
+    n = h.get("rating_count") or 0
+    return ((h.get("rating_sum") or 0) + 20) / (n + 5), h.get("tasks_done") or 0
+
+
+def _first_name(profile: dict | None) -> str:
+    return ((profile or {}).get("display_name") or "Helper").split()[0]
+
+
 def _trust(h: dict | None, profile: dict | None) -> dict:
     """What a customer sees about a helper: verified, tasks done, rating, care badges."""
     h, profile = h or {}, profile or {}
@@ -172,7 +200,7 @@ def _trust(h: dict | None, profile: dict | None) -> dict:
 def _task_out(t: dict, user: CurrentUser | None = None) -> dict:
     out = jsonable(t)
     asg = _assignments(t["task_id"])
-    names = _names([a["helper_id"] for a in asg] + [t["customer_id"]])
+    names = _names([a["helper_id"] for a in asg] + [t["customer_id"], t.get("chosen_helper")])
     me_customer = bool(user and user.user_id == t["customer_id"])
     helpers = []
     for a in asg:
@@ -183,11 +211,16 @@ def _task_out(t: dict, user: CurrentUser | None = None) -> dict:
                "finish_note": a.get("finish_note"), **_trust(_helper(a["helper_id"]), names.get(str(a["helper_id"])))}
         if me_customer and a["status"] == "assigned":
             row["start_otp"] = a["start_otp"]   # the customer reads it out when the helper arrives
+        if me_customer and t["status"] == "completed":
+            row["my_rating"] = (get_store().get("task_reviews", {"task_id": t["task_id"], "helper_id": a["helper_id"]}) or {}).get("rating")
         if not me_customer and user and user.user_id != a["helper_id"]:
             row.pop("share_paise", None)
         helpers.append(row)
     out["helpers"] = helpers
     out["slots_left"] = max(0, (t["helpers_needed"] or 1) - len(helpers))
+    if t.get("chosen_helper"):
+        out["chosen_name"] = _first_name(names.get(str(t["chosen_helper"])))
+        out["for_me"] = bool(user and user.user_id == t["chosen_helper"])
     out["customer_name"] = (names.get(str(t["customer_id"])) or {}).get("display_name")
     out["category_name"] = CATEGORIES.get((get_store().get("service_items", {"slug": t["service_slug"]}) or {}).get("category"))
     if user and not me_customer and not user.admin:
@@ -241,6 +274,8 @@ class TaskIn(BaseModel):
     pincode: str = Field(pattern=r"^\d{6}$")
     company_name: str = Field("", max_length=120)
     gstin: str = Field("", max_length=15)
+    helper_id: uuid.UUID | None = None                   # the helper the customer picked
+    unit_price_paise: int | None = Field(None, ge=0)     # the price they were shown, to catch a change in between
 
 
 def price(item: dict, hours: int, helpers: int) -> tuple[int, int]:
@@ -276,6 +311,17 @@ def book_task(body: TaskIn, user: CurrentUser = Depends(_companion_app)):
         raise HTTPException(400, f"Book at least {settings.booking_lead_hours} hours ahead")
     if starts_at > now() + dt.timedelta(days=settings.booking_max_days_ahead):
         raise HTTPException(400, f"Book at most {settings.booking_max_days_ahead} days ahead")
+    chosen = None
+    if body.helper_id:
+        if shift:
+            raise HTTPException(400, "Business shifts go to every matching helper; you can't pick one")
+        chosen = _helper(body.helper_id)
+        if body.helper_id == user.user_id or not _can_do(chosen, item) or \
+                not _near(chosen, {"pincode": body.pincode, "city": pin.get("district") or pin.get("city")}):
+            raise HTTPException(409, "This helper isn't available for this service at your pincode. Please pick another one.")
+        item = {**item, "price_paise": _prices(body.helper_id).get(item["slug"]) or item["price_paise"]}
+    if body.unit_price_paise is not None and body.unit_price_paise != item["price_paise"]:
+        raise HTTPException(409, f"The price just changed to ₹{item['price_paise'] / 100:,.0f}. Please check it and book again.")
     hours = body.hours if item["price_type"] == "hourly" else 0
     amount, fee = price(item, hours, body.helpers)
     task_id = new_id()
@@ -296,11 +342,17 @@ def book_task(body: TaskIn, user: CurrentUser = Depends(_companion_app)):
            "price_type": item["price_type"], "unit_price_paise": item["price_paise"], "amount_paise": amount,
            "margin_percent": margin_percent(), "fee_paise": fee, "status": "open",
            "company_name": body.company_name.strip() or None, "gstin": body.gstin.upper() or None,
+           "chosen_helper": body.helper_id,
+           "respond_by": min(t + dt.timedelta(hours=settings.booking_accept_hours), starts_at) if chosen else None,
            "created_at": t, "updated_at": t}
     s = get_store()
     s.insert("tasks", row)
     s.insert("tasks_by_customer", {"customer_id": user.user_id, "created_at": t, "task_id": task_id})
-    _notify(user.user_id, "task_booked", {"task_id": str(task_id), "title": item["name"], "amount_paise": amount})
+    _notify(user.user_id, "task_requested" if chosen else "task_booked",
+            {"task_id": str(task_id), "title": item["name"], "amount_paise": amount, "hours": settings.booking_accept_hours})
+    if chosen:
+        _notify(body.helper_id, "task_request", {"task_id": str(task_id), "title": item["name"],
+                                                 "amount_paise": _slot_share(row), "hours": settings.booking_accept_hours})
     return _task_out(s.get("tasks", {"task_id": task_id}), user)
 
 
@@ -334,7 +386,8 @@ def my_tasks(user: CurrentUser = Depends(_companion_app)):
 @router.get("/tasks/{task_id}")
 def task_detail(task_id: uuid.UUID, user: CurrentUser = Depends(_companion_app)):
     t = _get(task_id)
-    if user.role == "companion" and t["status"] == "open" and user.user_id != t["customer_id"]:
+    if user.role == "companion" and t["status"] == "open" and user.user_id != t["customer_id"] \
+            and t.get("chosen_helper") in (None, user.user_id):
         return _task_out(t, user)   # an open task on the job board: area only, no address
     return _task_out(_mine(task_id, user), user)
 
@@ -413,7 +466,7 @@ def cancel(task_id: uuid.UUID, body: ReasonIn = ReasonIn(), user: CurrentUser = 
     return _task_out(_cancel(t, user.user_id, body.reason, full=False), user)
 
 
-def _cancel(t: dict, by, reason: str, full: bool) -> dict:
+def _cancel(t: dict, by, reason: str, full: bool, tell: str = "task_cancelled") -> dict:
     was = t["status"]
     t = _set_status(t, {"open", "assigned"}, "cancelled", {"cancel_reason": reason or None, "cancelled_by": by})
     takers = [a for a in _assignments(t["task_id"]) if a["status"] == "assigned"]
@@ -446,7 +499,9 @@ def _cancel(t: dict, by, reason: str, full: bool) -> dict:
                           {"amount_paise": refund, "kind": "refund", "ref": f"task:{t['task_id']}",
                            "note": f"Cancelled late: {t['service_name']}"})
     get_store().update("tasks", {"task_id": t["task_id"]}, {"refund_paise": refund})
-    _notify(t["customer_id"], "task_cancelled", {"task_id": str(t["task_id"]), "title": t["service_name"], "amount_paise": refund})
+    _notify(t["customer_id"], tell, {"task_id": str(t["task_id"]), "title": t["service_name"], "amount_paise": refund})
+    if t.get("chosen_helper") and was == "open" and by != t["chosen_helper"]:
+        _notify(t["chosen_helper"], "task_cancelled_helper", {"task_id": str(t["task_id"]), "title": t["service_name"]})
     for a in takers:
         _notify(a["helper_id"], "task_cancelled_helper", {"task_id": str(t["task_id"]), "title": t["service_name"]})
     return get_store().get("tasks", {"task_id": t["task_id"]})
@@ -483,6 +538,7 @@ def review(task_id: uuid.UUID, body: ReviewIn, user: CurrentUser = Depends(_comp
 
 class HelperIn(BaseModel):
     skills: list[str] = Field(min_length=1, max_length=30)
+    prices: dict[str, int] | None = None   # {service: paise}, what they charge; None = leave as it is
     pincode: str = Field(pattern=r"^\d{6}$")
     college: str = Field("", max_length=120)
     about: str = Field("", max_length=600)
@@ -499,18 +555,25 @@ def my_helper_profile(user: CurrentUser = Depends(_helper_app)):
     h = _helper(user.user_id)
     prof = _names([user.user_id]).get(str(user.user_id), {})
     return {"profile": jsonable(h) if h else None, "trust": _trust(h, prof),
-            "selfie_verified": bool(prof.get("is_verified")), "services": [_service_out(r) for r in _services()]}
+            "selfie_verified": bool(prof.get("is_verified")), "services": [_service_out(r) for r in _services()],
+            "prices": _prices(user.user_id), "margin_percent": margin_percent()}
 
 
 @router.put("/helpers/me", dependencies=[Depends(features.needs("helper_signup"))])
 def save_helper_profile(body: HelperIn, user: CurrentUser = Depends(_helper_app)):
-    known = {r["slug"] for r in _services()}
+    items = {r["slug"]: r for r in _services()}
+    known = set(items)
     skills = {x for x in body.skills if x in known}
     if not skills:
         raise HTTPException(400, "Pick at least one service you can do")
     pin = pincodes.lookup(body.pincode)
     if not pin:
         raise HTTPException(400, "We couldn't find that pincode")
+    # their own price for each service they offer; business shifts always pay the standard rate
+    prices = {k: v for k, v in (body.prices or {}).items() if k in skills and not items[k].get("for_business")}
+    for k, v in prices.items():
+        if not MIN_PRICE <= v <= MAX_PRICE:
+            raise HTTPException(400, f"Your charge for {items[k]['name']} must be between ₹10 and ₹1,00,000")
     s = get_store()
     h = _helper(user.user_id)
     vals = {"skills": skills, "pincode": body.pincode, "city": pin.get("district") or pin.get("city"), "state": pin["state"],
@@ -520,12 +583,71 @@ def save_helper_profile(body: HelperIn, user: CurrentUser = Depends(_helper_app)
     else:
         s.insert("helper_profiles", {"user_id": user.user_id, "status": "pending", "badges": set(), "tasks_done": 0,
                                      "rating_sum": 0, "rating_count": 0, "applied_at": now(), **vals})
+    if body.prices is not None:   # new bookings only: a booking keeps the price it was made with
+        for old in _prices(user.user_id):
+            if old not in prices:
+                s.delete("helper_prices", {"user_id": user.user_id, "service_slug": old})
+        for k, v in prices.items():
+            s.insert("helper_prices", {"user_id": user.user_id, "service_slug": k, "price_paise": v, "updated_at": now()})
     return my_helper_profile(user)
 
 
 def _near(h: dict, t: dict) -> bool:
     """Same district, or the same first three digits of the pincode (the same sorting district)."""
     return bool(h.get("pincode")) and (t["pincode"][:3] == h["pincode"][:3] or (t.get("city") and t["city"] == h.get("city")))
+
+
+@router.get("/helpers/for/{slug}")
+def helpers_for(slug: str, pincode: str, user: CurrentUser = Depends(_companion_app)):
+    """Helpers near a pincode who do this service, with each one's own price. Best rated first."""
+    features.require("task_booking")
+    item = _service(slug)
+    pin = pincodes.lookup(pincode)
+    if not pin:
+        raise HTTPException(400, "We couldn't find that pincode")
+    where = {"pincode": pincode, "city": pin.get("district") or pin.get("city")}
+    if item.get("for_business"):
+        return []
+    found = [h for h in get_store().scan("helper_profiles", limit=20000)
+             if h["user_id"] != user.user_id and _can_do(h, item) and _near(h, where)]
+    found = sorted(found, key=_rank, reverse=True)[:50]
+    names = _names([h["user_id"] for h in found])
+    return [{**_trust(h, names.get(str(h["user_id"]))), "name": _first_name(names.get(str(h["user_id"]))),
+             "helper_id": str(h["user_id"]), "about": h.get("about"), "city": h.get("city"),
+             "price_paise": _prices(h["user_id"]).get(slug) or item["price_paise"], "price_type": item["price_type"]}
+            for h in found if str(h["user_id"]) in names]
+
+
+_top_cache: dict = {}
+
+
+@router.get("/helpers/top")
+def top_helpers():
+    """Public, for the front page: the best rated helpers. First name and city only, and no photo; test accounts
+    are left out on the live website, so nobody is shown who isn't real."""
+    if not features.on("task_booking") or not features.on("trust_score"):
+        return []
+    key = current_site.get()
+    hit = _top_cache.get(key)
+    if hit and hit[0] > time.monotonic():
+        return hit[1]
+    items = {r["slug"]: r for r in _services()}
+    rows = [h for h in get_store().scan("helper_profiles", limit=20000)
+            if h["status"] == "approved" and (h.get("rating_count") or 0) >= TOP_MIN_RATINGS
+            and (h.get("rating_sum") or 0) >= 4 * h["rating_count"]]
+    rows = sorted(rows, key=_rank, reverse=True)[:24]
+    names, out = _names([h["user_id"] for h in rows]), []
+    for h in rows:
+        p = names.get(str(h["user_id"]))
+        does = [items[k] for k in sorted(h.get("skills") or []) if k in items and not items[k].get("for_business") and _can_do(h, items[k])]
+        if not p or not does or (settings.production and p.get("is_fake")):
+            continue
+        out.append({"helper_id": str(h["user_id"]), "name": _first_name(p), "city": h.get("city"),
+                    "rating": round(h["rating_sum"] / h["rating_count"], 1), "ratings": h["rating_count"],
+                    "tasks_done": h.get("tasks_done") or 0, "services": [{"slug": i["slug"], "name": i["name"]} for i in does[:3]]})
+    out = out[:8]
+    _top_cache[key] = (time.monotonic() + 60, out)
+    return out
 
 
 @router.get("/tasks/jobs/open")
@@ -539,6 +661,10 @@ def job_board(user: CurrentUser = Depends(_helper_app)):
     for t in get_store().scan("tasks", limit=20000):
         if t["status"] not in ("open", "assigned") or t["starts_at"] < now():
             continue
+        if t.get("chosen_helper"):   # a customer picked one helper: only that helper sees the request
+            if t["chosen_helper"] == user.user_id and t["status"] == "open" and t["respond_by"] > now():
+                jobs.append(_task_out(t, user))
+            continue
         item = items.get(t["service_slug"]) or {}
         if t["service_slug"] not in (h.get("skills") or set()):
             continue
@@ -550,7 +676,7 @@ def job_board(user: CurrentUser = Depends(_helper_app)):
         if any(a["helper_id"] == user.user_id for a in asg) or len(asg) >= (t["helpers_needed"] or 1):
             continue
         jobs.append(_task_out(t, user))
-    jobs.sort(key=lambda j: j["starts_at"])
+    jobs.sort(key=lambda j: (not j.get("for_me"), j["starts_at"]))
     return {"approved": True, "status": "approved", "jobs": jobs}
 
 
@@ -576,8 +702,13 @@ def take(task_id: uuid.UUID, user: CurrentUser = Depends(_helper_app)):
     t = _get(task_id)
     if t["status"] not in ("open", "assigned") or t["starts_at"] < now():
         raise HTTPException(409, "This task is no longer open")
+    if t.get("chosen_helper"):
+        if t["chosen_helper"] != user.user_id:
+            raise HTTPException(403, "The customer asked for another helper")
+        if t["respond_by"] < now():
+            raise HTTPException(409, "The time to accept this request is over")
     item = get_store().get("service_items", {"slug": t["service_slug"]}) or {}
-    if t["service_slug"] not in (h.get("skills") or set()) or \
+    if (not t.get("chosen_helper") and t["service_slug"] not in (h.get("skills") or set())) or \
             (item.get("needs_badge") and t["service_slug"] not in (h.get("badges") or set())):
         raise HTTPException(403, "This task needs a skill or badge you don't have yet")
     s = get_store()
@@ -620,9 +751,24 @@ def leave(task_id: uuid.UUID, body: ReasonIn = ReasonIn(), user: CurrentUser = D
         raise HTTPException(409, "You can step back only before you start")
     t = _get(task_id)
     s.update("task_assignments", {"task_id": task_id, "helper_id": user.user_id}, {"status": "left", "finish_note": body.reason or None})
+    if t.get("chosen_helper"):   # booked with this helper at this helper's price: the money goes back in full
+        _cancel(t, user.user_id, "The helper can't make it", full=True, tell="task_declined")
+        return {"ok": True}
     if t["status"] == "assigned":
         s.update("tasks", {"task_id": task_id}, {"status": "open", "updated_at": now()}, if_={"status": "assigned"})
     _notify(t["customer_id"], "task_helper_left", {"task_id": str(task_id), "title": t["service_name"]})
+    return {"ok": True}
+
+
+@router.post("/tasks/{task_id}/decline")
+def decline(task_id: uuid.UUID, user: CurrentUser = Depends(_helper_app)):
+    """The helper the customer picked says no: the held money goes back in full."""
+    t = _get(task_id)
+    if t.get("chosen_helper") != user.user_id:
+        raise HTTPException(404, "Task not found")
+    if t["status"] != "open":
+        raise HTTPException(409, "This request is no longer waiting for an answer")
+    _cancel(t, user.user_id, "The helper isn't free", full=True, tell="task_declined")
     return {"ok": True}
 
 
@@ -688,7 +834,7 @@ def sweep() -> dict:
     s, n_exp, n_done = get_store(), 0, 0
     for t in s.scan("tasks", limit=200000):
         try:
-            if t["status"] == "open" and t["starts_at"] < now():
+            if t["status"] == "open" and (t.get("respond_by") or t["starts_at"]) < now():
                 live = [a for a in _assignments(t["task_id"]) if a["status"] != "left"]
                 if live:   # a shift with some places filled goes ahead with those helpers
                     s.update("tasks", {"task_id": t["task_id"]}, {"status": "assigned"}, if_={"status": "open"})
@@ -697,7 +843,7 @@ def sweep() -> dict:
                 internal.post(settings.payment_url, "/internal/wallet/release",
                               {"ref": f"task:{t['task_id']}", "note": f"No helper was free: {t['service_name']}"})
                 s.update("tasks", {"task_id": t["task_id"]}, {"refund_paise": t["amount_paise"]})
-                _notify(t["customer_id"], "task_expired", {"task_id": str(t["task_id"]), "title": t["service_name"],
+                _notify(t["customer_id"], "task_declined" if t.get("chosen_helper") else "task_expired", {"task_id": str(t["task_id"]), "title": t["service_name"],
                                                            "amount_paise": t["amount_paise"]})
                 n_exp += 1
             elif t["status"] == "done" and t.get("done_at") and \

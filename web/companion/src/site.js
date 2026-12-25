@@ -6,7 +6,7 @@ import { DEMO_PROFILES } from '@shared/site/demo-profiles.js'
 // Everything on Saathi's public website. Change the words here.
 // Cities match the starter list in services/profile_service/main.py.
 // Platform fee in percent. Must equal COMMISSION_PERCENT on the server (services/tests/test_fee.py checks).
-const PLATFORM_FEE_PCT = 20
+const PLATFORM_FEE_PCT = 10
 
 const CITIES = ['Delhi', 'Noida', 'Gurugram', 'Ghaziabad', 'Mumbai', 'Pune', 'Bengaluru', 'Hyderabad',
   'Chennai', 'Kolkata', 'Ahmedabad', 'Jaipur', 'Lucknow', 'Chandigarh', 'Indore', 'Kochi']
@@ -182,7 +182,7 @@ export const site = {
   },
 
   join: {
-    banner: { kicker: 'Free to join · Paid to your bank', title: 'Earn by being good company', text: 'Set your own hourly rate and free times. Meet people for coffee, walks, events and more, always in public. Keep 80% of every booking.', photo: P.monumentPair },
+    banner: { kicker: 'Free to join · Paid to your bank', title: 'Earn by being good company', text: `Set your own hourly rate and free times. Meet people for coffee, walks, events and more, always in public. Keep ${100 - PLATFORM_FEE_PCT}% of every booking.`, photo: P.monumentPair },
     title: 'Earn by being good company',
     photo: P.friendsLawn,
     lead: 'Set your own rate and hours. Meet people for coffee, walks, events and more, always in public, always platonic.',
@@ -205,7 +205,7 @@ export const site = {
     pay: [
       'The person booking pays Saathi online, through our payment gateway, after you accept. You never handle cash or chase payments.',
       'After the booking ends, your share is held for a short time in case of a problem report, then Razorpay sends it to your bank account.',
-      'Saathi keeps 20% of each completed booking. The other 80% is yours.',
+      `Saathi keeps ${PLATFORM_FEE_PCT}% of each completed booking. The other ${100 - PLATFORM_FEE_PCT}% is yours.`,
       'If someone cancels late, you still get part of the booking. If you cancel, the person gets a full refund.',
     ],
     rules: [

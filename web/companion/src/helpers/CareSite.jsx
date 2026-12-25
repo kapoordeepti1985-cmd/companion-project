@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import SiteLayout, { CtaBand, PageHead, useMeta } from '@shared/site/Layout.jsx'
 import { careHome as c, carePlans } from './content.js'
-import { ServiceCard, useCatalogue } from './HelperSite.jsx'
+import { ServiceCard, TopHelpers, useCatalogue } from './HelperSite.jsx'
 import LeadForm from './LeadForm.jsx'
 import './helpers.css'
 
@@ -122,6 +122,8 @@ function Home({ site }) {
           </div>
         </section>
       )}
+
+      <TopHelpers />
 
       <section className="lp-sec lp-alt" id="how">
         <div className="lp-wrap">

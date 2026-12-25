@@ -449,7 +449,7 @@ def history(user: CurrentUser = Depends(current_user)):
 
 
 # ---------------- companion bank account and payouts (Razorpay) ----------------
-# The platform keeps COMMISSION_PERCENT (20%) of each booking and chat minute; the rest is sent by Razorpay
+# The platform keeps COMMISSION_PERCENT of each booking and chat minute; the rest is sent by Razorpay
 # (RazorpayX payouts) straight to the companion's bank account. No money is sent by hand.
 
 IFSC_RE = re.compile(r"^[A-Z]{4}0[A-Z0-9]{6}$")

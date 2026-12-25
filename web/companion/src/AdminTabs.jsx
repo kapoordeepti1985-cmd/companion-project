@@ -63,7 +63,7 @@ function Payouts() {
   const due = rows.filter((r) => r.due && r.bank?.bank_added)
   return (
     <div className="card">
-      <p className="small muted">Each payout is the companion's share (the booking minus the 20% platform fee). Razorpay (RazorpayX) sends it to her bank account; nobody sends money by hand. A payout becomes due when the hold time after the booking is over and there is no dispute.</p>
+      <p className="small muted">Each payout is the companion's share (the booking minus the platform fee). Razorpay (RazorpayX) sends it to her bank account; nobody sends money by hand. A payout becomes due when the hold time after the booking is over and there is no dispute.</p>
       {due.length > 0 && <button disabled={act.busy} onClick={() => window.confirm(`Send ${due.length} due payout(s) through Razorpay?`) && act.run(async () => {
         const r = await post('/admin/payouts/send-due'); setMsg(`Sent ${r.sent.length}${r.skipped.length ? `, skipped ${r.skipped.length}: ${r.skipped.map((x) => x.reason).join('; ')}` : ''}`); reload()
       })}>Send all due payouts ({due.length})</button>}

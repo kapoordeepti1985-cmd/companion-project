@@ -113,7 +113,7 @@ class Settings:
 
         # payments (companion app)
         self.payment_provider = e("PAYMENT_PROVIDER", "razorpay")  # 'razorpay', or 'mock' = always test payments (local only)
-        self.commission_percent = float(e("COMMISSION_PERCENT", "20"))   # platform fee; the website text says 20%
+        self.commission_percent = float(e("COMMISSION_PERCENT", "10"))   # platform fee; the website text (site.js) says the same
         self.payment_window_minutes = int(e("PAYMENT_WINDOW_MINUTES", "120"))
         self.payout_hold_hours = int(e("PAYOUT_HOLD_HOURS", "24"))
         # Razorpay keys. Admins switch between test and live, and turn Razorpay on or off, from the Admin page.

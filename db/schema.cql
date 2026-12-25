@@ -1178,6 +1178,14 @@ CREATE TABLE IF NOT EXISTS helper_profiles (       -- a person who does tasks (r
   decided_at      timestamp
 );
 
+CREATE TABLE IF NOT EXISTS helper_prices (         -- what each helper charges for a service (no row = the standard price)
+  user_id       uuid,
+  service_slug  text,
+  price_paise   bigint,    -- per hour or per task, as the service's price_type says
+  updated_at    timestamp,
+  PRIMARY KEY (user_id, service_slug)
+);
+
 CREATE TABLE IF NOT EXISTS tasks (                 -- one booking: a household task or a business shift
   task_id          uuid PRIMARY KEY,
   customer_id      uuid,
@@ -1204,6 +1212,8 @@ CREATE TABLE IF NOT EXISTS tasks (                 -- one booking: a household t
   status           text,      -- 'open' | 'assigned' | 'in_progress' | 'done' | 'completed' | 'cancelled' | 'expired' | 'disputed'
   company_name     text,
   gstin            text,
+  chosen_helper    uuid,      -- the helper the customer picked, at that helper's price; blank = any helper, standard price
+  respond_by       timestamp, -- the chosen helper must answer by then, or the money goes back
   cancel_reason    text,
   cancelled_by     uuid,
   refund_paise     bigint,

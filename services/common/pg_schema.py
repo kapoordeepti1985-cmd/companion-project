@@ -154,7 +154,9 @@ FOREIGN_KEYS = [
     ("favorites", ("user_id",), *U, "CASCADE"),
     ("deletion_requests", ("user_id",), *U, "CASCADE"),
     ("helper_profiles", ("user_id",), *U, "CASCADE"),
+    ("helper_prices", ("user_id",), *U, "CASCADE"),
     ("tasks", ("customer_id",), *U, "RESTRICT"),
+    ("tasks", ("chosen_helper",), *U, "RESTRICT"),
     ("tasks_by_customer", ("task_id",), "tasks", ("task_id",), "CASCADE"),
     ("task_assignments", ("task_id",), "tasks", ("task_id",), "CASCADE"),
     ("task_assignments", ("helper_id",), *U, "RESTRICT"),
@@ -208,6 +210,7 @@ CHECKS = [
     ("task_settings", "task_settings_ck", "margin_percent BETWEEN 0 AND 60"),
     ("service_items", "service_items_ck", "price_paise >= 0 AND price_type IN ('fixed','hourly')"),
     ("helper_profiles", "helper_profiles_ck", "status IN ('pending','approved','rejected','paused')"),
+    ("helper_prices", "helper_prices_ck", "price_paise > 0"),
     ("tasks", "tasks_ck", "amount_paise > 0 AND fee_paise >= 0 AND fee_paise <= amount_paise AND kind IN ('task','shift') AND "
                           "status IN ('open','assigned','in_progress','done','completed','cancelled','expired','disputed')"),
     ("task_assignments", "task_assignments_ck", "status IN ('assigned','started','finished','paid','left')"),

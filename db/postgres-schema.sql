@@ -1873,6 +1873,18 @@ ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS decided_by uuid;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS decided_at timestamptz;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
+CREATE TABLE IF NOT EXISTS helper_prices (
+  user_id uuid NOT NULL,
+  service_slug text NOT NULL,
+  price_paise bigint,
+  updated_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT helper_prices_pkey PRIMARY KEY (user_id, service_slug)
+);
+ALTER TABLE helper_prices ADD COLUMN IF NOT EXISTS price_paise bigint;
+ALTER TABLE helper_prices ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+ALTER TABLE helper_prices ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
 CREATE TABLE IF NOT EXISTS tasks (
   task_id uuid NOT NULL,
   customer_id uuid,
@@ -1899,6 +1911,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   status text,
   company_name text,
   gstin text,
+  chosen_helper uuid,
+  respond_by timestamptz,
   cancel_reason text,
   cancelled_by uuid,
   refund_paise bigint,
@@ -1934,6 +1948,8 @@ ALTER TABLE tasks ADD COLUMN IF NOT EXISTS fee_paise bigint;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS status text;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS company_name text;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS gstin text;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS chosen_helper uuid;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS respond_by timestamptz;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS cancel_reason text;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS cancelled_by uuid;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS refund_paise bigint;
@@ -2253,8 +2269,12 @@ DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_delet
 CREATE INDEX IF NOT EXISTS fk_deletion_requests_user_id_idx ON deletion_requests (user_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_helper_profiles_user_id') THEN ALTER TABLE helper_profiles ADD CONSTRAINT fk_helper_profiles_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
 CREATE INDEX IF NOT EXISTS fk_helper_profiles_user_id_idx ON helper_profiles (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_helper_prices_user_id') THEN ALTER TABLE helper_prices ADD CONSTRAINT fk_helper_prices_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_helper_prices_user_id_idx ON helper_prices (user_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_tasks_customer_id') THEN ALTER TABLE tasks ADD CONSTRAINT fk_tasks_customer_id FOREIGN KEY (customer_id) REFERENCES users (user_id) ON DELETE RESTRICT; END IF; END $$;
 CREATE INDEX IF NOT EXISTS fk_tasks_customer_id_idx ON tasks (customer_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_tasks_chosen_helper') THEN ALTER TABLE tasks ADD CONSTRAINT fk_tasks_chosen_helper FOREIGN KEY (chosen_helper) REFERENCES users (user_id) ON DELETE RESTRICT; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_tasks_chosen_helper_idx ON tasks (chosen_helper);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_tasks_by_customer_task_id') THEN ALTER TABLE tasks_by_customer ADD CONSTRAINT fk_tasks_by_customer_task_id FOREIGN KEY (task_id) REFERENCES tasks (task_id) ON DELETE CASCADE; END IF; END $$;
 CREATE INDEX IF NOT EXISTS fk_tasks_by_customer_task_id_idx ON tasks_by_customer (task_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_task_assignments_task_id') THEN ALTER TABLE task_assignments ADD CONSTRAINT fk_task_assignments_task_id FOREIGN KEY (task_id) REFERENCES tasks (task_id) ON DELETE CASCADE; END IF; END $$;
@@ -2316,6 +2336,7 @@ DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'deletion
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'task_settings_ck') THEN ALTER TABLE task_settings ADD CONSTRAINT task_settings_ck CHECK (margin_percent BETWEEN 0 AND 60); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'service_items_ck') THEN ALTER TABLE service_items ADD CONSTRAINT service_items_ck CHECK (price_paise >= 0 AND price_type IN ('fixed','hourly')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'helper_profiles_ck') THEN ALTER TABLE helper_profiles ADD CONSTRAINT helper_profiles_ck CHECK (status IN ('pending','approved','rejected','paused')); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'helper_prices_ck') THEN ALTER TABLE helper_prices ADD CONSTRAINT helper_prices_ck CHECK (price_paise > 0); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tasks_ck') THEN ALTER TABLE tasks ADD CONSTRAINT tasks_ck CHECK (amount_paise > 0 AND fee_paise >= 0 AND fee_paise <= amount_paise AND kind IN ('task','shift') AND status IN ('open','assigned','in_progress','done','completed','cancelled','expired','disputed')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'task_assignments_ck') THEN ALTER TABLE task_assignments ADD CONSTRAINT task_assignments_ck CHECK (status IN ('assigned','started','finished','paid','left')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'task_reviews_ck') THEN ALTER TABLE task_reviews ADD CONSTRAINT task_reviews_ck CHECK (rating BETWEEN 1 AND 5); END IF; END $$;
