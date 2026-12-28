@@ -64,7 +64,7 @@ CLOSE_HOURS = 24      # then a job the customer pays for directly closes by itse
 MAX_ALERTED = 200     # helpers told about one open job, best rated first
 LIVE = ("open", "assigned", "in_progress", "done", "disputed")
 CATEGORIES = {"home": "Home and errands", "care": "Care and company", "pets": "Pets", "events": "Events",
-              "tech": "Tech and study", "business": "For business"}
+              "tech": "Tech and study", "business": "Hire staff"}
 
 # what a new website starts with; every price and text can be changed in Admin → Services & prices
 DEFAULT_SERVICES = [

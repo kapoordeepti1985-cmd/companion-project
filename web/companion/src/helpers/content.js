@@ -30,7 +30,7 @@ export const heroSlides = [
   { key: 'pets', tab: 'Pets', title: 'Your pet, looked after while you\'re out', text: 'A walk around the block, dinner on time and someone to play with.', photo: P.dogWalk, focus: '30% 40%', tone: '#4b2a10' },
   { key: 'events', tab: 'Events', title: 'Enjoy your own party', text: 'Helpers set up, welcome guests, serve, take the photos and clear up after.', photo: P.wedding, focus: '50% 25%', tone: '#4b1029' },
   { key: 'tech', tab: 'Tech and study', title: 'New phone? We\'ll set it up.', text: 'WhatsApp, smart TV, Wi-Fi, online forms and typing, explained patiently.', photo: P.phoneMan, zoom: [0.5, 0.85, 1.7], focus: '50% 60%', tone: '#14305a' },
-  { key: 'business', tab: 'For business', title: 'Staff for a day or a festive rush', text: 'Book one person or a whole team by the shift, for your shop, event, warehouse or office.', photo: P.workPair, focus: '50% 25%', tone: '#1f2544', cta: 'Book staff', to: '/for-business' },
+  { key: 'business', tab: 'Hire staff', title: 'Staff for a day or a festive rush', text: 'Book one person or a whole team by the shift, for your shop, event, warehouse or office.', photo: P.workPair, focus: '50% 25%', tone: '#1f2544', cta: 'Hire staff', to: '/for-business' },
 ]
 
 export const helperHome = {
@@ -48,7 +48,7 @@ export const helperHome = {
   forTitle: 'Where do you want to start?',
   forCards: [
     [P.familyOutside, 'For you and your family', 'Book a helper for errands, elders, kids, pets, events and tech.', '/our-services', 'See services'],
-    [P.workPair, 'For your business', 'Book several helpers for a shift: events, sales, packing, calling.', '/for-business', 'Book staff'],
+    [P.workPair, 'For your business', 'Book several helpers for a shift: events, sales, packing, calling.', '/for-business', 'Hire staff'],
     [P.networking, 'Become a helper', 'Students and locals: earn on your own time, near your home.', '/become-a-helper', 'Join as a helper'],
   ],
   trustTitle: 'Trust built in',

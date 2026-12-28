@@ -169,12 +169,12 @@ export function OurServices({ site }) {
 
 export function ForBusiness({ site }) {
   const business = forPayMode(businessText, payOnline())
-  useMeta(`For business — ${site.brand}`, business.lead)
+  useMeta(`Hire staff — ${site.brand}`, business.lead)
   const [cat] = useCatalogue()
   const list = (cat?.services || []).filter((s) => s.for_business)
   return (
     <>
-      <PageHead eyebrow="For business" title={business.title} lead={business.lead}>
+      <PageHead eyebrow="Hire staff" title={business.title} lead={business.lead}>
         <div className="lp-ctas">
           <a href="#book-shift" className="lp-btn">Book a shift →</a>
           <a href="#quote" className="lp-btn lp-btn-ghost">Get a quote for a big team</a>
