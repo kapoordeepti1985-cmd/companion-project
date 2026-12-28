@@ -76,7 +76,7 @@ function NavDrop({ to, label, Menu }) {
       <button type="button" aria-expanded={open} aria-label={`Show all: ${label}`} onClick={() => { clearTimeout(timer.current); setOpen(!open) }}>
         <svg viewBox="0 0 12 8" width="12" height="8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M1 1.5l5 5 5-5" /></svg>
       </button>
-      <div className="lp-drop-panel" hidden={!open}><div className="lp-wrap"><Menu onPick={() => setOpen(false)} /></div></div>
+      <div className="lp-drop-panel" hidden={!open}><Menu open={open} onPick={() => setOpen(false)} /></div>
     </div>
   )
 }
