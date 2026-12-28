@@ -375,6 +375,16 @@ docker compose -f deploy/docker-compose.yml up --build -d
 
 Add HTTPS (for example with certbot) before going live. Photos and selfies are stored on the server's disk in the `appdata` volume; back it up.
 
+### On a server: install once, then update from GitHub by itself
+
+* **Install**: `bash deploy/server/setup.sh` on a fresh Ubuntu server (adds swap on a small one).
+* **Sign-in email**: `bash deploy/server/set-mail-password.sh` saves the Gmail App password on the server only.
+* **Automatic updates**: `bash deploy/server/enable-auto-update.sh` once. Every 5 minutes the server looks for a new
+  commit on the `provider-pricing` branch, backs up the database to `~/backups` (last 7 kept), builds, restarts and
+  checks the website. If the check fails it goes back to the previous version and waits for the next commit. Undoing
+  covers the code, not database changes. Whoever can push to that branch can change the live website.
+* **See or start an update**: `journalctl -u saathi-update -n 100`, `sudo systemctl start saathi-update`.
+
 ## Several businesses (Admin → Settings → Websites)
 
 One set of services and one admin panel run several businesses. **Each business has its own data, in its own
