@@ -1,6 +1,7 @@
 // Customers: pick a service, who it is for (themselves or, say, a parent) and a helper (each has their own price and
 // rating), book, follow the task, share the start code, confirm the job, rate the helper.
-// Online payment on (Admin → Features): the price is held in the wallet and paid when the job is confirmed.
+// Online payment on (Admin → Features): the customer pays when booking, and the happy code they give the helper at the end
+// completes the job and pays the helper.
 // Off: nothing is paid when booking; the customer pays the helper directly after the job (task.pay_mode 'direct').
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -10,6 +11,8 @@ import { payOnline } from '@shared/brand.js'
 import { howLong, indiaDay, phoneText, rupees, when } from '@shared/format.js'
 import { PincodeInput } from '@shared/pincode.jsx'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
+import { payWithRazorpay } from '@shared/razorpay.js'
+import { site } from '../site.js'
 import { RechargeModal } from '../Wallet.jsx'
 import { Alerts, Checks, DAYS, partOn, Photos, SosButton, Wellbeing } from './Care.jsx'
 import { CATEGORY_ICONS } from './content.js'
@@ -17,7 +20,7 @@ import { priceLine, ServiceCard, useCatalogue } from './HelperSite.jsx'
 import './helpers.css'
 
 export const TASK_STATUS = {
-  open: 'Looking for a helper', assigned: 'Helper confirmed', in_progress: 'In progress', done: 'Done: please confirm',
+  open: 'Looking for a helper', assigned: 'Helper confirmed', in_progress: 'In progress', done: 'Finished: happy code needed',
   completed: 'Completed', cancelled: 'Cancelled', expired: 'No helper was free', disputed: 'Problem reported',
 }
 
@@ -163,6 +166,8 @@ function NotHere({ pincode, slug }) {
   )
 }
 
+const MIN_PAY = 5000   // the smallest online payment, same as MIN_RECHARGE on the server
+
 export function BookTask() {
   const { slug } = useParams()
   const nav = useNavigate()
@@ -212,12 +217,13 @@ export function BookTask() {
   const repeat = canRepeat && weekly
   const ready = !notHere && (!choose || (repeat ? !!pick?.helper_id && days.length > 0 : !!pick))
   const total = money(priced, hours, helpers)
+  const missing = online ? total - (wallet?.available_paise || 0) : 0
+  const toPay = missing > 0 ? Math.max(missing, MIN_PAY) : 0
   const set = (k) => (e) => setF({ ...f, [k]: e.target ? e.target.value : e })
   const setPin = (pincode) => { if (pincode !== f.pincode) setPick(null); setF({ ...f, pincode }) }
   const submit = (e) => {
     e.preventDefault()
     if (!ready) return
-    if (online && wallet && wallet.available_paise < total) { setTopUp(total - wallet.available_paise); return }
     act.run(async () => {
       if (phone !== phoneText(user?.phone)) await savePhone(phone)
       let personId = null
@@ -233,13 +239,30 @@ export function BookTask() {
         nav('/regular-visits')
         return
       }
-      const t = await post('/tasks', { ...f, photos_ok: photosOk, person_id: personId, hours, helpers, service_slug: slug, unit_price_paise: priced.price_paise, helper_id: pick?.helper_id || null })
-      nav(`/my-tasks/${t.task_id}`)
+      const order = { ...f, photos_ok: photosOk, person_id: personId, hours, helpers, service_slug: slug, unit_price_paise: priced.price_paise, helper_id: pick?.helper_id || null }
+      try {
+        await place(order)
+      } catch (e) {   // 402: everything about the booking is fine, it only needs to be paid
+        if (!online || e.status !== 402) throw e
+        const w = await get('/wallet/me')
+        const due = Math.max(total - w.available_paise, MIN_PAY)
+        if (w.razorpay) { await pay(due); await placePaid(order) } else setTopUp({ due, order })
+      }
     })
+  }
+  const place = async (order) => { const t = await post('/tasks', order); nav(`/my-tasks/${t.task_id}`) }
+  const pay = async (paise) => {
+    const o = await post('/wallet/recharge', { amount_paise: paise })
+    const res = await payWithRazorpay({ ...o.razorpay, name: site.brand, description: item.name })
+    await post('/wallet/recharge/verify', { order_id: o.order_id, ...res })
+  }
+  const placePaid = async (order) => {
+    try { await place(order) } catch (e) { reloadWallet(); throw new Error(`${e.message} Your payment is safe in your wallet and will be used when you book again.`) }
   }
   const times = []
   for (let h = 6; h <= 21; h++) for (const m of ['00', '30']) times.push(`${String(h).padStart(2, '0')}:${m}`)
   return (
+    <>
     <form className="card stack" onSubmit={submit} style={{ maxWidth: 640 }}>
       <Link to="/" className="small">← All services</Link>
       <h1 style={{ margin: 0 }}>{item.name}</h1>
@@ -281,20 +304,22 @@ export function BookTask() {
       {ready && <div className="card" style={{ background: 'var(--bg)' }}>
         <div className="tk-price">
           <span>{item.price_type === 'hourly' ? `${rupees(priced.price_paise)} × ${hours} h${helpers > 1 ? ` × ${helpers} helpers` : ''}` : `${rupees(priced.price_paise)}${helpers > 1 ? ` × ${helpers}` : ''}`}</span><b>{rupees(total)}</b>
-          {online && <><span className="small muted">Your wallet</span><span className="small muted">{wallet ? rupees(wallet.available_paise) : '…'}</span></>}
+          {online && wallet?.available_paise > 0 && <><span className="small muted">From your wallet</span><span className="small muted">−{rupees(Math.min(wallet.available_paise, total))}</span><span>To pay now</span><b>{rupees(toPay) || '₹0'}</b></>}
         </div>
         {repeat && <p className="small muted" style={{ margin: '.6rem 0 0' }}><b>For each visit, {days.length} a week.</b> Nothing to pay now: pay {pick.name} after each visit by UPI or cash. {pick.name} has 24 hours to accept. You can skip a visit, pause or end at any time.</p>}
         {!online && !repeat && <p className="small muted" style={{ margin: '.6rem 0 0' }}><b>Nothing to pay now.</b> Pay {pick?.name || 'the helper'} {rupees(total)} by UPI or cash after the job is done. {pick?.name ? `${pick.name} has ${cat.accept_hours} daytime hours to accept, or until the start if that is sooner.` : "We'll tell you as soon as a helper takes it."} Cancelling is free until the job starts.</p>}
-        {online && <p className="small muted" style={{ margin: '.6rem 0 0' }}>The amount is <b>held</b> in your wallet, not paid. The helper is paid only after the job is done and you confirm it. Free cancellation until {cat.cancel_free_hours} hours before the start, or any time before the helper accepts. {pick?.name ? `${pick.name} has ${cat.accept_hours} daytime hours to accept, or until the start if that is sooner. If ${pick.name} can't do it, the full amount comes back.` : 'If no helper takes it, the full amount comes back.'}</p>}
+        {online && <p className="small muted" style={{ margin: '.6rem 0 0' }}><b>You pay online now and we hold the money.</b> The helper is paid only after the job is done and you give them your happy code. {toPay === MIN_PAY && toPay > missing ? `The smallest online payment is ${rupees(MIN_PAY)}; what is left stays in your wallet. ` : ''}Free cancellation until {cat.cancel_free_hours} hours before the start, or any time before the helper accepts. {pick?.name ? `${pick.name} has ${cat.accept_hours} daytime hours to accept, or until the start if that is sooner. If ${pick.name} can't do it, the full amount comes back.` : 'If no helper takes it, the full amount comes back.'}</p>}
       </div>}
-      <button disabled={act.busy || !ready}>{act.busy ? 'Booking…' : !ready ? notHere ? 'Not available at this pincode' : (repeat && !days.length ? 'Choose the days' : 'Choose a helper to book') : repeat ? `Ask ${pick.name} to come every week` : pick?.name ? `Book ${pick.name} for ${rupees(total)}` : `Book for ${rupees(total)}`}</button>
+      <button disabled={act.busy || !ready}>{act.busy ? 'Booking…' : !ready ? notHere ? 'Not available at this pincode' : (repeat && !days.length ? 'Choose the days' : 'Choose a helper to book') : repeat ? `Ask ${pick.name} to come every week` : online ? (toPay ? `Pay ${rupees(toPay)} and book${pick?.name ? ` ${pick.name}` : ''}` : `Book${pick?.name ? ` ${pick.name}` : ''} with your wallet`) : pick?.name ? `Book ${pick.name} for ${rupees(total)}` : `Book for ${rupees(total)}`}</button>
       <Err>{act.error}</Err>
-      {topUp && (
-        <RechargeModal title={`Add ${rupees(topUp)} to book`} amounts={[topUp]}
-          intro={<p style={{ margin: 0 }}>This booking is <b>{rupees(total)}</b>. Your wallet has {rupees(wallet?.available_paise) || '₹0'}, so you need <b>{rupees(topUp)}</b> more.</p>}
-          onClose={() => setTopUp(null)} onDone={() => { setTopUp(null); reloadWallet() }} />
-      )}
     </form>
+    {/* outside the form: its buttons must not submit the booking */}
+    {topUp && (
+      <RechargeModal title={`Pay ${rupees(topUp.due)} to book`} amounts={[topUp.due]}
+        intro={<p style={{ margin: 0 }}>This booking is <b>{rupees(total)}</b>. We hold the money until the job is done.</p>}
+        onClose={() => setTopUp(null)} onDone={() => { const { order } = topUp; setTopUp(null); act.run(() => placePaid(order)) }} />
+    )}
+    </>
   )
 }
 
@@ -339,7 +364,7 @@ export function TaskDetail() {
         <p className="muted" style={{ margin: 0 }}>{[t.address, t.area, t.landmark, t.city, t.pincode].filter(Boolean).join(', ')}</p>
         {t.details && <p style={{ margin: 0 }}>{t.details}</p>}
         <div className="tk-price">
-          <span>{direct ? 'Pay the helper after the job' : 'Price (held in your wallet until you confirm)'}</span><b>{rupees(t.amount_paise)}</b>
+          <span>{direct ? 'Pay the helper after the job' : t.status === 'completed' ? 'You paid' : ['cancelled', 'expired'].includes(t.status) ? 'Price' : 'Paid. We hold it until you give your happy code'}</span><b>{rupees(t.amount_paise)}</b>
           {t.refund_paise > 0 && <><span>Returned to your wallet</span><b>{rupees(t.refund_paise)}</b></>}
         </div>
         {t.company_name && <p className="small muted" style={{ margin: 0 }}>{t.company_name}{t.gstin && ` · GSTIN ${t.gstin}`}</p>}
@@ -367,6 +392,8 @@ export function TaskDetail() {
           </div>
           {h.phone && <CallLink name={h.name} phone={h.phone} />}
           {h.start_otp && <div><span className="small muted">Start code: read it out when {h.name} arrives{t.visit_for ? `, or tell ${t.visit_for.name} the code` : ''}</span><div className="tk-otp">{h.start_otp}</div></div>}
+          {h.finish_otp && <div><span className="small muted">Your happy code. Happy with the work? {direct ? 'Pay' : 'Give it to'} {h.name}{direct ? ', then give them this code to complete the job' : ', and the job is complete and they are paid'}.</span><div className="tk-otp">{h.finish_otp}</div></div>}
+          {h.code_ok && t.status !== 'completed' && <p className="ok" style={{ margin: 0 }}>✓ Happy code entered</p>}
           {missed && h.status === 'assigned' && <button className="ghost small" disabled={act.busy} onClick={() => window.confirm(`Did ${h.name} not come? They will be taken off this booking${t.helpers.length === 1 ? ' and it will be closed. You can then pick someone else' : ''}.`) && run(() => post(`/tasks/${id}/no-show`, { helper_id: h.helper_id }))}>{h.name} didn't come</button>}
           {h.finish_note && <p style={{ margin: 0 }}><b>Report:</b> {h.finish_note}</p>}
           <Wellbeing w={h.wellbeing} />
@@ -378,10 +405,10 @@ export function TaskDetail() {
 
       {t.status === 'done' && (
         <div className="card stack">
-          <b>Is the job done?</b>
-          <p className="small muted" style={{ margin: 0 }}>{direct ? `Pay the helper ${rupees(t.amount_paise)} by UPI or cash, then confirm. If you don't, it confirms by itself 24 hours after the helper finished. Not happy? Report a problem and our team will call you.` : "Confirm to pay the helper. If you don't, it confirms by itself 24 hours after the helper finished. Not happy? Report a problem and we hold the payment while we look into it."}</p>
+          <b>{direct ? 'Is the job done?' : 'Are you happy with the work?'}</b>
+          <p className="small muted" style={{ margin: 0 }}>{direct ? `Pay the helper ${rupees(t.amount_paise)} by UPI or cash, then give them the happy code above or confirm here. If you don't, it confirms by itself 24 hours after the helper finished. Not happy? Report a problem and our team will call you.` : "Give the helper the happy code above. They are paid only when they enter it. Not happy? Don't share the code: report a problem and we hold the payment while we look into it."}</p>
           <div className="row">
-            <button disabled={act.busy} onClick={() => run(() => post(`/tasks/${id}/confirm`))}>{direct ? 'Yes, the job is done' : 'Yes, confirm and pay'}</button>
+            {direct && <button disabled={act.busy} onClick={() => run(() => post(`/tasks/${id}/confirm`))}>Yes, the job is done</button>}
             <button className="ghost" onClick={() => setAsk('dispute')}>Report a problem</button>
           </div>
         </div>
@@ -397,7 +424,7 @@ export function TaskDetail() {
       {ask === 'cancel' && (
         <Modal title="Cancel this booking?" onClose={() => setAsk(null)}>
           <div className="stack">
-            <p style={{ margin: 0 }}>{direct ? "You haven't paid anything, so there is nothing to refund. We'll tell the helper." : t.status === 'open' || hrsLeft >= 24 ? `The full ${rupees(t.amount_paise)} comes back to your wallet.` : 'It\'s less than 24 hours to the start and a helper has kept the time free, so half comes back to your wallet and the helper gets a share of the rest.'}</p>
+            <p style={{ margin: 0 }}>{direct ? "You haven't paid anything, so there is nothing to refund. We'll tell the helper." : t.status === 'open' || hrsLeft >= 24 || missed ? `The full ${rupees(t.amount_paise)} comes back to your wallet.` : 'It\'s less than 24 hours to the start and a helper has kept the time free, so half comes back to your wallet and the helper gets a share of the rest.'}</p>
             <label>Reason (optional)<input maxLength={300} value={text} onChange={(e) => setText(e.target.value)} /></label>
             <button disabled={act.busy} onClick={() => run(() => post(`/tasks/${id}/cancel`, { reason: text }))}>Cancel the booking</button>
             <Err>{act.error}</Err>

@@ -5,6 +5,8 @@
   CHARGES the hold; declining, expiry or cancelling a request RELEASES it.
 * Helpers and companions earn into their own wallet (after the platform's commission) and withdraw it to their
   bank account when they like; admins can send it too.
+* What a helper will earn from jobs that aren't completed yet is shown as locked. It is worked out from the jobs and is
+  never part of the balance, so it can't be withdrawn by any path.
 Every change is a compare-and-set on wallets.version, so two requests at once can never spend the same money.
 """
 from __future__ import annotations
@@ -85,6 +87,28 @@ def credit(user_id, amount: int, kind: str, ref: str | None = None, note: str | 
     return apply(user_id, amount, 0, kind, ref, note) if amount > 0 else balances(user_id)
 
 
+def credit_once(user_id, amount: int, kind: str, ref: str, note: str | None = None) -> dict:
+    """The same credit asked for twice (a retry after a failure) is added once."""
+    with get_store().pool.connection() as c, c.transaction():
+        c.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"{user_id}:{kind}:{ref}",))
+        if any(r["ref"] == ref and r["kind"] == kind for r in get_store().select("wallet_ledger", {"user_id": user_id})):
+            return balances(user_id)
+        return credit(user_id, amount, kind, ref, note)
+
+
+def locked_jobs(helper_id) -> list[dict]:
+    """Jobs paid online that this helper took and that aren't completed: their share, not withdrawable yet."""
+    s, out = get_store(), []
+    for r in s.select("assignments_by_helper", {"helper_id": helper_id}, limit=500):
+        a = s.get("task_assignments", {"task_id": r["task_id"], "helper_id": helper_id})
+        t = s.get("tasks", {"task_id": r["task_id"]})
+        if a and t and t.get("pay_mode") != "direct" and a["status"] in ("assigned", "started", "finished") and \
+                t["status"] in ("open", "assigned", "in_progress", "done", "disputed", "completed"):
+            out.append({"task_id": str(t["task_id"]), "title": t["service_name"], "starts_at": t["starts_at"].isoformat(),
+                        "amount_paise": a["share_paise"], "status": t["status"]})
+    return sorted(out, key=lambda j: j["starts_at"])
+
+
 # ---------------- chat rates (admin settings) ----------------
 
 def chat_rates() -> dict:
@@ -107,7 +131,8 @@ def my_wallet(user: CurrentUser = Depends(current_user)):
     from .membership import razorpay_live, test_payments_on
     ledger = get_store().select("wallet_ledger", {"user_id": user.user_id}, limit=100)
     on, _ = razorpay_live()
-    return {**balances(user.user_id), "ledger": [jsonable(r, drop=("user_id",)) for r in ledger], "rates": chat_rates(), "min_withdraw_paise": MIN_WITHDRAW,
+    jobs = locked_jobs(user.user_id) if user.role == "companion" else []
+    return {**balances(user.user_id), "locked": jobs, "locked_paise": sum(j["amount_paise"] for j in jobs), "ledger": [jsonable(r, drop=("user_id",)) for r in ledger], "rates": chat_rates(), "min_withdraw_paise": MIN_WITHDRAW,
             "razorpay": on, "test_payments": (not on) and test_payments_on()}
 
 
@@ -275,7 +300,9 @@ class CreditIn(BaseModel):
 
 @router.post("/internal/wallet/{user_id}/credit", dependencies=[Depends(require_internal)])
 def internal_credit(user_id: uuid.UUID, body: CreditIn):
-    return credit(user_id, body.amount_paise, body.kind, body.ref or None, body.note)
+    if body.ref:
+        return credit_once(user_id, body.amount_paise, body.kind, body.ref, body.note)
+    return credit(user_id, body.amount_paise, body.kind, None, body.note)
 
 
 class MinuteIn(BaseModel):

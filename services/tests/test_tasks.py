@@ -125,10 +125,10 @@ def test_book_take_start_finish_and_pay_with_the_margin(clients):
     assert b.post(f"/tasks/{t['task_id']}/cancel", headers=H(cust)).status_code == 409   # too late to cancel now
     done = b.post(f"/tasks/{t['task_id']}/finish", headers=H(hp), json={"note": "Bought everything on the list, bill on the table."}).json()
     assert done["status"] == "done"
-    assert _wallet(clients, hp)["balance_paise"] == 0                       # paid only once the customer confirms
+    assert _wallet(clients, hp)["balance_paise"] == 0                       # paid only with the customer's happy code
     assert b.post(f"/tasks/{t['task_id']}/confirm", headers=H(hp)).status_code == 403
-    end = b.post(f"/tasks/{t['task_id']}/confirm", headers=H(cust)).json()
-    assert end["status"] == "completed"
+    happy = b.get(f"/tasks/{t['task_id']}", headers=H(cust)).json()["helpers"][0]["finish_otp"]
+    assert b.post(f"/tasks/{t['task_id']}/finish-code", headers=H(hp), json={"otp": happy}).json()["status"] == "completed"
     assert _wallet(clients, hp)["balance_paise"] == 29850                   # 75% of Rs 398
     w = _wallet(clients, cust)
     assert w["held_paise"] == 0 and w["balance_paise"] == 50000 - 39800
@@ -261,8 +261,10 @@ def test_paid_into_the_wallet_then_withdrawn_and_rated(clients, monkeypatch):
         otp = b.get(url, headers=H(cust)).json()["helpers"][0]["start_otp"]
         b.post(f"{url}/start", headers=H(hp), json={"otp": otp})
         b.post(f"{url}/finish", headers=H(hp), json={"note": "All set up"})
-        assert _wallet(clients, hp)["balance_paise"] == 45000 * i                       # held until the customer confirms
-        done = b.post(f"{url}/confirm", headers=H(cust)).json()
+        assert _wallet(clients, hp)["balance_paise"] == 45000 * i                       # locked until the happy code
+        happy = b.get(url, headers=H(cust)).json()["helpers"][0]["finish_otp"]
+        b.post(f"{url}/finish-code", headers=H(hp), json={"otp": happy})
+        done = b.get(url, headers=H(cust)).json()
         assert done["helpers"][0]["my_rating"] is None                                  # so the page asks for a rating
         b.post(f"{url}/review", headers=H(cust), json={"helper_id": hid, "rating": 5, "body": "Great"})
         assert b.get(url, headers=H(cust)).json()["helpers"][0]["my_rating"] == 5

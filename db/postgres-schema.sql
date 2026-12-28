@@ -1933,6 +1933,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   photos_ok boolean,
   late_alert_at timestamptz,
   overdue_alert_at timestamptz,
+  code_alert_at timestamptz,
+  settled_at timestamptz,
   updated_at timestamptz,
   _expires_at timestamptz,
   CONSTRAINT tasks_pkey PRIMARY KEY (task_id)
@@ -1977,6 +1979,8 @@ ALTER TABLE tasks ADD COLUMN IF NOT EXISTS plan_id uuid;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS photos_ok boolean;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS late_alert_at timestamptz;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS overdue_alert_at timestamptz;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS code_alert_at timestamptz;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS settled_at timestamptz;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS updated_at timestamptz;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
@@ -2009,6 +2013,9 @@ CREATE TABLE IF NOT EXISTS task_assignments (
   status text,
   start_otp text,
   otp_tries integer,
+  finish_otp text,
+  finish_tries integer,
+  code_ok_at timestamptz,
   share_paise bigint,
   assigned_at timestamptz,
   started_at timestamptz,
@@ -2021,6 +2028,9 @@ CREATE TABLE IF NOT EXISTS task_assignments (
 ALTER TABLE task_assignments ADD COLUMN IF NOT EXISTS status text;
 ALTER TABLE task_assignments ADD COLUMN IF NOT EXISTS start_otp text;
 ALTER TABLE task_assignments ADD COLUMN IF NOT EXISTS otp_tries integer;
+ALTER TABLE task_assignments ADD COLUMN IF NOT EXISTS finish_otp text;
+ALTER TABLE task_assignments ADD COLUMN IF NOT EXISTS finish_tries integer;
+ALTER TABLE task_assignments ADD COLUMN IF NOT EXISTS code_ok_at timestamptz;
 ALTER TABLE task_assignments ADD COLUMN IF NOT EXISTS share_paise bigint;
 ALTER TABLE task_assignments ADD COLUMN IF NOT EXISTS assigned_at timestamptz;
 ALTER TABLE task_assignments ADD COLUMN IF NOT EXISTS started_at timestamptz;

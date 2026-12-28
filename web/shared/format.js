@@ -2,7 +2,7 @@ export const TZ = 'Asia/Kolkata'
 
 export function rupees(paise) {
   if (paise === null || paise === undefined) return ''
-  return '₹' + (paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })
+  return '₹' + (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 })
 }
 
 // '+919876543210' → '98765 43210'; numbers from other countries keep their code

@@ -37,7 +37,7 @@ export const helperHome = {
   titleTag: 'Verified local helpers for everyday tasks',
   eyebrow: 'Verified helpers near you',
   headline: ['Too much on your plate?', 'Get a verified helper.'],
-  sub: 'Errands, company for your parents, pets, parties, tech setup and staff for your business. Book in a minute, pay through the app, and the money is released only after the job is done.',
+  sub: 'Errands, company for your parents, pets, parties, tech setup and staff for your business. Book and pay in a minute. Your helper gets the money only after the job is done.',
   stats: [['ID & selfie', 'checked for every helper'], ['Pay safely', 'money held until the job is done'], ['Start code', 'helper starts only with your code'], ['Help in Hindi & English', 'WhatsApp support']],
   problemTitle: 'You can do it all yourself. You just don\'t have to.',
   problem: [
@@ -55,7 +55,7 @@ export const helperHome = {
   trust: [
     ['🪪', 'Checked helpers', 'Selfie check, ID and college check, and a call with our team before anyone is approved.'],
     ['🔢', 'Start code', 'The helper starts only with the 4-digit code on your booking, so you know it\'s the right person.'],
-    ['💰', 'Money held, not paid', 'Your payment is held in your wallet and goes to the helper only after you confirm the job.'],
+    ['💰', 'Money held, not paid', 'You pay online when you book and we hold the money. The helper gets it only when you give them your happy code.'],
     ['⭐', 'Ratings and trust score', 'Every helper shows tasks done, ratings and badges for care work.'],
     ['🧓', 'Extra checks for care', 'Elder, child and pet care only by helpers our team has cleared for it.'],
     ['🛟', 'Support that answers', 'Report a problem from the booking; we hold the payment while we sort it out.'],
@@ -63,9 +63,9 @@ export const helperHome = {
   howTitle: 'Built so you get your time back',
   steps: [
     ['Pick a service and a helper', 'Choose what you need, compare helpers near you by rating and price, and pick one. Signing up is free.'],
-    ['Pay into your wallet', 'You pay only when you book. The amount is held, not paid, until the job is done. If your helper can\'t do it, it all comes back.'],
+    ['Pay online', 'You pay on the website when you book. We hold the money until the job is done. If your helper can\'t do it, it all comes back.'],
     ['Share the start code', 'When the helper arrives, read out your 4-digit code. The job starts.'],
-    ['Confirm and rate', 'The helper sends a short report. You confirm, and only then the helper is paid.'],
+    ['Give your happy code', 'When the helper finishes, we email you a happy code. Happy with the work? Give it to them, and only then are they paid.'],
   ],
   usesTitle: 'What people book',
   uses: [
@@ -75,12 +75,12 @@ export const helperHome = {
   ],
   faq: [
     ['Who are the helpers?', 'College students and local people who passed our checks: a selfie check, ID and college details, and a call with our team. Care tasks (elders, children, pets) need an extra clearance.'],
-    ['How do I pay?', 'Add money to your wallet by UPI, card or net banking through Razorpay. When you book, the price is held in the wallet. It goes to the helper only after the job is done and you confirm it (or 24 hours after the helper finishes, if you don\'t respond).'],
+    ['How do I pay?', 'On the website when you book, by UPI, card or net banking through Razorpay. We hold the money. When the helper finishes, you get a happy code by email. They are paid only when you give them that code.'],
     ['Who sets the price?', 'Each helper sets their own charge, and you see it before you book. Once you\'ve booked, that price doesn\'t change.'],
     ['What if the helper can\'t do it?', 'They usually have 4 daytime hours to accept, or until the start if that is sooner. If they decline, don\'t answer or can\'t come, the full amount comes back to your wallet and you can pick someone else.'],
     ['Can I cancel?', 'Yes. It\'s free until 24 hours before the start, or any time before the helper accepts. After that, half comes back to you and the helper gets a share for keeping the time free.'],
     ['Is my address safe?', 'Helpers see only your area until they accept. After that they see your address and phone number, so they can find you and call on the day.'],
-    ['How do helpers get paid?', 'Their share (the price minus our platform fee) goes to their wallet when the job is confirmed. They withdraw it to their bank account whenever they like.'],
+    ['How do helpers get paid?', 'Their share (the price minus our platform fee) shows in their wallet as soon as they accept, but locked. When the job is done and they enter the customer\'s happy code, it unlocks and they can withdraw it to their bank account.'],
     ['Something went wrong. What now?', 'Use "Report a problem" on the booking. The payment stays on hold while our team looks into it and decides on a refund or the payout.'],
   ],
   finalTitle: 'Get your time back today',
@@ -94,7 +94,7 @@ export const helperHome = {
     },
     steps: {
       1: ['The helper accepts', 'You get a message as soon as they accept, with their phone number. If they can\'t do it, pick someone else.'],
-      3: ['Pay, confirm and rate', 'The helper sends a short report. Pay them by UPI or cash, confirm the job and rate them.'],
+      3: ['Pay, give your code and rate', 'The helper sends a short report. Pay them by UPI or cash, give them the happy code we email you, and rate them.'],
     },
     faq: {
       1: ['How do I pay?', 'You pay nothing when you book. After the job, pay the helper directly by UPI or cash: the amount shown on your booking, nothing more.'],
@@ -131,7 +131,7 @@ export const becomeHelper = {
     ['A short call with our team', 'We check your ID and explain how tasks and safety work. Then you\'re approved.'],
     ['Accept requests near you', 'Customers pick you by your rating and price. Accept, start with the customer\'s code, finish with a short report.'],
   ],
-  pay: 'Joining is free and there is no plan to buy. We take a small platform fee only when you complete a job. The rest goes to your wallet when the customer confirms, and you withdraw it to your bank account whenever you like.',
+  pay: 'Joining is free and there is no plan to buy. We take a small platform fee only when you complete a job. The customer pays when booking, and your share is locked in your wallet until you finish and enter their happy code. Then you withdraw it to your bank account whenever you like.',
   direct: { pay: 'Joining is free and there is no plan to buy. You set your own charge, and the customer pays you directly after the job, by UPI or cash. Right now we take no fee from it.' },
 }
 
@@ -149,7 +149,11 @@ export function helperLegal(legal, online) {
       ['Background checks on helpers', 'For helpers, we record which checks our team did, the result, the date and how long it counts. We don\'t store ID documents or numbers. Customers see the checks a helper passed.'],
       ['Phone numbers and addresses in bookings', 'Once a helper accepts your booking, they see your address and phone number and you see theirs, so you can reach each other. Before that, helpers see only your area.'],
     ]),
-    terms: online ? legal.terms : {
+    terms: online ? {
+      ...legal.terms,
+      body: [...legal.terms.body.filter(([title]) => title !== 'Bookings and payments'),
+        ['Bookings and payments', 'The price is shown before you book and you pay it online when you book. We hold it until the job is done. It is paid to the helper, less our platform fee, when they enter the happy code you give them, or when our team settles a problem you or the helper reported. If nobody takes the booking or the helper doesn\'t come, the full amount comes back to your wallet. If you cancel late, the part shown before you cancel comes back. Helpers are independent and set their own charges.']],
+    } : {
       ...legal.terms,
       body: [...legal.terms.body.filter(([title]) => title !== 'Bookings and payments'),
         ['Bookings and payments', 'The price is shown before you book. You pay the helper directly after the job, and [company name] does not collect or hold this payment. Helpers are independent and set their own charges.']],
@@ -189,7 +193,7 @@ export const careHome = {
     ['Tell us who the visit is for', 'Your parent\'s name, address, phone and anything the companion should know.'],
     ['Pick a companion', 'See companions near them, with ratings and prices. They usually have 4 daytime hours to accept.'],
     ['Share the start code', 'When the companion arrives, your parent or you give them the 4-digit code on the booking.'],
-    ['Read the report', 'See how the visit went and how your parent was. Confirm the visit and rate the companion.'],
+    ['Read the report', 'See how the visit went and how your parent was. Give the companion your happy code and rate them.'],
   ],
   callSteps: [
     ['Request a call-back', 'Tell us where your parents live and what would help.'],
@@ -206,7 +210,7 @@ export const careHome = {
     ['Who visits my parents?', 'Local people our team has checked. Visits to elders are done only by companions with an ID check and a police check that are in date, and who our team has cleared for this work. You see the checks on each companion before you book.'],
     ['Do you give medical care?', 'No. Companions are not nurses or doctors. In a medical emergency call 112 or 108.'],
     ['How much does it cost?', 'Each companion sets their own charge, and you see the full price before you book.'],
-    ['How do I pay?', 'Add money to your wallet online. The price is held there and goes to the companion only after the visit is done.'],
+    ['How do I pay?', 'Online, when you book. We hold the money. When the visit is over you get a happy code by email, and the companion is paid only when you or your parent give them that code.'],
     ['Can I book for my parents from abroad?', 'Yes. Sign up with your own email and phone number, and choose "Someone else" when you book.'],
     ['Can the same companion come every week?', 'Yes. Choose "Every week" when you book, pick the days and the companion. Once they accept, the visits of the next two weeks are always in your bookings. You can skip one, pause or end at any time.'],
     ['Do I get photos?', 'If you ask for them when you book. Please check with your parent first. Only you, the family you share the visits with and our team can see them.'],

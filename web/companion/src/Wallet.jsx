@@ -44,11 +44,37 @@ function Withdraw({ w, bankAt, onDone }) {
   )
 }
 
+// a helper's two amounts: what they can withdraw now, and what is theirs once each job is completed
+export function HelperMoney({ w }) {
+  return (
+    <>
+      <div className="hm-two">
+        <div className="card"><span className="muted small">✅ You can withdraw now</span><b className="wallet-big" style={{ display: 'block' }}>{rupees(w.available_paise) || '₹0'}</b><span className="small muted">From completed jobs, after our fee</span></div>
+        <div className="card"><span className="muted small">🔒 Yours after the job is done</span><b className="wallet-big" style={{ display: 'block' }}>{rupees(w.locked_paise) || '₹0'}</b><span className="small muted">Paid by the customer. Unlocks when you enter their happy code</span></div>
+      </div>
+      {w.locked?.length > 0 && (
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>Locked, by job</h2>
+          <ul className="tx-list">
+            {w.locked.map((j) => (
+              <li key={j.task_id}>
+                <span className="tx-ico" aria-hidden="true">🔒</span>
+                <div className="tx-main"><Link to={`/my-jobs/${j.task_id}`}><b>{j.title}</b></Link><span className="muted small">{when(j.starts_at)}{j.status === 'disputed' ? ' · on hold: the customer reported a problem' : j.status === 'done' ? ' · waiting for the happy code' : ''}</span></div>
+                <div className="tx-amt"><b>{rupees(j.amount_paise)}</b></div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  )
+}
+
 const PACKS = [5000, 10000, 20000, 50000, 100000, 200000, 500000]
 export const CHAT_PACKS = [5000, 10000, 20000, 50000]   // ₹50, ₹100, ₹200, ₹500: asked when starting a chat
 export const LEDGER = {
   recharge: ['💳', 'Recharge'], chat_refund: ['↩️', 'Chat minute refunded'], plan: ['⭐', 'Plan'], chat: ['💬', 'Chat'], chat_earning: ['💰', 'Chat earning'],
-  booking_hold: ['⏳', 'Held for booking request'], booking_release: ['↩️', 'Returned'], booking: ['📅', 'Booking paid'],
+  booking_hold: ['⏳', 'Held for a booking'], booking_release: ['↩️', 'Returned'], booking: ['📅', 'Booking paid'],
   refund: ['↩️', 'Refund'], task_earning: ['💰', 'Task earning'], payout: ['🏦', 'Sent to your bank'], payout_reversed: ['↩️', 'Payout failed, money put back'], admin: ['🛠️', 'Adjusted by admin'],
 }
 
@@ -87,6 +113,7 @@ export default function Wallet({ bankAt = '/helper-profile' }) {
   if (!w) return <Loading />
   const need = Number(params.get('need') || 0)
   const isCompanion = user?.role === 'companion'
+  const helpers = bankAt !== '/'   // the helper website, not the old companion one
   const start = (paise) => {
     setDone('')
     if (w.razorpay) {
@@ -101,12 +128,13 @@ export default function Wallet({ bankAt = '/helper-profile' }) {
   return (
     <div className="stack">
       <h1 style={{ marginBottom: 0 }}>Wallet</h1>
-      <div className="card wallet-top">
+      {isCompanion && helpers ? <HelperMoney w={w} /> : <div className="card wallet-top">
         <div><span className="muted small">{isCompanion ? 'Your earnings' : 'Available'}</span><b className="wallet-big">{rupees(w.available_paise) || '₹0'}</b></div>
-        {w.held_paise > 0 && <div><span className="muted small">Held for booking requests</span><b>{rupees(w.held_paise)}</b><span className="small muted">Paid if accepted, returned if not</span></div>}
-        {!isCompanion && <div className="muted small" style={{ maxWidth: 360 }}>Chat is paid per minute at each companion's rate. A booking request holds rate × hours; it is paid when she accepts and returned if she declines or doesn't answer within 24 hours.</div>}
+        {w.held_paise > 0 && <div><span className="muted small">{helpers ? 'Paid for your bookings' : 'Held for booking requests'}</span><b>{rupees(w.held_paise)}</b><span className="small muted">{helpers ? 'We hold it until each job is done' : 'Paid if accepted, returned if not'}</span></div>}
+        {!isCompanion && helpers && <div className="muted small" style={{ maxWidth: 360 }}>You pay online when you book. If a booking is cancelled or your helper can't come, the money comes back here and is used first for your next booking.</div>}
+        {!isCompanion && !helpers && <div className="muted small" style={{ maxWidth: 360 }}>Chat is paid per minute at each companion's rate. A booking request holds rate × hours; it is paid when she accepts and returned if she declines or doesn't answer within 24 hours.</div>}
         {isCompanion && <div className="muted small" style={{ maxWidth: 360 }}>Your share of each completed job comes here. Withdraw it to your bank account whenever you like.</div>}
-      </div>
+      </div>}
       {need > 0 && <p className="need-plan">You need {rupees(need)} more. Choose an amount below.</p>}
       {done && <p className="card ok">{done} {params.get('back') && <Link to={params.get('back')}><b>← Go back</b></Link>}</p>}
       {isCompanion && <Withdraw w={w} bankAt={bankAt} onDone={reload} />}

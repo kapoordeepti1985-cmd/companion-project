@@ -174,7 +174,8 @@ The services create and update the tables on start-up, once per schema version.
 * A phone number is needed to book, and a customer can have at most 5 bookings waiting or upcoming.
 * Wallet pages, bank details and "money held" wording are hidden.
 
-Switch it on when Razorpay is ready: new bookings then use the wallet as described below. Bookings already made keep the way
+Switch it on when Razorpay is ready: customers then pay when they book, as described under **Money** in "Helper marketplace".
+In production the switch is refused until Razorpay is enabled with Live keys, and test payments stop counting once it is on. Bookings already made keep the way
 they were booked (`tasks.pay_mode`).
 
 **Booking for a parent.** The booking form asks "Who is it for?". Customers can save up to 10 people (`care_people`: name,
@@ -423,12 +424,20 @@ off is hidden and its API calls are refused). Code: `services/booking_service/ta
 * **Services & prices** (Admin): each service has a fixed price or an hourly rate (with a minimum), and can need a
   care clearance (elders, children, pets) or be a business shift. **Our margin %** (default 20) is the platform's
   share; helpers get the rest. A new margin applies to new bookings only.
-* **Money**: booking holds the price in the customer's wallet → a nearby approved helper with that skill takes it →
-  the helper starts with the customer's 4-digit code (5 wrong codes make a new one) → finishes with a report → the
-  customer confirms (or it confirms itself after `PAYOUT_HOLD_HOURS`) → each helper's share goes to their wallet,
-  unfilled places are refunded, and Razorpay sends earnings to the bank (Admin → Wallets → payout). Free cancel
-  until `CANCEL_FULL_REFUND_HOURS` before the start or while nobody took the task; later
-  `LATE_CANCEL_REFUND_PERCENT` comes back. Untaken tasks are cancelled with a full refund at the start time.
+* **Money** (online payment on): the customer pays when booking and the price is held → a nearby approved helper with that
+  skill takes it and sees "paid and confirmed" → the helper starts with the customer's 4-digit start code → finishes with a
+  report → the customer gets a thank-you email with their **happy code** (also on their booking) → the helper enters it
+  (`POST /tasks/{id}/finish-code`). Only then is the job complete and each helper's share, less our margin, in their wallet
+  to withdraw. Nothing completes a paid job by itself.
+  * Helpers see two amounts: what they can withdraw now, and what is **locked** until the happy code. Locked money is worked
+    out from the jobs and is never part of the balance, so it can't be withdrawn.
+  * Five wrong codes make a new one, 15 block the job. Blocked jobs and jobs still without a code are listed under
+    Admin → Needs attention, where a person decides.
+  * Pay-outs of a finished job can be repeated safely; if one stops half-way, the background loop finishes it
+    (`tasks.settled_at`).
+  * Free cancel until `CANCEL_FULL_REFUND_HOURS` before the start, while nobody took the task, or when the helper has not
+    started 15 minutes after the start time; otherwise `LATE_CANCEL_REFUND_PERCENT` comes back. Unfilled places are refunded,
+    and untaken tasks are cancelled with a full refund at the start time. Refunds go to the customer's Saathi wallet.
 * **Helpers** are role `companion` accounts: helper profile (skills, pincode, college), selfie check, then
   **Admin → Helper approvals** (call them and check an ID first; tick care clearances). Helpers see only the area
   until they take a task.

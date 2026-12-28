@@ -29,13 +29,14 @@ FEATURES = [
     ("service_catalogue", "new", "Services and prices", "Services with a fixed price or an hourly rate, set in Admin."),
     ("task_booking", "new", "Book a service", "Customers book a service and follow it to the end."),
     ("online_payment", "new", "Online payment for bookings",
-     "On: the price is held in the customer's wallet and the helper is paid through the platform, minus your margin. "
+     "On: the customer pays on the website when booking. The helper sees their share, minus your margin, locked in their "
+     "wallet, and can withdraw it once the customer's happy code is entered. Needs Razorpay in live mode. "
      "Off: the customer pays the helper directly after the job, and the platform takes no money or margin. "
      "Bookings already made keep the way they were booked."),
     ("business_shifts", "new", "Business shifts", "Businesses book several helpers for a shift, with company name and GSTIN on the booking."),
     ("helper_signup", "new", "Become a helper", "Sign-up for helpers: skills, area, college, selfie check, admin approval."),
     ("helper_jobs", "new", "Job board for helpers", "Approved helpers see tasks near them that match their skills, and take them."),
-    ("task_otp", "new", "Start code and finish report", "The helper starts with the customer's 4-digit code and finishes with a short report."),
+    ("task_otp", "new", "Start code", "The helper starts with the customer's 4-digit code. (The happy code at the end always stays on: it releases the money.)"),
     ("trust_score", "new", "Trust score and badges", "Ratings, tasks done and care badges on every helper."),
 
     ("background_checks", "new", "Background checks for care work",

@@ -108,7 +108,7 @@ function ago(t) {
 }
 
 // task notices that go to the helper (the others go to the customer)
-const TASK_HELPER = new Set(['task_request', 'task_paid', 'task_disputed', 'task_cancelled_helper'])
+const TASK_HELPER = new Set(['task_request', 'task_paid', 'task_disputed', 'task_cancelled_helper', 'task_code_wanted_helper'])
 
 // notices that say where they open
 const TO = { family: '/family', plans: '/regular-visits' }
@@ -125,19 +125,22 @@ const NOTIFY = {
   plan_resumed: 'The regular visits start again.',
   plan_ended: 'The regular visits were ended.',
   plan_stopped: "Regular visits stopped: the helper can't take this service right now.",
-  task_booked: 'Task booked. The amount is held in your wallet while we find a helper.',
-  task_requested: 'Request sent. The amount is held in your wallet until your helper answers.',
+  task_booked: 'Paid and booked. We hold the money while we find a helper.',
+  task_requested: 'Paid, and request sent to your helper. We hold the money until the job is done.',
   task_request: 'A customer picked you for a task. Accept or decline it.',
   task_declined: "The helper you picked isn't free, so the full amount is back in your wallet.",
   task_assigned: 'A verified helper took your task.',
   task_helper_left: "Your helper can't make it. Your task is open again for other helpers.",
   task_started: 'Your helper has started the task.',
-  task_done: 'Your helper finished the task. Please confirm to pay them.',
+  task_done: 'Your helper finished. If you are happy, give them the happy code on your booking.',
+  task_happy_code_reset: 'Too many wrong happy codes were tried. Your booking has a new happy code.',
+  task_code_wanted: 'Is the job done? Your helper still needs your happy code.',
+  task_code_wanted_helper: 'Your pay for a job is still locked. Enter the customer\'s happy code.',
   task_completed: 'Task completed and paid. Please rate your helper.',
   task_cancelled: 'A task was cancelled. Any refund is back in your wallet.',
   task_expired: 'No helper was free for your task, so the full amount is back in your wallet.',
   task_code_reset: 'Too many wrong start codes were tried. Your task has a new start code.',
-  task_paid: 'You were paid for a task. The money is in your wallet.',
+  task_paid: 'A job is complete. Your share is unlocked in your wallet.',
   task_disputed: 'The customer reported a problem with a task. Our team will contact you.',
   task_cancelled_helper: 'A task you took was cancelled by the customer.',
   task_open: 'There is a new job near you.',
@@ -185,7 +188,7 @@ const NOTIFY_DIRECT = {
   task_booked: "Booking placed. We're asking helpers near you. You pay the helper after the job.",
   task_requested: 'Request sent to your helper. You pay them after the job.',
   task_declined: "The helper you picked isn't free. Please pick another one; you haven't paid anything.",
-  task_done: 'Your helper finished the job. Pay them, then confirm it.',
+  task_done: 'Your helper finished the job. Pay them, then give them the happy code on your booking.',
   task_completed: 'Job completed. Please rate your helper.',
   task_cancelled: 'A booking was cancelled. There is nothing to pay.',
   task_expired: "No helper was free for your booking. You haven't paid anything.",

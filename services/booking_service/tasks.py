@@ -5,16 +5,20 @@ A customer picks one helper near them, at the price that helper set (helper_pric
 declines; no answer in BOOKING_ACCEPT_HOURS returns the money. When nobody near them offers the service, and for
 business shifts, the task goes to every matching helper at the standard price from Admin instead.
 
-Money, all through the wallet:
-  * booking holds the whole price in the customer's wallet (nothing is paid yet)
-  * the helper starts with the customer's 4-digit code and finishes with a short report
-  * the customer confirms (or it confirms by itself PAYOUT_HOLD_HOURS later): the held money is paid, each helper's
-    share (the price minus the platform margin set in Admin) goes to their wallet, and any helper slot nobody
-    filled is refunded to the customer
-  * cancelling: free until CANCEL_FULL_REFUND_HOURS before the start, or while nobody has taken the task; later,
-    LATE_CANCEL_REFUND_PERCENT comes back and the helpers get their share of the rest
+Money, with online payment on:
+  * the customer pays the whole price on the website when booking, and it is held (nobody has it yet)
+  * the helper starts with the customer's 4-digit start code. From accepting on, their share (the price minus the
+    platform margin set in Admin) shows in their wallet as locked: they see it but can't withdraw it
+  * when the helper finishes, the customer gets a second code, the happy code, by email and on the booking, and gives it
+    to the helper if they are happy. Only that code (or our team, in Admin) completes the job: the held money is paid, each helper's share becomes theirs to withdraw, and any
+    helper slot nobody filled is refunded. Nothing is released by a timer
+  * cancelling: free until CANCEL_FULL_REFUND_HOURS before the start, while nobody has taken the task, or when the
+    helper hasn't started NO_SHOW_MINUTES after the start; otherwise LATE_CANCEL_REFUND_PERCENT comes back and the
+    helpers get their share of the rest
+  * every way a booking can end goes through _settle, which can be repeated safely; the sweep finishes one that failed
 While Admin → Features → "Online payment for bookings" is off (the default), none of that money moves: the customer
-pays the helper directly after the job, there is no margin, and cancelling costs nothing. Each task remembers how it
+pays the helper directly after the job, there is no margin, and cancelling costs nothing. The happy code works there
+too, but the customer can also just confirm, and it confirms by itself PAYOUT_HOLD_HOURS after the helper finished. Each task remembers how it
 was booked (tasks.pay_mode), so switching it on or off never changes bookings already made.
 
 A customer can book for someone else (a parent, say): care_people keeps that person's details, and the booking keeps
@@ -52,6 +56,9 @@ log = logging.getLogger("tasks")
 TZ = ZoneInfo(settings.app_tz)
 APP = "companion"
 OTP_TRIES = 5   # wrong start codes before the code is changed
+MAX_FINISH_TRIES = 15   # happy codes a helper can try in all: this code releases money
+DEFAULT_MARGIN = 20   # percent the platform keeps, until another one is saved in Admin → Services & prices
+SETTLE_AGAIN_MINUTES = 2   # a payment or refund that failed is tried again after this
 MIN_PRICE, MAX_PRICE = 1_000, 10_000_000   # what a helper can charge: ₹10 to ₹1,00,000
 TOP_MIN_RATINGS = 3   # ratings needed to be shown as top rated, so one friend's 5 stars isn't enough
 MAX_DIRECT_OPEN = 5   # bookings a customer can have waiting or upcoming when nothing is paid in advance
@@ -100,7 +107,7 @@ def margin_percent() -> int:
     row = get_store().get("task_settings", {"app": APP})
     if row and row.get("margin_percent") is not None:
         return int(row["margin_percent"])
-    return int(settings.commission_percent)
+    return DEFAULT_MARGIN
 
 
 def seed_services():
@@ -375,6 +382,9 @@ def _task_out(t: dict, user: CurrentUser | None = None) -> dict:
                "finish_note": a.get("finish_note"), "wellbeing": _open_box(a.get("wellbeing")), **_trust(_helper(a["helper_id"]), names.get(str(a["helper_id"])))}
         if me_customer and a["status"] == "assigned":
             row["start_otp"] = a["start_otp"]   # the customer reads it out when the helper arrives
+        row["code_ok"] = bool(a.get("code_ok_at"))
+        if me_customer and a["status"] == "finished" and not a.get("code_ok_at") and t["status"] in ("in_progress", "done"):
+            row["finish_otp"] = a.get("finish_otp")   # the happy code: given to the helper if the customer is happy
         if me_customer and t["status"] == "completed":
             row["my_rating"] = (get_store().get("task_reviews", {"task_id": t["task_id"], "helper_id": a["helper_id"]}) or {}).get("rating")
         if (me_customer and t["status"] in LIVE) or (user and user.admin):
@@ -397,6 +407,7 @@ def _task_out(t: dict, user: CurrentUser | None = None) -> dict:
         mine = next((a for a in asg if a["helper_id"] == user.user_id and a["status"] != "left"), None)
         out["my_share_paise"] = mine["share_paise"] if mine else _slot_share(t)
         out["my_status"] = mine["status"] if mine else None
+        out["my_code_ok"] = bool(mine and mine.get("code_ok_at"))
         if not mine:
             for k in ("address", "landmark", "company_name", "gstin", "visit_for"):
                 out[k] = None
@@ -735,47 +746,56 @@ class ReasonIn(BaseModel):
     reason: str = Field("", max_length=300)
 
 
-def _pay_out(t: dict, refund_extra: int = 0, note: str = "") -> int:
-    """Pays the held money: each helper who finished gets their share, the customer gets back the unfilled
-    slots (plus refund_extra). Returns what went back to the customer."""
-    asg = [a for a in _assignments(t["task_id"]) if a["status"] in ("finished", "started", "assigned", "paid")]
-    worked = [a for a in asg if a["status"] in ("finished", "started", "paid")]
-    n = t["helpers_needed"] or 1
-    slot = t["amount_paise"] // n
-    refund = slot * (n - len(worked)) + refund_extra
-    refund = min(refund, t["amount_paise"])
-    direct = _direct(t)   # the customer paid the helpers themselves: only the records change
-    if direct:
-        refund = 0
-    else:
-        internal.post(settings.payment_url, "/internal/wallet/charge-hold",
-                      {"ref": f"task:{t['task_id']}", "note": note or t["service_name"]})
-    s = get_store()
-    for a in worked:
-        if a["status"] == "paid":
-            continue
-        if s.update("task_assignments", {"task_id": t["task_id"], "helper_id": a["helper_id"]}, {"status": "paid"},
-                    if_={"status": a["status"]}):
-            if not direct:
+def _late_share(t: dict) -> int:
+    """What a helper gets when the customer cancels late: their slot of what is kept, after the margin."""
+    keep = t["amount_paise"] * (100 - settings.late_cancel_refund_percent) // 100 // (t["helpers_needed"] or 1)
+    return keep - keep * (t["margin_percent"] or 0) // 100
+
+
+def _settle(t: dict) -> None:
+    """Moves the money of a booking that just ended: what goes back is tasks.refund_paise, the rest is paid to the
+    helpers minus the margin. Every step can be repeated without paying twice, so a failure half-way is finished later."""
+    s, direct, ref = get_store(), _direct(t), f"task:{t['task_id']}"
+    refund, title = t.get("refund_paise"), t["service_name"]
+    late = t["status"] == "cancelled" and not direct and refund is not None and refund < t["amount_paise"]
+    if t["status"] == "completed" or late:
+        if not direct:
+            internal.post(settings.payment_url, "/internal/wallet/charge-hold", {"ref": ref, "note": f"Cancelled late: {title}" if late else title})
+        for a in _assignments(t["task_id"]):
+            if a["status"] not in (("assigned",) if late else ("started", "finished")):
+                continue
+            share = _late_share(t) if late else a["share_paise"]
+            if not direct and share > 0:
                 internal.post(settings.payment_url, f"/internal/wallet/{a['helper_id']}/credit",
-                              {"amount_paise": a["share_paise"], "kind": "task_earning", "ref": f"task:{t['task_id']}",
-                               "note": f"Earned: {t['service_name']}"})
-            h = _helper(a["helper_id"]) or {}
-            s.update("helper_profiles", {"user_id": a["helper_id"]}, {"tasks_done": (h.get("tasks_done") or 0) + 1})
-            _notify(a["helper_id"], "task_paid", {"task_id": str(t["task_id"]), "title": t["service_name"],
-                                                  "amount_paise": a["share_paise"]})
-    if refund > 0:
-        internal.post(settings.payment_url, f"/internal/wallet/{t['customer_id']}/credit",
-                      {"amount_paise": refund, "kind": "refund", "ref": f"task:{t['task_id']}",
-                       "note": f"Refund: {t['service_name']}"})
-    return refund
+                              {"amount_paise": share, "kind": "task_earning", "ref": ref, "note": f"{'Late cancel' if late else 'Earned'}: {title}"})
+            paid = {"status": "paid", "share_paise": share, **({"finish_note": "Cancelled late by the customer"} if late else {})}
+            if s.update("task_assignments", {"task_id": t["task_id"], "helper_id": a["helper_id"]}, paid, if_={"status": a["status"]}) and not late:
+                h = _helper(a["helper_id"]) or {}
+                s.update("helper_profiles", {"user_id": a["helper_id"]}, {"tasks_done": (h.get("tasks_done") or 0) + 1})
+                _notify(a["helper_id"], "task_paid", {"task_id": str(t["task_id"]), "title": title, "amount_paise": share})
+        if refund and not direct:
+            internal.post(settings.payment_url, f"/internal/wallet/{t['customer_id']}/credit",
+                          {"amount_paise": refund, "kind": "refund", "ref": ref, "note": f"{'Cancelled late' if late else 'Refund'}: {title}"})
+    elif not direct:
+        internal.post(settings.payment_url, "/internal/wallet/release",
+                      {"ref": ref, "note": f"{'No helper was free' if t['status'] == 'expired' else 'Cancelled'}: {title}"})
+    s.update("tasks", {"task_id": t["task_id"]}, {"settled_at": now()})
+
+
+def _try_settle(t: dict) -> None:
+    """The booking has ended either way: if the payment service is down, the sweep settles it a little later."""
+    try:
+        _settle(t)
+    except HTTPException as e:
+        log.error("task %s: the money hasn't moved yet, trying again soon: %s", t["task_id"], e.detail)
 
 
 def complete(t: dict, by: uuid.UUID | None) -> dict:
-    t = _set_status(t, {"done", "disputed"}, "completed", {"completed_at": now()})
-    refund = _pay_out(t)
-    if refund:
-        get_store().update("tasks", {"task_id": t["task_id"]}, {"refund_paise": refund})
+    worked = [a for a in _assignments(t["task_id"]) if a["status"] in ("finished", "started", "paid")]
+    n = t["helpers_needed"] or 1
+    refund = 0 if _direct(t) else t["amount_paise"] // n * max(0, n - len(worked))   # places nobody filled
+    t = _set_status(t, {"done", "disputed"}, "completed", {"completed_at": now(), "refund_paise": refund or None})
+    _try_settle(t)
     _notify(t["customer_id"], "task_completed", {"task_id": str(t["task_id"]), "title": t["service_name"],
                                                  "amount_paise": t["amount_paise"] - refund})
     return get_store().get("tasks", {"task_id": t["task_id"]})
@@ -786,6 +806,8 @@ def confirm(task_id: uuid.UUID, user: CurrentUser = Depends(_companion_app)):
     t = _get(task_id)
     if user.user_id != t["customer_id"]:
         raise HTTPException(403, "Only the customer confirms the task")
+    if not _direct(t):
+        raise HTTPException(409, "Give your helper the happy code on this booking. That completes the job and pays them.")
     return _task_out(complete(t, user.user_id), user)
 
 
@@ -807,45 +829,24 @@ def cancel(task_id: uuid.UUID, body: ReasonIn = ReasonIn(), user: CurrentUser = 
     t = _get(task_id)
     if user.user_id != t["customer_id"]:
         raise HTTPException(403, "Only the customer can cancel. Helpers can step back from a task instead.")
-    return _task_out(_cancel(t, user.user_id, body.reason, full=False), user)
+    nobody_came = now() >= t["starts_at"] + dt.timedelta(minutes=NO_SHOW_MINUTES)   # and no helper has started
+    return _task_out(_cancel(t, user.user_id, body.reason, full=nobody_came), user)
 
 
 def _cancel(t: dict, by, reason: str, full: bool, tell: str | None = "task_cancelled") -> dict:
     """tell: the notice for the customer; None = tell nobody (the caller does)."""
     was = t["status"]
-    t = _set_status(t, {"open", "assigned"}, "cancelled", {"cancel_reason": reason or None, "cancelled_by": by})
     takers = [a for a in _assignments(t["task_id"]) if a["status"] == "assigned"]
     hours_left = (t["starts_at"] - now()).total_seconds() / 3600
     if _direct(t):   # nothing was held, so nothing goes back
         refund = 0
     elif full or was == "open" or not takers or hours_left >= settings.cancel_full_refund_hours:
-        internal.post(settings.payment_url, "/internal/wallet/release",
-                      {"ref": f"task:{t['task_id']}", "note": f"Cancelled: {t['service_name']}"})
         refund = t["amount_paise"]
-    else:
-        # a late cancel: part comes back, the helpers who kept the time free get their share of the rest
+    else:   # a late cancel: part comes back, the helpers who kept the time free get their share of the rest
         keep = t["amount_paise"] * (100 - settings.late_cancel_refund_percent) // 100
-        n = t["helpers_needed"] or 1
-        s = get_store()
-        for a in takers:   # each helper's share of what is kept, after the margin
-            share = (keep // n) - (keep // n) * (t["margin_percent"] or 0) // 100
-            s.update("task_assignments", {"task_id": t["task_id"], "helper_id": a["helper_id"]},
-                     {"status": "finished", "share_paise": share, "finish_note": "Cancelled late by the customer"})
-        refund = t["amount_paise"] - (keep // n) * len(takers)
-        internal.post(settings.payment_url, "/internal/wallet/charge-hold",
-                      {"ref": f"task:{t['task_id']}", "note": f"Cancelled late: {t['service_name']}"})
-        for a in takers:
-            a2 = get_store().get("task_assignments", {"task_id": t["task_id"], "helper_id": a["helper_id"]})
-            if a2["share_paise"] > 0:
-                internal.post(settings.payment_url, f"/internal/wallet/{a['helper_id']}/credit",
-                              {"amount_paise": a2["share_paise"], "kind": "task_earning", "ref": f"task:{t['task_id']}",
-                               "note": f"Late cancel: {t['service_name']}"})
-            get_store().update("task_assignments", {"task_id": t["task_id"], "helper_id": a["helper_id"]}, {"status": "paid"})
-        if refund > 0:
-            internal.post(settings.payment_url, f"/internal/wallet/{t['customer_id']}/credit",
-                          {"amount_paise": refund, "kind": "refund", "ref": f"task:{t['task_id']}",
-                           "note": f"Cancelled late: {t['service_name']}"})
-    get_store().update("tasks", {"task_id": t["task_id"]}, {"refund_paise": refund})
+        refund = t["amount_paise"] - (keep // (t["helpers_needed"] or 1)) * len(takers)
+    t = _set_status(t, {"open", "assigned"}, "cancelled", {"cancel_reason": reason or None, "cancelled_by": by, "refund_paise": refund})
+    _try_settle(t)
     if tell is None:
         return get_store().get("tasks", {"task_id": t["task_id"]})
     _notify(t["customer_id"], tell, {"task_id": str(t["task_id"]), "title": t["service_name"], "amount_paise": refund})
@@ -1208,10 +1209,42 @@ class FinishIn(BaseModel):
     wellbeing: Wellbeing | None = None
 
 
+def _check_finish_code(t: dict, a: dict, otp: str) -> None:
+    """Every try is counted before the code is compared, so many tries at once can't get past the limit."""
+    if t["status"] not in ("in_progress", "done"):
+        raise HTTPException(409, "The customer reported a problem, so the payment is on hold. Our team will contact you."
+                            if t["status"] == "disputed" else f"This task is {t['status'].replace('_', ' ')}")
+    s, key, before = get_store(), {"task_id": t["task_id"], "helper_id": a["helper_id"]}, a.get("finish_tries")
+    tries = (before or 0) + 1
+    if tries > MAX_FINISH_TRIES:
+        raise HTTPException(429, "Too many wrong codes for this job. Write to us through the Contact page and our team will check it with the customer.")
+    if not s.update("task_assignments", key, {"finish_tries": tries}, if_={"finish_tries": before, "finish_otp": a.get("finish_otp")}):
+        raise HTTPException(409, "Please try again")
+    if a.get("finish_otp") and secrets.compare_digest(otp, a["finish_otp"]):
+        return
+    if tries % OTP_TRIES == 0:
+        code = f"{secrets.randbelow(10000):04d}"
+        s.update("task_assignments", key, {"finish_otp": code})
+        _notify(t["customer_id"], "task_happy_code_reset", {"task_id": str(t["task_id"]), "title": t["service_name"], "code": code})
+        log.warning("task %s: %d wrong happy codes from %s, code changed", t["task_id"], tries, a["helper_id"])
+        raise HTTPException(429, "Too many wrong codes. The customer now has a new happy code, by email and on their booking.")
+    raise HTTPException(400, f"That code isn't right ({OTP_TRIES - tries % OTP_TRIES} tries left). Ask the customer for the 4-digit happy code from their email or their booking.")
+
+
 def _tell_family(t: dict, kind: str, **extra) -> None:
     from . import family
     for m in family.followers(t):
         _notify(m, kind, {"task_id": str(t["task_id"]), "title": t["service_name"], "to": "family", **extra})
+
+
+def _send_happy_code(t: dict, helper_id) -> None:
+    """This helper has finished: thanks the customer and gives them the code that completes the job."""
+    code = f"{secrets.randbelow(10000):04d}"
+    get_store().update("task_assignments", {"task_id": t["task_id"], "helper_id": helper_id}, {"finish_otp": code})
+    if t["status"] == "in_progress":   # not after a reported problem: the payment is on hold then
+        _notify(t["customer_id"], "task_done", {"task_id": str(t["task_id"]), "title": t["service_name"], "code": code,
+                                                "helper": _first_name(_names([helper_id]).get(str(helper_id))),
+                                                "hours": settings.payout_hold_hours})
 
 
 @router.post("/tasks/{task_id}/finish")
@@ -1220,8 +1253,11 @@ def finish(task_id: uuid.UUID, body: FinishIn, user: CurrentUser = Depends(_help
     a = s.get("task_assignments", {"task_id": task_id, "helper_id": user.user_id})
     if not a or a["status"] != "started":
         raise HTTPException(409, "Start the task first")
-    s.update("task_assignments", {"task_id": task_id, "helper_id": user.user_id},
-             {"status": "finished", "finished_at": now(), "finish_note": mask_contacts(body.note)[0]})
+    t = _get(task_id)
+    if not s.update("task_assignments", {"task_id": task_id, "helper_id": user.user_id},
+                    {"status": "finished", "finished_at": now(), "finish_note": mask_contacts(body.note)[0]}, if_={"status": "started"}):
+        raise HTTPException(409, "This job just changed. Please reload.")
+    _send_happy_code(t, user.user_id)
     t = _get(task_id)
     w = body.wellbeing
     if w and (get_store().get("service_items", {"slug": t["service_slug"]}) or {}).get("category") == "care" and any(w.model_dump().values()):
@@ -1233,23 +1269,55 @@ def finish(task_id: uuid.UUID, body: FinishIn, user: CurrentUser = Depends(_help
     return _task_out(s.get("tasks", {"task_id": task_id}), user)
 
 
+class FinishCodeIn(BaseModel):
+    otp: str = Field(pattern=r"^\d{4}$")
+
+
+@router.post("/tasks/{task_id}/finish-code")
+def finish_code(task_id: uuid.UUID, body: FinishCodeIn, user: CurrentUser = Depends(_helper_app)):
+    """The customer is happy and gave the helper the code: the job completes and the helper's money is unlocked."""
+    s = get_store()
+    key = {"task_id": task_id, "helper_id": user.user_id}
+    a, t = s.get("task_assignments", key), _get(task_id)
+    if not a or a["status"] != "finished" or a.get("code_ok_at"):
+        raise HTTPException(409, "Finish the job first, or the code was already accepted")
+    _check_finish_code(t, a, body.otp)
+    s.update("task_assignments", key, {"code_ok_at": now()})
+    return _task_out(_complete_if_coded(_get(task_id)), user)
+
+
+def _coded(t: dict) -> bool:
+    """Every helper on the job has entered the customer's happy code."""
+    live = [a for a in _assignments(t["task_id"]) if a["status"] != "left"]
+    return bool(live) and all(a.get("code_ok_at") for a in live)
+
+
+def _complete_if_coded(t: dict) -> dict:
+    if t["status"] == "done" and _coded(t):
+        try:
+            return complete(t, None)
+        except HTTPException:   # another helper's code, entered at the same moment, completed it
+            log.info("task %s was completed by another request", t["task_id"])
+    return _get(t["task_id"])
+
+
 def _finish_if_all_done(t: dict) -> dict:
-    """Every helper on the job has finished: the customer is asked to confirm."""
+    """Every helper on the job has finished: with every happy code entered it is complete."""
     live = [x for x in _assignments(t["task_id"]) if x["status"] != "left"]
     if t["status"] == "in_progress" and live and all(x["status"] in ("finished", "paid") for x in live):
         t = _set_status(t, {"in_progress"}, "done", {"done_at": now()})
         _tell_family(t, "family_visit_done")
-        _notify(t["customer_id"], "task_done", {"task_id": str(t["task_id"]), "title": t["service_name"],
-                                                "hours": settings.payout_hold_hours})
+        return _complete_if_coded(t)
     return t
 
 
 # ---------------- automatic: expire untaken tasks, confirm finished ones ----------------
 
 def sweep() -> dict:
-    """Tasks nobody took by the start time are cancelled with a full refund; finished tasks the customer didn't
-    confirm are confirmed PAYOUT_HOLD_HOURS after the helper finished. Jobs nobody started or finished: see _chase."""
-    s, n_exp, n_done, n_chased = get_store(), 0, 0, 0
+    """Tasks nobody took by the start time are cancelled with a full refund. Finished tasks the customer didn't confirm
+    are confirmed PAYOUT_HOLD_HOURS after the helper finished when they are paid directly; paid online, they wait for the
+    happy code. Jobs nobody started or finished: see _chase. Money that couldn't move is tried again."""
+    s, n_exp, n_done, n_chased, n_settled = get_store(), 0, 0, 0, 0
     for t in s.scan("tasks", limit=200000):
         try:
             if t["status"] == "open" and (t.get("respond_by") or t["starts_at"]) < now():
@@ -1257,14 +1325,19 @@ def sweep() -> dict:
                 if live:   # a shift with some places filled goes ahead with those helpers
                     s.update("tasks", {"task_id": t["task_id"]}, {"status": "assigned"}, if_={"status": "open"})
                     continue
-                t = _set_status(t, {"open"}, "expired")
-                if not _direct(t):
-                    internal.post(settings.payment_url, "/internal/wallet/release",
-                                  {"ref": f"task:{t['task_id']}", "note": f"No helper was free: {t['service_name']}"})
-                    s.update("tasks", {"task_id": t["task_id"]}, {"refund_paise": t["amount_paise"]})
+                t = _set_status(t, {"open"}, "expired", {} if _direct(t) else {"refund_paise": t["amount_paise"]})
+                _try_settle(t)
                 _notify(t["customer_id"], "task_declined" if t.get("chosen_helper") else "task_expired", {"task_id": str(t["task_id"]), "title": t["service_name"],
                                                            "amount_paise": t["amount_paise"]})
                 n_exp += 1
+            elif t["status"] in ("completed", "cancelled", "expired"):
+                if not t.get("settled_at") and t["updated_at"] + dt.timedelta(minutes=SETTLE_AGAIN_MINUTES) < now():
+                    _settle(t)
+                    n_settled += 1
+            elif t["status"] == "done" and _coded(t):   # the code was accepted, but completing it was interrupted
+                n_done += _complete_if_coded(t)["status"] == "completed"
+            elif t["status"] == "done" and not _direct(t):
+                n_chased += _ask_for_code(t)
             elif t["status"] == "done" and t.get("done_at") and \
                     t["done_at"] + dt.timedelta(hours=settings.payout_hold_hours) < now():
                 complete(t, None)
@@ -1273,11 +1346,28 @@ def sweep() -> dict:
                 n_chased += _chase(t)
         except HTTPException as e:
             log.warning("task %s: %s", t["task_id"], e.detail)
-    return {"expired": n_exp, "confirmed": n_done, "chased": n_chased}
+    return {"expired": n_exp, "confirmed": n_done, "chased": n_chased, "settled": n_settled}
+
+
+def _ask_for_code(t: dict) -> int:
+    """Paid online, finished, and no happy code for PAYOUT_HOLD_HOURS: reminds both sides once. Our team sees it
+    in Admin → Helper tasks → Needs attention and can pay or refund."""
+    if not _behind(t) or t.get("code_alert_at") or \
+            not get_store().update("tasks", {"task_id": t["task_id"]}, {"code_alert_at": now()}, if_={"code_alert_at": None}):
+        return 0
+    note = {"task_id": str(t["task_id"]), "title": t["service_name"]}
+    _notify(t["customer_id"], "task_code_wanted", note)
+    for a in _assignments(t["task_id"]):
+        if a["status"] == "finished" and not a.get("code_ok_at"):
+            _notify(a["helper_id"], "task_code_wanted_helper", note)
+    return 1
 
 
 def _behind(t: dict, asg: list[dict] | None = None) -> str | None:
-    """'late': a helper hasn't started LATE_MINUTES after the start. 'overdue': no report OVERDUE_HOURS after the end."""
+    """'late': a helper hasn't started LATE_MINUTES after the start. 'overdue': no report OVERDUE_HOURS after the end.
+    'no_code': paid online and finished, but the happy code is still missing after PAYOUT_HOLD_HOURS."""
+    if t["status"] == "done" and not _direct(t) and t.get("done_at"):
+        return "no_code" if t["done_at"] + dt.timedelta(hours=settings.payout_hold_hours) < now() else None
     if t["status"] not in ("assigned", "in_progress") or t["starts_at"] + dt.timedelta(minutes=LATE_MINUTES) > now():
         return None
     asg = _assignments(t["task_id"]) if asg is None else asg
@@ -1312,7 +1402,8 @@ def _chase(t: dict) -> int:
     for a in slow:
         to = {"status": "left", "finish_note": "Closed by itself: never started"} if kind == "late" else \
             {"status": "finished", "finished_at": now(), "finish_note": "Closed by itself: the helper sent no report"}
-        s.update("task_assignments", {"task_id": t["task_id"], "helper_id": a["helper_id"]}, to, if_={"status": waiting})
+        if s.update("task_assignments", {"task_id": t["task_id"], "helper_id": a["helper_id"]}, to, if_={"status": waiting}) and kind == "overdue":
+            _send_happy_code(t, a["helper_id"])
     if any(a["status"] != "left" for a in _assignments(t["task_id"])):
         _finish_if_all_done(s.get("tasks", {"task_id": t["task_id"]}))
     else:
@@ -1476,9 +1567,7 @@ def resolve(task_id: uuid.UUID, body: ResolveIn, request: Request, admin: Curren
         t = _set_status(t, {t["status"]}, "cancelled", {"cancel_reason": body.note or "Closed by support",
                                                        "cancelled_by": admin.user_id,
                                                        "refund_paise": 0 if _direct(t) else t["amount_paise"]})
-        if not _direct(t):
-            internal.post(settings.payment_url, "/internal/wallet/release",
-                          {"ref": f"task:{task_id}", "note": f"Refunded by support: {t['service_name']}"})
+        _try_settle(t)
         _notify(t["customer_id"], "task_cancelled", {"task_id": str(task_id), "title": t["service_name"],
                                                      "amount_paise": t["refund_paise"]})
     return _task_out(get_store().get("tasks", {"task_id": task_id}), admin)
@@ -1495,6 +1584,6 @@ def open_tasks_for(user_id) -> int:
     for r in s.select("assignments_by_helper", {"helper_id": user_id}, limit=500):
         t = s.get("tasks", {"task_id": r["task_id"]})
         a = s.get("task_assignments", {"task_id": r["task_id"], "helper_id": user_id})
-        n += bool(t and a and a["status"] in ("assigned", "started") and t["status"] in LIVE)
+        n += bool(t and a and t["status"] in LIVE and (a["status"] in ("assigned", "started") or (a["status"] == "finished" and not _direct(t))))
     from . import plans
     return n + plans.open_plans(user_id)

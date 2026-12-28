@@ -1032,6 +1032,10 @@ def set_feature(body: FeatureIn, admin: CurrentUser = Depends(require_admin)):
         raise HTTPException(400, "This part is used by the whole website and stays on")
     if body.enabled and body.key in features.RISKS and not body.confirm_risk:
         raise HTTPException(409, "This part carries a legal risk: " + features.RISKS[body.key])
+    if body.enabled and body.key == "online_payment" and settings.production:
+        st = get_store().get("payment_settings", {"app": admin.app}) or {}
+        if not st.get("razorpay_enabled") or st.get("razorpay_mode") != "live":
+            raise HTTPException(409, "Turn on Razorpay in live mode first (Admin → Payments & Razorpay). Without it nobody could pay, so nobody could book.")
     audit.record(admin, "feature.set", "feature", body.key, {"enabled": body.enabled, "confirmed_risk": body.confirm_risk})
     get_store().insert("feature_flags", {"app": admin.app, "key": body.key, "enabled": body.enabled,
                                          "updated_by": admin.user_id, "updated_at": now()})

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import re
 import uuid
 from zoneinfo import ZoneInfo
@@ -16,7 +17,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from common import audit, crypto, pincodes
+from common import audit, crypto, features, pincodes, request_context, sites
 from common.config import settings
 from common.security import CurrentUser, current_user, require_admin, require_internal
 from common.store import get_store
@@ -25,6 +26,7 @@ from common.web import jsonable, new_id, now, time_id
 from . import razorpay
 
 router = APIRouter()
+log = logging.getLogger("membership")
 APP = "companion"
 
 SAMPLE_PLANS = [
@@ -71,6 +73,8 @@ def test_payments_on(app: str = APP) -> bool:
     on, mode = razorpay_live(app)
     if on and mode == "live":
         return False
+    if settings.production and features.on("online_payment"):
+        return False   # on the live website, pretend money must never pay for a booking
     if settings.payment_provider == "mock":
         return True
     return st.get("test_payments") is not False
@@ -308,19 +312,30 @@ async def razorpay_webhook(request: Request):
     rz_order = pay.get("order_id") or ((data.get("payload", {}).get("order") or {}).get("entity") or {}).get("id")
     if data.get("event") not in ("payment.captured", "order.paid") or not rz_order:
         return {"ok": True, "ignored": True}
+    # Razorpay calls one address for every website, so look for the order on this one first, then on the others
+    here = request_context.site.get()
+    for key in [here] + [k for k in sites.keys() if k != here]:
+        with sites.use(key):
+            if _order_paid(rz_order, pay.get("id")):
+                return {"ok": True}
+    log.error("Razorpay says order %s was paid (payment %s), but no website has that order", rz_order, pay.get("id"))
+    return {"ok": True}
+
+
+def _order_paid(rz_order: str, payment_id: str | None) -> bool:
+    """False: this website has no such order."""
     s = get_store()
     link = s.get("membership_orders_by_provider_order", {"provider_order_id": rz_order})
     if link:
         order = s.get("membership_orders", {"order_id": link["order_id"]})
         if order:
-            _mark_paid(order, pay.get("id"))
-        return {"ok": True}
-    from .wallet import razorpay_recharge_paid  # wallet recharges
-    if razorpay_recharge_paid(rz_order, pay.get("id")):
-        return {"ok": True}
+            _mark_paid(order, payment_id)
+        return True
+    from .wallet import razorpay_recharge_paid  # money for a booking, or a wallet recharge
+    if razorpay_recharge_paid(rz_order, payment_id):
+        return True
     from .main import razorpay_booking_paid  # booking payments made with Razorpay (older bookings)
-    razorpay_booking_paid(rz_order, pay.get("id"))
-    return {"ok": True}
+    return razorpay_booking_paid(rz_order, payment_id) is not None
 
 
 # ---------------- used by the booking and chat services ----------------

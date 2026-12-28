@@ -1,6 +1,6 @@
 // Helpers: profile (skills, their own charges, area, college, bank account), requests from customers who picked
-// them, job board near them, start with the customer's code, finish with a report. Earnings go to the wallet and
-// they withdraw them to the bank.
+// them, job board near them, start with the customer's code, finish with a report, then the customer's happy code
+// completes the job. Their share is locked in the wallet until then; after it they withdraw it to the bank.
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { get, post, put } from '@shared/api.js'
@@ -11,6 +11,7 @@ import { Err, Loading, useAction, useLoad } from '@shared/ui.jsx'
 import { Alerts, PhotoUpload, PlanRequests, SosButton, WellbeingForm } from './Care.jsx'
 import { SERVICE_ICONS } from './content.js'
 import { CallLink, PhoneField, savePhone, Status, VisitFor } from './Customer.jsx'
+import { HelperMoney } from '../Wallet.jsx'
 import './helpers.css'
 
 const HELPER_STATUS = {
@@ -45,6 +46,7 @@ export function Jobs() {
           {t.for_me && <span><span className="tk-status">Asked for you</span> <span className="small muted">Answer by {when(t.respond_by)}</span></span>}
           <div className="spread"><b>{SERVICE_ICONS[t.service_slug]} {t.service_name}</b><b className="ok">You earn {rupees(t.my_share_paise)}</b></div>
           <div className="small muted">{when(t.starts_at)}{t.hours ? ` · ${t.hours} h` : t.duration_minutes ? ` · ${howLong(t.duration_minutes)}` : ''} · {t.area || ''} {t.city} {t.pincode}{t.kind === 'shift' ? ` · ${t.slots_left} of ${t.helpers_needed} places left` : ''}</div>
+          {t.pay_mode !== 'direct' && <div className="small ok">✓ The customer has already paid</div>}
           {t.details && <p style={{ margin: 0 }}>{t.details}</p>}
           <div className="row">
             <button disabled={act.busy} onClick={() => act.run(async () => { await post(`/tasks/${t.task_id}/take`); nav(`/my-jobs/${t.task_id}`) })}>{t.for_me ? 'Accept' : 'Take this task'}</button>
@@ -96,6 +98,7 @@ export function JobDetail() {
         <p style={{ margin: 0 }}>📍 {[t.address, t.area, t.landmark, t.city, t.pincode].filter(Boolean).join(', ') || 'Address shown once you take the task'}</p>
         {t.details && <p style={{ margin: 0 }}>{t.details}</p>}
         <b className="ok">{direct ? `The customer pays you ${rupees(t.my_share_paise)} after the job` : `You earn ${rupees(t.my_share_paise)}`}</b>
+        {!direct && ['assigned', 'started', 'finished'].includes(st) && ['open', 'assigned', 'in_progress', 'done', 'disputed'].includes(t.status) && <p className="small" style={{ margin: 0 }}>{t.status === 'disputed' ? '🔒 The customer reported a problem, so your pay is on hold. Our team will contact you.' : <>✓ <b>The customer has paid and the booking is confirmed.</b> 🔒 Your {rupees(t.my_share_paise)} is locked in <Link to="/wallet">your wallet</Link> until the job is done and you enter their happy code.</>}</p>}
         {t.customer_phone && <CallLink name={t.customer_name || 'the customer'} phone={t.customer_phone} />}
       </div>
       <Alerts list={t.alerts} />
@@ -119,11 +122,22 @@ export function JobDetail() {
           {t.care && t.visit_for && <WellbeingForm name={t.visit_for.name} value={well} onChange={setWell} />}
           <label>Short report for the customer<textarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What you did, anything they should know." /></label>
           <button disabled={act.busy || note.trim().length < 3} onClick={() => act.run(async () => { await post(`/tasks/${id}/finish`, { note, wellbeing: well }); reload() })}>Mark as finished</button>
+          <p className="small muted" style={{ margin: 0 }}>The customer then gets a happy code by email and on their booking. Ask them for it to complete the job.</p>
         </div>
       )}
-      {st === 'finished' && <div className="card"><b>Finished.</b> <span className="muted">{direct ? `Collect ${rupees(t.my_share_paise)} from the customer, by UPI or cash.` : "You're paid when the customer confirms (or 24 hours after you finished)."}</span></div>}
+      {st === 'finished' && t.my_code_ok && t.status !== 'completed' && <div className="card"><b className="ok">Happy code accepted.</b> <span className="muted">The job completes when every helper on it has finished and entered their code.</span></div>}
+      {st === 'finished' && !t.my_code_ok && ['in_progress', 'done'].includes(t.status) && (
+        <form className="card stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await post(`/tasks/${id}/finish-code`, { otp }); setOtp(''); reload() }) }}>
+          <b>Enter the customer's happy code</b>
+          <p className="small muted" style={{ margin: 0 }}>{direct ? `Collect ${rupees(t.my_share_paise)} from the customer, by UPI or cash, and ask for their happy code.` : `We sent it to the customer by email, and it's on their booking. It completes the job and unlocks your ${rupees(t.my_share_paise)}.`}</p>
+          <div className="row">
+            <input inputMode="numeric" autoComplete="off" aria-label="Happy code" maxLength={4} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="0000" style={{ width: 120, fontSize: '1.4rem', letterSpacing: '.3em' }} />
+            <button disabled={act.busy || otp.length !== 4}>Complete the job</button>
+          </div>
+        </form>
+      )}
       {st === 'paid' && direct && <div className="card"><b className="ok">Job completed.</b> <span className="muted">The customer pays you {rupees(t.my_share_paise)} directly.</span></div>}
-      {st === 'paid' && !direct && <div className="card"><b className="ok">Paid {rupees(t.my_share_paise)} to your wallet.</b> <Link to="/wallet">Withdraw it to your bank →</Link></div>}
+      {st === 'paid' && !direct && <div className="card"><b className="ok">🔓 {rupees(t.my_share_paise)} is unlocked in your wallet.</b> <Link to="/wallet">Withdraw it to your bank →</Link></div>}
       <div className="row">{['assigned', 'started'].includes(st) && <SosButton taskId={id} onSent={reload} />}<Link to="/chats"><button className="ghost">Chat with the customer</button></Link></div>
       <Err>{act.error}</Err>
     </div>
@@ -133,6 +147,7 @@ export function JobDetail() {
 export function HelperProfile() {
   const [d, err, reload] = useLoad(() => get('/helpers/me'))
   const [bank, , reloadBank] = useLoad(() => get('/payments/payout-account'))
+  const [money] = useLoad(() => (payOnline() ? get('/wallet/me') : Promise.resolve(null)))
   const [f, setF] = useState(null)
   const act = useAction()
   if (err) return <Err>{err}</Err>
@@ -145,6 +160,7 @@ export function HelperProfile() {
     <div className="stack" style={{ maxWidth: 760 }}>
       <h1 style={{ margin: 0 }}>My helper profile</h1>
       {p && <div className="card"><b>Status:</b> {HELPER_STATUS[p.status]}</div>}
+      {money && <><HelperMoney w={money} /><Link to="/wallet">Open my wallet and withdraw →</Link></>}
       <div className="card stack">
         <b>Trust</b>
         <div className="tk-trust">
@@ -204,7 +220,7 @@ function BankAccount({ current, onSaved }) {
   return (
     <div className="card stack">
       <b>Bank account for payouts</b>
-      <p className="small muted" style={{ margin: 0 }}>Your share of each task goes to your wallet when the customer confirms. When you withdraw, Razorpay sends it to this account. The account number is stored encrypted; only the last 4 digits are shown.</p>
+      <p className="small muted" style={{ margin: 0 }}>Your share of each task is locked in your wallet until you enter the customer's happy code. When you withdraw, Razorpay sends it to this account. The account number is stored encrypted; only the last 4 digits are shown.</p>
       {current?.bank_added && !f ? (
         <div className="spread"><span><b>{current.holder_name}</b> · ••••{current.account_last4} · {current.ifsc}</span><button className="ghost small" onClick={() => setF(empty)}>Change</button></div>
       ) : (

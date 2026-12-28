@@ -1209,7 +1209,7 @@ CREATE TABLE IF NOT EXISTS tasks (                 -- one booking: a household t
   state            text,
   price_type       text,
   unit_price_paise bigint,
-  amount_paise     bigint,    -- what the customer pays (held in the wallet when booking)
+  amount_paise     bigint,    -- what the customer pays (paid online and held when booking)
   margin_percent   int,       -- the platform margin when it was booked
   fee_paise        bigint,    -- the platform's share of amount_paise
   status           text,      -- 'open' | 'assigned' | 'in_progress' | 'done' | 'completed' | 'cancelled' | 'expired' | 'disputed'
@@ -1231,6 +1231,8 @@ CREATE TABLE IF NOT EXISTS tasks (                 -- one booking: a household t
   photos_ok        boolean,   -- the customer agreed to photos from this visit
   late_alert_at    timestamp, -- both sides were told that a helper hasn't started
   overdue_alert_at timestamp, -- both sides were told that the job was never finished
+  code_alert_at    timestamp, -- both sides were reminded that the happy code is still missing
+  settled_at       timestamp, -- completed, cancelled or expired, and every payment and refund for it went through
   updated_at       timestamp
 );
 
@@ -1256,6 +1258,9 @@ CREATE TABLE IF NOT EXISTS task_assignments (      -- a helper on a task (a shif
   status        text,      -- 'assigned' | 'started' | 'finished' | 'paid' | 'left'
   start_otp     text,      -- the customer reads it out when the helper arrives
   otp_tries     int,       -- wrong codes in a row; after 5 a new code is made and the customer is told
+  finish_otp    text,      -- the happy code: made when the helper finishes, sent to the customer; entering it releases the pay
+  finish_tries  int,       -- happy codes tried so far (all of them, so the code can't be guessed)
+  code_ok_at    timestamp, -- the right happy code was entered
   share_paise   bigint,    -- what this helper earns (after the platform margin)
   assigned_at   timestamp,
   started_at    timestamp,

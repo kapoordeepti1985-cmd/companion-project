@@ -265,7 +265,7 @@ export function TasksTab() {
               <td className="small">{when(t.starts_at)}</td>
               <td className="small">{t.customer_name}{t.company_name && <div className="muted">{t.company_name}</div>}</td>
               <td className="small">{rupees(t.amount_paise)}<div className="muted">{t.pay_mode === 'direct' ? 'paid to the helper' : `margin ${rupees(t.fee_paise)} (${t.margin_percent}%)`}</div></td>
-              <td><Status s={t.status} />{t.behind && <div className="small warn">{t.behind === 'late' ? 'Not started on time' : 'Never finished'}</div>}</td>
+              <td><Status s={t.status} />{t.behind && <div className="small warn">{{ late: 'Not started on time', overdue: 'Never finished', no_code: 'Finished, happy code missing' }[t.behind]}</div>}</td>
               <td><button className="ghost small" onClick={() => setOpen(t)}>Open</button></td>
             </tr>
           ))}</tbody></table>
@@ -284,7 +284,7 @@ export function TasksTab() {
             {open.dispute_reason && <p className="warn" style={{ margin: 0 }}>Problem: {open.dispute_reason}</p>}
             <p style={{ margin: 0 }}>{open.chosen_name && !open.helpers.length && `Asked: ${open.chosen_name}. `}Helpers: {open.helpers.length ? open.helpers.map((h) => `${h.name} (${h.status}${h.finish_note ? `: ${h.finish_note}` : ''})`).join('; ') : 'none yet'}</p>
             <div className="row">
-              {['done', 'disputed'].includes(open.status) && <button disabled={act.busy} onClick={() => window.confirm(open.pay_mode === 'direct' ? 'Mark this job as completed?' : 'Pay the helpers for this task?') && act.run(async () => { await post(`/admin/tasks/${open.task_id}/resolve`, { outcome: 'pay_helpers' }); setOpen(null); reload() })}>{open.pay_mode === 'direct' ? 'Mark as completed' : 'Pay the helpers'}</button>}
+              {['done', 'disputed'].includes(open.status) && <button disabled={act.busy} onClick={() => window.confirm(open.pay_mode === 'direct' ? 'Mark this job as completed?' : 'Pay the helpers without the customer\'s happy code?') && act.run(async () => { await post(`/admin/tasks/${open.task_id}/resolve`, { outcome: 'pay_helpers' }); setOpen(null); reload() })}>{open.pay_mode === 'direct' ? 'Mark as completed' : 'Pay the helpers'}</button>}
               {['assigned', 'in_progress', 'done', 'disputed'].includes(open.status) && <button className="ghost" disabled={act.busy} onClick={() => window.confirm(open.pay_mode === 'direct' ? 'Close this booking as cancelled? No money was collected here, so there is nothing to refund.' : `Refund the full ${rupees(open.amount_paise)} to the customer? The helpers get nothing.`) && act.run(async () => { await post(`/admin/tasks/${open.task_id}/resolve`, { outcome: 'refund_customer' }); setOpen(null); reload() })}>{open.pay_mode === 'direct' ? 'Close as cancelled' : 'Refund the customer'}</button>}
               {open.status === 'open' && <button className="ghost" disabled={act.busy} onClick={() => window.confirm(open.pay_mode === 'direct' ? 'Cancel this booking?' : 'Cancel and refund in full?') && act.run(async () => { await post(`/admin/tasks/${open.task_id}/resolve`, { outcome: 'cancel' }); setOpen(null); reload() })}>{open.pay_mode === 'direct' ? 'Cancel the booking' : 'Cancel and refund'}</button>}
             </div>
