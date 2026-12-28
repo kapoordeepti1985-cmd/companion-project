@@ -1,7 +1,6 @@
 import { PHOTO as P } from '@shared/site/photos.js'
 import { legalPages } from '@shared/legal.js'
 import { home } from './home.js'
-import { DEMO_PROFILES } from '@shared/site/demo-profiles.js'
 
 // Everything on Spark's public website. Change the words here.
 // Cities match the starter list in services/profile_service/main.py.
@@ -12,12 +11,10 @@ export const site = {
   brand: 'Spark',
   home,
   registerLabel: 'Join free',
-  // Sample profiles for client demos. Remove these two lines before launch.
-  demoProfiles: DEMO_PROFILES,
   profileMode: 'dating',
   ticker: ['💘 Match on plans, not just photos', '✅ Selfie-verified profiles', '🔒 Your phone number stays private', '☕ Coffee, walks, gigs and street food dates', '💸 Free to join, swipe and chat'],
   footerTagline: home.footerTagline,
-  nav: [['/discover', 'Discover'], ['/#how', 'How it works'], ['/dates', 'Cities'], ['/staying-safe', 'Safety'], ['/blog', 'Blog'], ['/about', 'About'], ['/contact', 'Contact']],
+  nav: [['/#how', 'How it works'], ['/dates', 'Cities'], ['/staying-safe', 'Safety'], ['/blog', 'Blog'], ['/about', 'About'], ['/contact', 'Contact']],
   footerColumns: [
     ['Spark', [['/about', 'About us'], ['/blog', 'Blog'], ['/contact', 'Contact'], ['/signin', 'Sign in']]],
     ['Help', [['/staying-safe', 'Staying safe'], ['/#faq', 'FAQ'], ['/legal/delete-account', 'Delete your account'], ['/legal/grievance', 'Grievance officer']]],
@@ -54,7 +51,7 @@ export const site = {
     photo: P.coupleWindow,
     lead: 'Meeting someone new should feel exciting, not risky. These habits help, and our tools back you up.',
     groups: [
-      { title: 'Before you meet', items: ['Chat on Spark for a while first. Keep your number private until you trust them.', 'Do a video call. Spark lets you call once you both turn it on.', 'Look for the verified badge, and be careful with profiles that have one photo or no bio.', 'Never send money, gift cards or OTPs to someone you met online, whatever the story.'] },
+      { title: 'Before you meet', items: ['Chat on Spark for a while first. Keep your number private until you trust them.', 'Do a video call. Spark lets you call once you both turn it on.', 'Everyone you see here has passed a selfie check, but still be careful with profiles that have one photo or no bio.', 'Never send money, gift cards or OTPs to someone you met online, whatever the story.'] },
       { title: 'On the date', items: ['Meet in a busy public place, like a cafe, mall or popular market.', 'Tell a friend where you are going and who with, and check in with them.', 'Get there and back on your own. Do not accept a ride home on a first date.', 'Keep an eye on your drink and stay in control of how much you have.'] },
       { title: 'If something feels wrong', items: ['You can leave at any time. You do not owe anyone an explanation.', 'Block and report them on Spark. It takes one tap.', 'If you feel in danger, call 112. Women can also call 181.', 'Keep screenshots of messages if you plan to go to the police.'] },
       { title: 'Watch out for scams', items: ['Someone who quickly moves the chat to WhatsApp or Telegram.', 'Talk of investments, crypto, trading apps or "guaranteed returns".', 'Sudden emergencies that need money: hospital bills, customs fees, a stuck parcel.', 'Refusing every video call or always having a broken camera.'] },

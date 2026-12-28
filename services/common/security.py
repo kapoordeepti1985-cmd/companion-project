@@ -1,6 +1,7 @@
 """JWT tokens and FastAPI dependencies shared by every service."""
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import hashlib
 import hmac
@@ -169,9 +170,12 @@ def current_user_for_files(request: Request, creds: HTTPAuthorizationCredentials
 _mirrored: set = set()
 
 
-def require_admin(user: CurrentUser = Depends(current_user)) -> CurrentUser:
+def require_admin(user: CurrentUser = Depends(current_user), x_admin_app: str | None = Header(default=None)) -> CurrentUser:
     if not user.admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Admins only")
+    if x_admin_app == "dating" and user.app != "dating":
+        # Admin → "Managing: Dating website": the same admin account works on the dating site's people
+        user = dataclasses.replace(user, app="dating")
     here = request_context.site.get()
     if user.site != here and (here, user.user_id) not in _mirrored:
         # the admin is working on another website (each has its own database): give them an admin account row

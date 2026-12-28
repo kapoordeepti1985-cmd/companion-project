@@ -28,26 +28,35 @@ def _pair(a: uuid.UUID, b: uuid.UUID):
     return (a, b) if str(a) < str(b) else (b, a)
 
 
-DEFAULT_PREFS = {"min_age": 18, "max_age": 45, "max_km": 25, "genders": set(), "activity_slugs": set(), "incognito": False}
+DEFAULT_PREFS = {"min_age": 18, "max_age": 100, "max_km": 25, "genders": set(), "activity_slugs": set(), "incognito": False}
+AGE_SPREAD = 15   # until someone picks an age range, they see people up to this many years younger or older
+SELFIE_FIRST = "Finish the selfie check on your profile first. Everyone here does it, so you know people are real."
 
 
 class PrefsIn(BaseModel):
     min_age: int = Field(18, ge=18, le=100)
-    max_age: int = Field(45, ge=18, le=100)
+    max_age: int = Field(100, ge=18, le=100)
     max_km: int = Field(25, ge=1, le=200)
     genders: list[str] = []
     activity_slugs: list[str] = []
     incognito: bool = False
 
 
-def _prefs(user_id) -> dict:
+def _profile(user_id) -> dict:
+    return internal.get(settings.profile_url, f"/internal/profiles/{user_id}")
+
+
+def _prefs(user_id, age: int | None = None) -> dict:
     p = get_store().get("discovery_prefs", {"user_id": user_id})
-    return {**DEFAULT_PREFS, **{k: v for k, v in (p or {}).items() if v is not None}}
+    default = dict(DEFAULT_PREFS)
+    if age:
+        default["min_age"], default["max_age"] = max(18, age - AGE_SPREAD), max(18, min(100, age + AGE_SPREAD))
+    return {**default, **{k: v for k, v in (p or {}).items() if v is not None}}
 
 
 @app.get("/discovery/prefs")
 def get_prefs(user: CurrentUser = Depends(_dating)):
-    return jsonable(_prefs(user.user_id), drop=("user_id",))
+    return jsonable(_prefs(user.user_id, _profile(user.user_id)["age"]), drop=("user_id",))
 
 
 @app.put("/discovery/prefs")
@@ -72,10 +81,10 @@ def _today_counts(user_id) -> tuple[int, int]:
 
 @app.get("/discovery/feed")
 def feed(limit: int = 20, activity: str | None = None, user: CurrentUser = Depends(_dating)):
-    me = internal.get(settings.profile_url, f"/internal/profiles/{user.user_id}")
+    me = _profile(user.user_id)
     if me.get("lat") is None:
         raise HTTPException(409, "Set your city or location on your profile first")
-    prefs = _prefs(user.user_id)
+    prefs = _prefs(user.user_id, me["age"])
     s = get_store()
     seen = {r["swiped_id"] for r in s.select("swipes_by_swiper", {"swiper_id": user.user_id})}
     blocked = set(internal.get(settings.profile_url, f"/internal/blocked/{user.user_id}")["ids"])
@@ -98,14 +107,15 @@ def feed(limit: int = 20, activity: str | None = None, user: CurrentUser = Depen
         cp = s.get("discovery_prefs", {"user_id": uuid.UUID(cid)})
         if cp and cp.get("incognito") and cid not in liked_me:
             continue  # incognito people are shown only to people they liked
-        if not c["cover_photo"]:
-            continue  # no photo, no card
+        if not c["cover_photo"] or not c["is_verified"]:
+            continue  # no approved photo or no selfie check, no card
         c["shared_activities"] = sorted(set(c["activity_slugs"]) & set(me["activity_slugs"]))
         c["liked_you"] = cid in liked_me
+        c["same_goal"] = bool(me.get("relationship_goal")) and c.get("relationship_goal") == me["relationship_goal"]
         out.append(c)
-    out.sort(key=lambda c: (c["user_id"] not in liked_me, -len(c["shared_activities"]), c["km"]))
+    out.sort(key=lambda c: (c["user_id"] not in liked_me, not c["same_goal"], -len(c["shared_activities"]), c["km"]))
     likes, supers = _today_counts(user.user_id)
-    return {"cards": out[:limit], "likes_left": max(0, DAILY_LIKES - likes),
+    return {"cards": out[:limit], "can_like": bool(me["is_verified"]), "likes_left": max(0, DAILY_LIKES - likes),
             "superlikes_left": max(0, DAILY_SUPERLIKES - supers)}
 
 
@@ -124,6 +134,8 @@ def swipe(body: SwipeIn, user: CurrentUser = Depends(_dating)):
     target = internal.get(settings.profile_url, f"/internal/profiles/{body.target_id}", ok_404=True)
     if not target or target["app"] != "dating":
         raise HTTPException(404, "Profile not found")
+    if body.direction != "pass" and not _profile(user.user_id)["is_verified"]:
+        raise HTTPException(403, SELFIE_FIRST)
     likes, supers = _today_counts(user.user_id)
     if body.direction == "like" and likes >= DAILY_LIKES:
         raise HTTPException(429, "You've used today's likes. More tomorrow.")

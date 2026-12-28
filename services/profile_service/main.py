@@ -14,7 +14,7 @@ from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from common import audit, catalogue, errorlog, geo, internal, pincodes
+from common import audit, catalogue, errorlog, geo, internal, pincodes, sample_data
 from common.config import settings
 from common.security import CurrentUser, current_user, current_user_for_files, require_admin, require_internal
 from common.store import get_store
@@ -157,7 +157,7 @@ def summary(p: dict) -> dict:
         "height_cm": p.get("height_cm"), "languages": sorted(p.get("languages") or []),
         "relationship_goal": p.get("relationship_goal"),
         "is_fake": is_fake,
-        "ai_simulation_enabled": is_fake,
+        "ai_simulation_enabled": is_fake and sample_data.sample(p["user_id"]) is not None,   # never a real person
     }
 
 
@@ -178,14 +178,14 @@ def _reindex(old: dict | None, new: dict) -> None:
         "display_name": new["display_name"], "gender": new["gender"], "birth_year": new["birth_year"],
         "activity_slugs": new.get("activity_slugs") or set(), "is_verified": bool(new.get("is_verified")),
         "cover_photo": cover, "last_active_at": now(),
-        "ai_simulation_enabled": True,
+        "ai_simulation_enabled": False,
     })
     for slug in new.get("activity_slugs") or []:
         s.insert("profiles_by_activity", {
             "app": new["app"], "activity_slug": slug, "geohash4": new["geohash5"][:4],
             "user_id": new["user_id"], "display_name": new["display_name"], "gender": new["gender"],
             "birth_year": new["birth_year"], "cover_photo": cover,
-            "ai_simulation_enabled": True,
+            "ai_simulation_enabled": False,
         })
 
 
@@ -300,7 +300,10 @@ async def upload_photo(position: int = Form(...), file: UploadFile = File(...),
         f.write(data)
     s = get_store()
     s.insert("photos_by_user", {"user_id": user.user_id, "position": position, "photo_id": photo_id,
-                                "storage_key": key, "status": "approved", "created_at": now()})
+                                "storage_key": key, "created_at": now(),
+                                # dating photos show to others only after an admin approves them (Admin → Photo checks)
+                                "status": "pending" if user.app == "dating" else "approved"})
+    _drop_stale_badge(user)
     p = s.get("profiles", {"user_id": user.user_id})
     _reindex(p, p)
     return {"photos": _photos(user.user_id)}
@@ -316,9 +319,81 @@ def delete_photo(position: int, user: CurrentUser = Depends(current_user)):
             os.remove(os.path.join(settings.media_dir, row["storage_key"]))
         except OSError:
             pass
+    _drop_stale_badge(user)
     p = s.get("profiles", {"user_id": user.user_id})
     _reindex(p, p)
     return {"photos": _photos(user.user_id)}
+
+
+def _drop_stale_badge(user: CurrentUser) -> None:
+    """Dating: the verified badge says the selfie matched the photos. Once none of the approved photos is left
+    there is nothing it matches any more, so the person does the selfie check again with the new ones."""
+    if user.app != "dating":
+        return
+    s = get_store()
+    p = s.get("profiles", {"user_id": user.user_id})
+    if p and p.get("is_verified") and not any(x["status"] == "approved" for x in _photos(user.user_id)):
+        s.update("profiles", {"user_id": user.user_id}, {"is_verified": False})
+
+
+def _app_of(user_id) -> str | None:
+    return (get_store().get("users", {"user_id": user_id}) or {}).get("app")
+
+
+def _tell(user_id, kind: str, payload: dict | None = None) -> None:
+    try:
+        internal.post(settings.chat_url, "/internal/notify", {"user_id": str(user_id), "kind": kind, "payload": payload or {}})
+    except Exception:   # the decision stands even if the notice can't be sent
+        log.warning("could not send notice %s", kind)
+
+
+# ---------------- photo checks (dating) ----------------
+
+@app.get("/admin/photos")
+def admin_photos(admin: CurrentUser = Depends(require_admin)):
+    """Photos waiting for a check, oldest first, next to the person's photos that are already approved."""
+    s, out = get_store(), []
+    for r in s.scan("photos_by_user", limit=200000):
+        if r["status"] != "pending":
+            continue
+        u = s.get("users", {"user_id": r["user_id"]}) or {}
+        if u.get("app") != admin.app or u.get("status") not in (None, "active"):
+            continue
+        p = s.get("profiles", {"user_id": r["user_id"]}) or {}
+        out.append({"user_id": str(r["user_id"]), "photo_id": str(r["photo_id"]), "url": media_url(r["storage_key"]),
+                    "created_at": r["created_at"].isoformat() if r["created_at"] else None,
+                    "display_name": p.get("display_name"), "is_verified": bool(p.get("is_verified")),
+                    "approved_photos": [x for x in _photos(r["user_id"]) if x["status"] == "approved"]})
+    out.sort(key=lambda x: x["created_at"] or "")
+    return out
+
+
+class PhotoDecision(BaseModel):
+    approve: bool
+
+
+@app.post("/admin/photos/{user_id}/{photo_id}")
+def decide_photo(user_id: uuid.UUID, photo_id: uuid.UUID, body: PhotoDecision, admin: CurrentUser = Depends(require_admin)):
+    s = get_store()
+    row = next((r for r in s.select("photos_by_user", {"user_id": user_id}) if r["photo_id"] == photo_id), None)
+    if not row or _app_of(user_id) != admin.app:
+        raise HTTPException(404, "Not found")
+    status = "approved" if body.approve else "rejected"
+    # only while this same photo is still there: the person may have replaced it a moment ago
+    if not s.update("photos_by_user", {"user_id": user_id, "position": row["position"]}, {"status": status},
+                    if_={"photo_id": photo_id}):
+        raise HTTPException(409, "This photo was just changed. Refresh the page.")
+    audit.record(admin, "photo.decide", "user", user_id, {"photo_id": str(photo_id), "status": status})
+    p = s.get("profiles", {"user_id": user_id})
+    if p and _app_status_ok(user_id):
+        _reindex(p, p)
+    if not body.approve:
+        _tell(user_id, "photo_rejected")
+    return {"status": status}
+
+
+def _app_status_ok(user_id) -> bool:
+    return (get_store().get("users", {"user_id": user_id}) or {}).get("status") in (None, "active")
 
 
 @app.get("/media/{user_dir}/{name}")
@@ -332,8 +407,11 @@ def media(user_dir: str, name: str, viewer: CurrentUser = Depends(current_user_f
     if "/" in name or ".." in name or "\\" in name:
         raise HTTPException(404, "Not found")
     key = f"{owner}/{name}"
-    if not any(p["storage_key"] == key for p in get_store().select("photos_by_user", {"user_id": owner})):
+    row = next((p for p in get_store().select("photos_by_user", {"user_id": owner}) if p["storage_key"] == key), None)
+    if not row:
         raise HTTPException(404, "Not found")
+    if row["status"] != "approved" and owner != viewer.user_id and not viewer.admin:
+        raise HTTPException(404, "Not found")   # waiting for a check, or refused: only its owner and admins see it
     if owner != viewer.user_id and not viewer.admin and owner in _blocked_ids(viewer.user_id):
         raise HTTPException(404, "Not found")
     path = os.path.join(settings.media_dir, key)
@@ -401,17 +479,18 @@ def my_verification(user: CurrentUser = Depends(current_user)):
 
 
 @app.get("/admin/verifications")
-def admin_verifications(days: int = 7, admin: CurrentUser = Depends(require_admin)):
+def admin_verifications(admin: CurrentUser = Depends(require_admin)):
     s, out = get_store(), []
-    for i in range(days):
-        day = (now() - dt.timedelta(days=i)).date()
-        for r in s.select("verification_queue", {"status": "pending", "day": day}):
-            p = s.get("profiles", {"user_id": r["user_id"]})
-            v = s.select("verifications_by_user", {"user_id": r["user_id"], "created_at": r["created_at"]})
-            out.append({**jsonable(r), "display_name": p and p["display_name"],
-                        "challenge": v and v[0]["challenge"],
-                        "selfie_url": v and f"/admin/verifications/file/{r['user_id']}/{r['verification_id']}",
-                        "photos": _photos(r["user_id"])})
+    # every waiting selfie, however old
+    for r in sorted((r for r in s.scan("verification_queue", limit=100000) if r["status"] == "pending"), key=lambda r: r["created_at"]):
+        if _app_of(r["user_id"]) != admin.app:
+            continue
+        p = s.get("profiles", {"user_id": r["user_id"]})
+        v = s.select("verifications_by_user", {"user_id": r["user_id"], "created_at": r["created_at"]})
+        out.append({**jsonable(r), "display_name": p and p["display_name"],
+                    "challenge": v and v[0]["challenge"],
+                    "selfie_url": v and f"/admin/verifications/file/{r['user_id']}/{r['verification_id']}",
+                    "photos": _photos(r["user_id"])})
     return out
 
 
@@ -431,8 +510,12 @@ class Decision(BaseModel):
 @app.post("/admin/verifications/{user_id}/{verification_id}")
 def decide_verification(user_id: uuid.UUID, verification_id: uuid.UUID, body: Decision,
                         admin: CurrentUser = Depends(require_admin)):
-    audit.record(admin, "verification.decide", "user", user_id, body.model_dump())
     s = get_store()
+    if _app_of(user_id) != admin.app:
+        raise HTTPException(404, "Not found")
+    if body.approve and admin.app == "dating" and not any(x["status"] == "approved" for x in _photos(user_id)):
+        raise HTTPException(400, "Approve at least one of their photos first (Photo checks), so the selfie has a photo to match")
+    audit.record(admin, "verification.decide", "user", user_id, body.model_dump())
     match = [v for v in s.select("verifications_by_user", {"user_id": user_id}) if v["verification_id"] == verification_id]
     if not match:
         raise HTTPException(404, "Not found")
@@ -451,6 +534,8 @@ def decide_verification(user_id: uuid.UUID, verification_id: uuid.UUID, body: De
         old = s.get("profiles", {"user_id": user_id})
         s.update("profiles", {"user_id": user_id}, {"is_verified": True})
         _reindex(old, s.get("profiles", {"user_id": user_id}))
+    if admin.app == "dating":
+        _tell(user_id, "selfie_approved" if body.approve else "selfie_rejected")
     return {"status": status}
 
 
@@ -522,15 +607,16 @@ def report(body: ReportIn, user: CurrentUser = Depends(current_user)):
 
 
 @app.get("/admin/reports")
-def admin_reports(days: int = 14, admin: CurrentUser = Depends(require_admin)):
+def admin_reports(admin: CurrentUser = Depends(require_admin)):
     s, out = get_store(), []
-    for i in range(days):
-        day = (now() - dt.timedelta(days=i)).date()
-        for r in s.select("reports_by_status", {"status": "open", "day": day}):
-            full = s.get("reports", {"report_id": r["report_id"]})
-            p = s.get("profiles", {"user_id": r["reported_id"]})
-            prior = len(s.select("reports_by_reported", {"reported_id": r["reported_id"]}))
-            out.append({**jsonable(full), "reported_name": p and p["display_name"], "reports_against_user": prior})
+    # every open report, however old, newest first
+    for r in sorted((r for r in s.scan("reports_by_status", limit=100000) if r["status"] == "open"), key=lambda r: r["created_at"], reverse=True):
+        if (_app_of(r["reported_id"]) or admin.app) != admin.app:
+            continue
+        full = s.get("reports", {"report_id": r["report_id"]})
+        p = s.get("profiles", {"user_id": r["reported_id"]})
+        prior = len(s.select("reports_by_reported", {"reported_id": r["reported_id"]}))
+        out.append({**jsonable(full), "reported_name": p and p["display_name"], "reports_against_user": prior})
     return out
 
 
@@ -541,13 +627,13 @@ class CloseReport(BaseModel):
 
 @app.post("/admin/reports/{report_id}/close")
 def close_report(report_id: uuid.UUID, body: CloseReport, admin: CurrentUser = Depends(require_admin)):
-    audit.record(admin, "report.close", "report", report_id, body.model_dump())
     if body.action not in ("dismiss", "warn", "suspend", "ban"):
         raise HTTPException(400, "Bad action")
     s = get_store()
     r = s.get("reports", {"report_id": report_id})
-    if not r:
+    if not r or (_app_of(r["reported_id"]) or admin.app) != admin.app:
         raise HTTPException(404, "Not found")
+    audit.record(admin, "report.close", "report", report_id, body.model_dump())
     status = "dismissed" if body.action == "dismiss" else "actioned"
     s.update("reports", {"report_id": report_id}, {"status": status, "handled_by": admin.user_id, "closed_at": now()})
     s.delete("reports_by_status", {"status": "open", "day": r["created_at"].date(),
@@ -811,7 +897,7 @@ def admin_contact(days: int = 30, admin: CurrentUser = Depends(require_admin)):
         day = (now() - dt.timedelta(days=i)).date()
         for r in s.select("contact_by_status", {"status": "open", "day": day}):
             full = s.get("contact_messages", {"message_id": r["message_id"]})
-            if full:
+            if full and (full.get("app") or admin.app) == admin.app:
                 out.append(jsonable(full))
     out.sort(key=lambda m: m["created_at"], reverse=True)
     return out

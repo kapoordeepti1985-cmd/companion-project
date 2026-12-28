@@ -78,7 +78,7 @@ export default function Shell({ title, links, extra, children }) {
               {notes.slice(0, 15).map((n) => {
                 const to = TO[n.payload?.to] ? TO[n.payload.to] : n.payload?.to === 'job' && n.payload.task_id ? `/my-jobs/${n.payload.task_id}` : n.payload?.task_id ? (TASK_HELPER.has(n.kind) ? `/my-jobs/${n.payload.task_id}` : `/my-tasks/${n.payload.task_id}`)
                   : n.kind === 'helper_approved' || n.kind === 'helper_rejected' ? '/helper-profile'
-                  : n.payload?.booking_id ? `/my-bookings/${n.payload.booking_id}` : n.kind === 'new_match' ? '/your-matches' : n.kind === 'new_like' ? '/liked-you'
+                  : n.payload?.booking_id ? `/my-bookings/${n.payload.booking_id}` : n.kind === 'new_match' ? '/your-matches' : n.kind === 'new_like' ? '/liked-you' : ['photo_rejected', 'selfie_rejected'].includes(n.kind) ? '/profile' : n.kind === 'selfie_approved' ? '/'
                   : ['low_balance', 'chat_ended_balance', 'wallet_recharged', 'chat_ended_left'].includes(n.kind) ? '/wallet' : n.payload?.conversation_id ? `/chats/${n.payload.conversation_id}` : null
                 const body = <><span className="bell-ico" aria-hidden="true">🔔</span><span>{noticeText(n.kind, n.payload)}<span className="muted small bell-preview">{ago(n.created_at)}</span></span></>
                 return to
@@ -144,6 +144,9 @@ const NOTIFY = {
   helper_rejected: "Your helper profile wasn't approved.",
   new_match: 'You have a new match.',
   new_like: 'Someone liked you.',
+  photo_rejected: "One of your photos wasn't approved. Please choose another one.",
+  selfie_approved: "You're verified. You can like people now.",
+  selfie_rejected: "Your selfie wasn't approved. Please try again.",
   booking_completed: 'A booking is complete. Your payout is scheduled.',
   payout_sent: 'Razorpay is sending your payout to your bank account.',
   payout_failed: "Your payout couldn't be sent to your bank. Please check your bank details in your dashboard.",

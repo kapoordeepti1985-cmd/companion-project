@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { authedObjectUrl, del, get, post, put } from './api.js'
+import { adminApp, appName, authedObjectUrl, del, get, post, put, setAdminApp } from './api.js'
 import { when } from './format.js'
 import { Err, Loading, Modal, useAction, useLoad } from './ui.jsx'
 import { PincodeInput } from './pincode.jsx'
@@ -8,11 +8,15 @@ import { PincodeInput } from './pincode.jsx'
 // Left panel with every admin page, grouped. Each item: [key, label, component, list endpoint for its waiting count].
 // Apps add their own pages with groups = { people: [...], money: [...], settings: [...] }.
 export default function AdminPage({ groups = {}, UserExtra = null, top = null }) {
+  const other = !!adminApp()   // managing the dating website from the main admin panel
+  if (other) { groups = {}; UserExtra = null; top = null }   // bookings, money and helpers belong to the main website
+  const dating = other || appName() === 'dating'
   const sections = [
     ['People', [['users', 'Users', () => <Users Extra={UserExtra} />],
       ['visits', 'Website visits', SiteVisitsAdmin],
       ['clicks', 'Profile views', ProfileClicksAdmin],
       ['verify', 'Selfie checks', Verifications, '/admin/verifications'],
+      ...(dating ? [['photos', 'Photo checks', PhotoChecks, '/admin/photos']] : []),
       ['reports', 'Reports', Reports, '/admin/reports'],
       ['deletions', 'Deletion requests', DeletionRequests, '/admin/deletion-requests'], ...(groups.people || [])]],
     ['Bookings & money', groups.money || []],
@@ -56,10 +60,53 @@ export default function AdminPage({ groups = {}, UserExtra = null, top = null })
         </nav>
       </aside>
       <section className="admin-main">
+        {appName() === 'companion' && <AppSwitcher other={other} />}
         {top}
         <h1>{current ? current[1] : 'Admin overview'}</h1>
         {Comp ? <Comp /> : <Overview tabs={counted} counts={counts} open={setTab} />}
       </section>
+    </div>
+  )
+}
+
+// One admin panel for every phase: this website (and its brand websites), or the dating website.
+function AppSwitcher({ other }) {
+  return (
+    <div className="card row" style={{ marginBottom: '1rem', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+      <span><b>{other ? 'Managing: dating website' : 'Managing: services websites'}</b> <span className="small muted">· {other ? 'the people, photo checks, reports, messages and settings below belong to the dating website' : 'choose the dating website to manage its members'}</span></span>
+      <select aria-label="Website type to manage" value={other ? 'dating' : ''} onChange={(e) => { setAdminApp(e.target.value); window.location.reload() }}>
+        <option value="">Services websites</option>
+        <option value="dating">Dating website</option>
+      </select>
+    </div>
+  )
+}
+
+// Dating photos wait here until an admin has looked at them; nobody else sees them before that.
+function PhotoChecks() {
+  const [rows, err, reload] = useLoad(() => get('/admin/photos'))
+  const act = useAction()
+  if (err) return <Err>{err}</Err>
+  if (!rows) return <Loading />
+  if (!rows.length) return <p className="muted">Nothing to check.</p>
+  const decide = (r, approve) => act.run(async () => { await post(`/admin/photos/${r.user_id}/${r.photo_id}`, { approve }); reload() })
+  return (
+    <div>
+      <p className="muted small">Approve a clear photo of the person. Refuse nudity, children, celebrities, text with a phone number, and photos that look taken from the internet. If they have other approved photos, check that it is the same person.</p>
+      <Err>{act.error}</Err>
+      {rows.map((r) => (
+        <div className="card" key={r.photo_id}>
+          <div className="spread"><b>{r.display_name}{r.is_verified && ' ✓'}</b><span className="muted small">{r.created_at ? when(r.created_at) : ''}</span></div>
+          <div className="row" style={{ alignItems: 'flex-start' }}>
+            <img src={r.url} alt="Waiting for a check" style={{ width: 220, borderRadius: 10 }} />
+            {r.approved_photos.map((p) => <img key={p.photo_id} src={p.url} alt="Already approved" style={{ width: 90, borderRadius: 10, opacity: 0.85 }} />)}
+          </div>
+          <div className="row">
+            <button disabled={act.busy} onClick={() => decide(r, true)}>Approve</button>
+            <button className="ghost" disabled={act.busy} onClick={() => decide(r, false)}>Refuse</button>
+          </div>
+        </div>
+      ))}
     </div>
   )
 }

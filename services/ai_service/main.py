@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 import logging
 
-from common import audit, errorlog
+from common import audit, errorlog, sample_data
 from common.config import settings
 from common.security import CurrentUser, current_user, require_admin
 from common.store import get_store
@@ -63,6 +63,8 @@ def _persona(pid: uuid.UUID, active_only=True, app_name=APP) -> dict:
     if not p or (active_only and not p.get("active")):
         raise HTTPException(404, "AI Saathi not found")
     source = p.get("source_profile_id")
+    if source and not sample_data.sample(source):   # an AI copy of a real member, made by an older version
+        raise HTTPException(404, "This AI chat is no longer available")
     if source:
         profile = get_store().get("profiles", {"user_id": source})
         if not profile:
@@ -90,7 +92,8 @@ def _public(p: dict) -> dict:
 
 
 def _all_personas() -> list[dict]:
-    rows = get_store().select("ai_personas", {"app": APP})
+    rows = [r for r in get_store().select("ai_personas", {"app": APP})
+            if not r.get("source_profile_id") or sample_data.sample(r["source_profile_id"])]   # no copies of real people
     return sorted(rows, key=lambda r: (r.get("sort_order") or 0, r.get("name") or ""))
 
 
@@ -322,65 +325,33 @@ def get_persona(persona_id: uuid.UUID):
 
 # ---------------- signed-in users: chat ----------------
 
-class ProfileSimulationIn(BaseModel):
-    name: str | None = Field(default=None, max_length=80)
-    age: int | None = Field(default=None, ge=18, le=100)
-    gender: str | None = None
-    city: str | None = Field(default=None, max_length=80)
-    languages: str | None = Field(default=None, max_length=120)
-    interests: str | None = Field(default=None, max_length=300)
-    bio: str | None = Field(default=None, max_length=600)
-
-
 @app.post("/ai/profile-simulations/{profile_id}")
-def start_profile_simulation(profile_id: uuid.UUID, body: ProfileSimulationIn | None = None,
-                             user: CurrentUser = Depends(current_user)):
+def start_profile_simulation(profile_id: uuid.UUID, user: CurrentUser = Depends(current_user)):
+    """Opens a chat with the AI version of one of the website's built-in sample profiles.
+    Never for a real person (an AI must not speak in a member's name), never on the dating site, and the
+    character is built from our own sample file, so nobody can rewrite a character that others talk to."""
     _check_user(user)
-    if user.user_id == profile_id:
-        raise HTTPException(404, "Profile not found")
+    p = sample_data.sample(profile_id) if user.app == APP else None
+    if not p:
+        raise HTTPException(404, "AI chat is not available for this profile")
     s = get_store()
-    profile = s.get("profiles", {"user_id": profile_id})
-    if profile:
-        if profile.get("app") != user.app:
-            raise HTTPException(404, "Profile not found")
-        blocked = s.select("blocks_by_blocker", {"blocker_id": user.user_id, "blocked_id": profile_id}, limit=1)
-        blocked_by = s.select("blocks_by_blocker", {"blocker_id": profile_id, "blocked_id": user.user_id}, limit=1)
-        if blocked or blocked_by:
-            raise HTTPException(404, "Profile not found")
-        owner = s.get("users", {"user_id": profile_id})
-        if not owner or owner.get("status") not in (None, "active"):
-            raise HTTPException(404, "Profile not found")
-        age = dt.date.today().year - int(profile.get("birth_year") or dt.date.today().year)
-        if age < 18:
-            raise HTTPException(404, "Profile not found")
-        city_row = s.get("cities", {"city_id": profile.get("city_id")}) if profile.get("city_id") else None
-        display_name = profile.get("display_name") or "Profile AI"
-        p = {"app": user.app, "persona_id": profile_id, "source_profile_id": profile_id,
-             "name": display_name, "age": age,
-             "gender": profile.get("gender") if profile.get("gender") in ("female", "male") else "female",
-             "city": (city_row or {}).get("name", ""), "languages": ", ".join(sorted(profile.get("languages") or [])) or "English",
-             "style": "thoughtful", "interests": ", ".join(sorted(profile.get("activity_slugs") or [])),
-             "bio": (profile.get("bio") or "")[:500],
-             "greeting": "",
-             "active": True, "sort_order": 0, "created_at": now(), "updated_at": now()}
-    elif body and body.name:
-        display_name = body.name.strip()
-        raw_gender = (body.gender or "").lower()
-        gender = "male" if raw_gender in ("male", "man") else "female"
-        p = {"app": user.app, "persona_id": profile_id, "source_profile_id": None,
-             "name": display_name, "age": body.age or 25,
-             "gender": gender,
-             "city": (body.city or "").strip(), "languages": (body.languages or "Hinglish, English").strip(),
-             "style": "cheerful", "interests": (body.interests or "").strip(),
-             "bio": (body.bio or "")[:500],
-             "greeting": f"Hi! I’m {display_name}, an AI companion. What would you like to talk about today?",
-             "active": True, "sort_order": 0, "created_at": now(), "updated_at": now()}
-    else:
-        raise HTTPException(404, "Profile not found")
-    if not s.insert("ai_personas", p):
-        s.update("ai_personas", {"app": user.app, "persona_id": profile_id},
-                 {k: v for k, v in p.items() if k not in ("app", "persona_id", "created_at")})
-    return {"persona_id": str(profile_id), "persona": _public(p)}
+    owner = s.get("users", {"user_id": profile_id})   # the sample's test account, if it was added
+    if owner and owner.get("status") not in (None, "active"):
+        raise HTTPException(404, "AI chat is not available for this profile")
+    if s.select("blocks_by_blocker", {"blocker_id": user.user_id, "blocked_id": profile_id}, limit=1):
+        raise HTTPException(404, "AI chat is not available for this profile")
+    row = {"app": APP, "persona_id": profile_id, "source_profile_id": profile_id if owner else None,
+           "name": p["name"], "age": int(p["age"]), "gender": "male" if p["gender"] in ("man", "male") else "female",
+           "city": p["city"], "languages": ", ".join(p["languages"]) or "English", "style": "cheerful",
+           "interests": ", ".join(p["activities"])[:300], "bio": p["bio"][:500],
+           "greeting": f"Hi! I’m {p['name']}, an AI companion. What would you like to talk about today?",
+           "active": True, "sort_order": 0, "created_at": now(), "updated_at": now()}
+    if not s.insert("ai_personas", row, if_not_exists=True):
+        # already there: refresh the words, but leave it off if an admin switched it off
+        s.update("ai_personas", {"app": APP, "persona_id": profile_id},
+                 {k: v for k, v in row.items() if k not in ("app", "persona_id", "created_at", "active", "sort_order")})
+    return {"persona_id": str(profile_id), "persona": _public(_persona(profile_id))}
+
 
 def _check_user(user: CurrentUser):
     if user.app not in (APP, "dating"):
@@ -407,7 +378,7 @@ def my_chats(user: CurrentUser = Depends(current_user)):
     out = []
     for c in s.select("ai_chats_by_user", {"user_id": user.user_id}):
         p = s.get("ai_personas", {"app": user.app, "persona_id": c["persona_id"]})
-        if p and p.get("active"):
+        if p and p.get("active") and (not p.get("source_profile_id") or sample_data.sample(p["source_profile_id"])):
             out.append({**jsonable(c, drop=("user_id", "app")), "persona": _public(p)})
     out.sort(key=lambda c: c.get("last_message_at") or "", reverse=True)
     return out

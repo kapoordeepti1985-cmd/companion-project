@@ -123,7 +123,7 @@ def create_app(name: str) -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE"],
-        allow_headers=["Content-Type", "Authorization", "X-Requested-With", "X-Request-ID", "X-Admin-Site"],
+        allow_headers=["Content-Type", "Authorization", "X-Requested-With", "X-Request-ID", "X-Admin-Site", "X-Admin-App"],
         expose_headers=["X-Request-ID"],
     )
 

@@ -168,13 +168,16 @@ export default function ProfileEditor() {
                 {sortedPhotos.map((p, idx) => (
                   <div key={p.position} className="pf-thumb">
                     <img src={p.url} alt={`Photo ${idx + 1}`} />
-                    {idx === 0 && <span className="pf-cover-badge">Cover</span>}
+                    {p.status === 'pending' ? <span className="pf-cover-badge">Being checked</span>
+                      : p.status === 'rejected' ? <span className="pf-cover-badge" style={{ background: 'var(--bad)' }}>Not approved</span>
+                      : idx === 0 && <span className="pf-cover-badge">Cover</span>}
                     <button type="button" className="pf-del" disabled={photo.busy} aria-label="Remove photo"
                       onClick={() => photo.run(async () => { await del(`/profiles/me/photos/${p.position}`); reload() })}>✕</button>
                   </div>
                 ))}
               </div>
             )}
+            {app === 'dating' && <p className="small muted" style={{ marginBottom: 0 }}>Our team checks every photo before other people can see it.</p>}
             <Err>{photo.error}</Err>
           </div>
 
@@ -289,7 +292,7 @@ export default function ProfileEditor() {
               )}
               <div>
                 <b className="small">{app === 'dating' ? 'Things you enjoy' : 'Activities you like'}</b>
-                <Chips options={acts} value={f.activity_slugs} onChange={(v) => set('activity_slugs', v)} max={10} />
+                <Chips options={acts} value={f.activity_slugs} onChange={(v) => set('activity_slugs', v)} max={app === 'dating' ? 3 : 10} />
               </div>
               <div className="row" style={{ marginTop: '.4rem' }}>
                 <button disabled={save.busy}>{save.busy ? 'Saving…' : 'Save changes'}</button>
@@ -353,7 +356,7 @@ function Verification({ verified }) {
   return (
     <div className="pf-card stack">
       <h2>Get verified</h2>
-      <p className="muted small" style={{ margin: 0 }}>Take a live selfie doing a pose. Verified profiles get more trust and matches.</p>
+      <p className="muted small" style={{ margin: 0 }}>{appName() === 'dating' ? 'Take a live selfie doing a pose. You need this before you can like people or be seen by others. Add a photo of yourself first.' : 'Take a live selfie doing a pose. Verified profiles get more trust and matches.'}</p>
       {pending && <p className="warn small" style={{ margin: 0 }}>Your selfie is waiting for review.</p>}
       {state?.status === 'rejected' && <p className="err small" style={{ margin: 0 }}>Your last selfie wasn't approved{state.reason ? `: ${state.reason}` : ''}. You can try again.</p>}
       {!pending && !challenge && <button className="ghost small" style={{ alignSelf: 'flex-start' }} onClick={() => act.run(async () => setChallenge((await get('/verification/challenge')).challenge))}>Start verification</button>}

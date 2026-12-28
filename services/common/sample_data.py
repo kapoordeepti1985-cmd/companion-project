@@ -11,6 +11,7 @@ development). Never in production. Safe to run again: people already added are s
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import json
 import logging
 import os
@@ -30,6 +31,16 @@ UNSPLASH = "https://images.unsplash.com/{}?auto=format&fit=crop&w=800&q=75"
 def _load() -> list[dict]:
     with open(os.path.join(os.path.dirname(__file__), "data", "sample_companions.json"), encoding="utf-8") as f:
         return json.load(f)["companions"]
+
+
+@functools.lru_cache(maxsize=1)
+def _by_uid() -> dict:
+    return {uuid.UUID(p["uid"]): p for p in _load()}
+
+
+def sample(user_id) -> dict | None:
+    """The built-in sample profile with this id, or None for everyone else (so: for every real person)."""
+    return _by_uid().get(user_id)
 
 
 def seed(limit: int | None = None) -> int:

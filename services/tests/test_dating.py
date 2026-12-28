@@ -3,6 +3,27 @@ import json
 from tests.conftest import H, PNG, sign_up
 
 
+def dating_admin(clients):
+    return sign_up(clients, "dating", "admin@test.in", "member", "Admin")
+
+
+def approve_photos(clients, user_id):
+    p, h = clients["profile_service"], H(dating_admin(clients))
+    for r in p.get("/admin/photos", headers=h).json():
+        if r["user_id"] == user_id:
+            assert p.post(f"/admin/photos/{user_id}/{r['photo_id']}", headers=h, json={"approve": True}).status_code == 200
+
+
+def verify(clients, t):
+    """The person's photo is approved, then their selfie."""
+    p, h, uid = clients["profile_service"], H(dating_admin(clients)), t["user"]["user_id"]
+    approve_photos(clients, uid)
+    assert p.post("/verification/selfie", headers=H(t), data={"challenge": "smile"}, files={"file": ("s.png", PNG, "image/png")}).status_code == 200
+    row = next(r for r in p.get("/admin/verifications", headers=h).json() if r["user_id"] == uid)
+    r = p.post(f"/admin/verifications/{uid}/{row['verification_id']}", headers=h, json={"approve": True})
+    assert r.status_code == 200, r.text
+
+
 def setup_member(clients, email, name, gender, wants):
     t = sign_up(clients, "dating", email, "member", name, gender=gender)
     p = clients["profile_service"]
@@ -11,6 +32,7 @@ def setup_member(clients, email, name, gender, wants):
     assert "[hidden]" in r.json()["bio"]
     r = p.post("/profiles/me/photos", headers=H(t), data={"position": "0"}, files={"file": ("a.png", PNG, "image/png")})
     assert r.status_code == 200, r.text
+    verify(clients, t)
     clients["match_service"].put("/discovery/prefs", headers=H(t), json={"min_age": 18, "max_age": 60, "max_km": 30, "genders": [wants]})
     return t
 

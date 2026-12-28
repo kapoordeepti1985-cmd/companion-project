@@ -353,6 +353,10 @@ Every booking requires the person booking to confirm a public place and platonic
 
 - Contact details (phone numbers, emails, social handles) are hidden in bios and chats until both people choose to share contacts.
 - Selfie verification: the person takes a selfie doing a random pose; an admin compares it with their photos (Admin > Selfie checks).
+- Dating photos wait for a check (Admin > Photo checks). Until an admin approves a photo, only its owner and admins can open it.
+- Dating members can like people, and are shown to others, only after an approved photo and an approved selfie. A selfie can be approved only when at least one photo is approved, and the badge goes away if no approved photo is left.
+- One admin panel for every website: on Saathi, open Admin and set "Managing" to Dating website to see its members, photo checks, selfie checks, reports, messages and website settings.
+- AI chat works only with the built-in sample companions of the companion website. It never speaks as a real person, and the dating website has none.
 - Companions are listed only after you approve them (Admin > Companions), and only after their selfie is verified. Check each companion's government ID yourself by video call or in person; the app deliberately does not store ID documents.
 - Report and block are on every profile and chat. Blocking closes any chat between the two people.
 - During a booking there is an SOS button: it shows 112 and the women's helpline 181, and alerts the admin with the location if shared.

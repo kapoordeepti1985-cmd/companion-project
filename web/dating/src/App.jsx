@@ -11,7 +11,6 @@ import Discover from './Discover.jsx'
 import Likes from './Likes.jsx'
 import Matches from './Matches.jsx'
 import Settings from './Settings.jsx'
-import { AiChat } from '../../companion/src/AiSaathi.jsx'
 
 export default function App() {
   return <AuthProvider><BrowserRouter><Site /></BrowserRouter></AuthProvider>
@@ -48,7 +47,6 @@ function Gate() {
           <Route path="/chats" element={<DatingChats />} />
           <Route path="/chats/:id" element={<DatingChats />} />
           <Route path="/profile" element={<ProfileEditor />} />
-          <Route path="/ai-saathi/:id" element={<AiChat />} />
           <Route path="/settings" element={<Settings />} />
           {user.admin && <Route path="/admin" element={<AdminPage />} />}
             <Route path="*" element={<Navigate to="/" />} />

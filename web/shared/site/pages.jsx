@@ -822,7 +822,7 @@ export function LiveProfiles({ site }) {
   const a = useRef(null)
   const b = useRef(null)
   const loc = useMyCity()
-  if (!people) return null
+  if (!people.length) return null
   const here = (p) => (loc.city && p.city === loc.city ? 1 : 0)
   const sorted = [...people].sort((x, y) => (here(y) - here(x)) || (y.online - x.online) || y.rating - x.rating)
   const row1 = sorted.filter((_, i) => i % 2 === 0).slice(0, 18)

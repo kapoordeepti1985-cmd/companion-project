@@ -214,6 +214,12 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
             "task_disputed": ("A customer reported a problem", [f"The customer reported a problem with {title}. Our team will contact you."], None, "warn", "Open the job", job_link),
             "task_cancelled_helper": ("A task was cancelled", [f"{title} was cancelled. You don't need to go."], None, "warn", "See your jobs", "/my-jobs"),
         })
+    simple.update({   # dating: photo and selfie checks
+        "photo_rejected": ("Your photo wasn't approved", ["One of your photos wasn't approved, so nobody else sees it. Please use a clear photo of yourself, without phone numbers or other people's pictures."],
+                           None, "warn", "Change your photos", "/profile"),
+        "selfie_approved": ("You're verified", ["Your selfie matched your photos. You can like people now, and others can see you."], None, "success", "Meet people", "/"),
+        "selfie_rejected": ("Please take your selfie again", ["Your selfie wasn't approved. Open your profile to see why and try again."], None, "warn", "Open your profile", "/profile"),
+    })
     if not m and kind in simple:
         subject, paras, hl, tone, btn, path = simple[kind]
         m = (subject, paras, hl, tone, btn, None, None, url + path)
