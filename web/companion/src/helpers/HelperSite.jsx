@@ -6,10 +6,9 @@ import { payOnline } from '@shared/brand.js'
 import { howLong, rupees } from '@shared/format.js'
 import { useLoad } from '@shared/ui.jsx'
 import { becomeHelper as joinText, business as businessText, CATEGORY_ICONS, forPayMode, helperHome, SERVICE_ICONS } from './content.js'
+import HeroSlider from './HeroSlider.jsx'
 import LeadForm from './LeadForm.jsx'
 import './helpers.css'
-
-const img = (id, w) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=70`
 
 export function priceLine(s) {
   if (!s) return ''
@@ -68,31 +67,10 @@ export function HelperHome({ site }) {
 function Home({ site }) {
   const c = forPayMode(helperHome, payOnline())
   useMeta(`${site.brand} — ${c.titleTag}`, c.sub)
-  const [cat] = useCatalogue()
-  const services = cat?.services || []
-  const homeSvcs = services.filter((s) => !s.for_business)
+  const [cat, err] = useCatalogue()
   return (
     <>
-      <section className="hm-hero">
-        <div className="lp-wrap hm-hero-in">
-          <div>
-            <p className="lp-pill"><span className="lp-dot" />{c.eyebrow}</p>
-            <h1 className="lp-h1 lp-hero-h1">{c.headline.map((l, i) => <span key={l} className={i ? 'lp-line lp-grad-text' : 'lp-line'}>{l}</span>)}</h1>
-            <p className="lp-sub">{c.sub}</p>
-            <div className="lp-ctas">
-              <Link to="/our-services" className="lp-btn">Book a helper →</Link>
-              <Link to="/become-a-helper" className="lp-btn lp-btn-ghost">Become a helper</Link>
-            </div>
-            {services.length > 0 && (
-              <p className="hm-quick">Or book now for{' '}
-                {c.quick.map((slug) => services.find((s) => s.slug === slug)).filter(Boolean)
-                  .map((s) => <Link key={s.slug} to={`/book/${s.slug}`} className="lp-chip-link">{SERVICE_ICONS[s.slug]} {s.name}</Link>)}
-              </p>
-            )}
-          </div>
-          <div className="hm-hero-photo"><img src={img(c.heroPhoto, 900)} alt="" /></div>
-        </div>
-      </section>
+      <HeroSlider title={c.headline.join(' ')} catalogue={cat} failed={!!err} priceLine={priceLine} />
 
       <section className="lp-trustbar">
         <div className="lp-wrap lp-trustbar-in">
@@ -107,22 +85,17 @@ function Home({ site }) {
         </div>
       </section>
 
-      <section className="lp-sec lp-alt" id="services">
-        <div className="lp-wrap">
-          <p className="lp-kicker">Services</p>
-          <div className="lp-spread"><h2 className="lp-h2">One app for everyday help</h2><Link to="/our-services">All services and prices →</Link></div>
-          <div className="hm-grid">{homeSvcs.slice(0, 8).map((s) => <ServiceCard key={s.slug} s={s} />)}</div>
-        </div>
-      </section>
-
       <TopHelpers />
 
       <section className="lp-sec">
         <div className="lp-wrap">
           <h2 className="lp-h2">{c.forTitle}</h2>
           <div className="hm-for">
-            {c.forCards.map(([i, t, x, to, label]) => (
-              <Link key={t} to={to} className="hm-for-card"><span className="lp-ficon">{i}</span><h3>{t}</h3><p>{x}</p><b>{label} →</b></Link>
+            {c.forCards.map(([photo, t, x, to, label]) => (
+              <Link key={t} to={to} className="hm-for-card hm-for-photo">
+                <img src={`https://images.unsplash.com/${photo}?auto=format&fit=crop&w=700&q=70`} alt="" loading="lazy" />
+                <div><h3>{t}</h3><p>{x}</p><b>{label} →</b></div>
+              </Link>
             ))}
           </div>
         </div>
@@ -132,7 +105,7 @@ function Home({ site }) {
         <div className="lp-wrap">
           <p className="lp-kicker">Safety</p>
           <h2 className="lp-h2">{c.trustTitle}</h2>
-          <div className="lp-feats">{c.trust.map(([i, t, x]) => <div key={t} className="lp-feat"><span className="lp-ficon">{i}</span><h3>{t}</h3><p>{x}</p></div>)}</div>
+          <div className="lp-feats hm-trust">{c.trust.map(([i, t, x]) => <div key={t} className="lp-feat"><span className="lp-ficon">{i}</span><h3>{t}</h3><p>{x}</p></div>)}</div>
         </div>
       </section>
 
@@ -140,7 +113,7 @@ function Home({ site }) {
         <div className="lp-wrap">
           <p className="lp-kicker">How it works</p>
           <h2 className="lp-h2">{c.howTitle}</h2>
-          <ol className="hm-steps">{c.steps.map(([t, x], n) => <li key={t}><span>{n + 1}</span><div><b>{t}</b><p>{x}</p></div></li>)}</ol>
+          <ol className="hm-steps hm-steps-row">{c.steps.map(([t, x], n) => <li key={t}><span>{n + 1}</span><div><b>{t}</b><p>{x}</p></div></li>)}</ol>
         </div>
       </section>
 

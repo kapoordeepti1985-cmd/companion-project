@@ -40,6 +40,7 @@ export default function SiteLayout({ site, children }) {
           <Link to="/" className="lp-logo" aria-label={site.brand}><BrandLogo brand={site.brand} /></Link>
           <nav className={open ? 'lp-links open' : 'lp-links'}>
             {site.nav.map(([to, label]) => to.includes('#') ? <Link key={to} to={to}>{label}</Link> : <NavLink key={to} to={to} end={to === '/'}>{label}</NavLink>)}
+            {!user && <Link to="/signin" className="lp-links-signin">Sign in</Link>}
           </nav>
           {user
             ? <Link to="/" className="lp-btn lp-btn-sm">Open app</Link>

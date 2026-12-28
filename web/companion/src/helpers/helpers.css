@@ -3,7 +3,6 @@
 .hm-hero-in { display: grid; grid-template-columns: 1.15fr .85fr; gap: 3rem; align-items: center; }
 .hm-hero .lp-hero-h1 { color: var(--text); }
 .hm-hero-photo img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 28px; box-shadow: var(--shadow); }
-.hm-quick { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; color: var(--muted); margin: 1.4rem 0 0; }
 @media (max-width: 860px) { .hm-hero-in { grid-template-columns: 1fr; } .hm-hero-photo { display: none; } }
 
 .hm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1rem; margin-top: 1.2rem; }
@@ -102,3 +101,79 @@ label > .small { font-weight: 400; }
 .tk-days button { min-width: 52px; min-height: 44px; }
 .tk-check { display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: center; padding: .5rem 0; border-top: 1px solid var(--line); }
 .tk-check-form { grid-column: 1 / -1; }
+
+/* The services slider on the homepage (HeroSlider.jsx). --tone: each slide's own dark colour, behind white text. */
+.hs { position: relative; overflow: hidden; background: #2b1038; color: #fff; }
+.hs-empty { padding: 5rem 0; }
+.hs-top { position: absolute; z-index: 2; inset: 0 0 auto; padding-top: 2.4rem; pointer-events: none; }
+.hs-h1 { margin: 0; font-size: 1.1rem; line-height: 1.4; font-weight: 700; letter-spacing: 0; color: #fff; }
+.hs-track { display: flex; transition: transform .6s cubic-bezier(.3, .7, .2, 1); }
+.hs-slide { position: relative; flex: 0 0 100%; min-width: 0; display: flex; background: var(--tone); }
+.hs-photo { position: absolute; inset: 0 0 0 auto; width: 65%; height: 100%; object-fit: cover; }
+.hs-slide::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, var(--tone) 35%, color-mix(in srgb, var(--tone) 82%, transparent) 55%, color-mix(in srgb, var(--tone) 12%, transparent) 85%); }
+.hs-in { position: relative; z-index: 1; width: 100%; display: flex; flex-direction: column; justify-content: center; min-height: 600px; padding-top: 5.4rem; padding-bottom: 2.4rem; }
+.hs-title { max-width: 15ch; margin: 0 0 .8rem; font-size: clamp(2.1rem, 4.6vw, 3.5rem); line-height: 1.08; letter-spacing: -.03em; font-weight: 800; text-wrap: balance; }
+.hs-text { max-width: 33rem; margin: 0 0 1.5rem; font-size: 1.12rem; line-height: 1.55; color: rgba(255, 255, 255, .9); }
+.hs-list { list-style: none; margin: 0 0 1.7rem; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: .6rem; max-width: 43rem; }
+.hs-list li { min-width: 0; }
+.hs-svc { display: flex; align-items: center; gap: .8rem; height: 100%; min-height: 66px; padding: .65rem .9rem; border-radius: 14px; background: #fff; color: #1d1b1a; transition: transform .15s ease; }
+.hs-svc:hover { transform: translateY(-2px); }
+.hs-svc:hover b { text-decoration: underline; }
+.hs-ico { flex: none; font-size: 1.55rem; line-height: 1; }
+.hs-name { min-width: 0; display: grid; gap: .1rem; }
+.hs-name b { font-size: 1rem; line-height: 1.25; }
+.hs-name span { font-size: .88rem; color: #5b5560; }
+.hs-wait { height: 66px; border-radius: 14px; background: rgba(255, 255, 255, .16); }
+.hs .lp-btn { box-shadow: none; }
+.hs .lp-btn-light { color: #1d1b1a; }
+.hs-ghost { background: transparent; border: 1px solid rgba(255, 255, 255, .6); }
+.hs a:focus-visible, .hs button:focus-visible { outline: 3px solid #ffd166; outline-offset: 2px; }
+.hs-bar { position: relative; z-index: 2; background: #1a0b22; }
+.hs-bar-in { display: flex; align-items: center; gap: 1rem; }
+.hs-tabs { position: relative; flex: 1; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; }
+.hs-tabs::-webkit-scrollbar { display: none; }
+.hs-tabs button { flex: 1 0 auto; display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 64px; padding: 0 .9rem; border: 0; border-top: 4px solid transparent; border-radius: 0; background: none; color: rgba(255, 255, 255, .78); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.hs-tabs button:hover { color: #fff; }
+.hs-tabs button.on { color: #fff; border-top-color: #ff9ecd; background: rgba(255, 255, 255, .09); }
+.hs-tabs button:focus-visible { outline-offset: -4px; }
+.hs-ctl { flex: none; display: flex; gap: .4rem; }
+.hs-ctl button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .35); background: none; color: #fff; font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.hs-ctl button:hover { background: rgba(255, 255, 255, .14); }
+.hs + .lp-trustbar { margin-top: 0; padding-top: 1.6rem; }
+@media (max-width: 1120px) { .hs-tabs button { padding: 0 .6rem; font-size: .95rem; } }
+@media (max-width: 860px) {
+  .hs-top { padding-top: 1.1rem; }
+  .hs-h1 { font-size: 1rem; text-shadow: 0 1px 8px rgba(0, 0, 0, .7); }
+  /* the photo fills what the services leave free, so a slide with two services has a bigger photo, not a gap */
+  .hs-slide { flex-direction: column; }
+  .hs-photo { position: static; flex: 1 0 300px; width: 100%; height: 300px; min-height: 0; -webkit-mask-image: linear-gradient(#000 45%, transparent 99%); mask-image: linear-gradient(#000 45%, transparent 99%); }
+  .hs-slide::after { bottom: auto; height: 130px; background: linear-gradient(rgba(0, 0, 0, .5), transparent); }
+  .hs-in { flex: none; min-height: 0; margin-top: -95px; padding-top: 0; padding-bottom: 1.6rem; }
+  .hs-text { font-size: 1.05rem; margin-bottom: 1.1rem; }
+  .hs-list { gap: .5rem; margin-bottom: 1.2rem; }
+  /* on a phone the kinds of service come first; swipe or tap to change, so there are no arrows */
+  .hs { display: flex; flex-direction: column; }
+  .hs-bar { order: -1; }
+  .hs-bar-in { gap: 0; padding-left: 0; padding-right: .6rem; }
+  .hs-tabs button { min-height: 54px; padding: 0 .85rem; }
+  .hs-step { display: none !important; }
+  .hs-top { top: 54px; }
+}
+@media (max-width: 560px) {
+  .hs-svc { flex-direction: column; align-items: flex-start; gap: .35rem; padding: .75rem; }
+  .hs-name b { font-size: .95rem; }
+  .hs-name span { font-size: .82rem; }
+  .hs .lp-ctas .lp-btn { flex: 1; justify-content: center; padding: .9rem .8rem; white-space: nowrap; }
+}
+@media (prefers-reduced-motion: reduce) { .hs-track, .hs-svc { transition: none; } }
+
+/* the rest of the homepage */
+.hm-trust { grid-template-columns: repeat(3, 1fr); }
+.hm-steps-row { grid-template-columns: repeat(4, 1fr); }
+.hm-steps-row li { flex-direction: column; padding: 1.4rem; }
+.hm-for-photo { padding: 0; overflow: hidden; transition: transform .2s ease, border-color .2s ease; }
+.hm-for-photo:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--brand) 40%, var(--line)); }
+.hm-for-photo img { display: block; width: 100%; height: 210px; object-fit: cover; object-position: 50% 25%; }
+.hm-for-photo > div { padding: 1.3rem 1.5rem 1.5rem; }
+@media (max-width: 960px) { .hm-trust, .hm-steps-row { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 600px) { .hm-trust, .hm-steps-row { grid-template-columns: 1fr; } .hm-steps-row li { flex-direction: row; padding: 1rem 1.2rem; } }
