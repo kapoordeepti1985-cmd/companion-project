@@ -1795,12 +1795,14 @@ ALTER TABLE feature_flags ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 CREATE TABLE IF NOT EXISTS task_settings (
   app text NOT NULL,
   margin_percent integer,
+  served_pincodes text,
   updated_by uuid,
   updated_at timestamptz,
   _expires_at timestamptz,
   CONSTRAINT task_settings_pkey PRIMARY KEY (app)
 );
 ALTER TABLE task_settings ADD COLUMN IF NOT EXISTS margin_percent integer;
+ALTER TABLE task_settings ADD COLUMN IF NOT EXISTS served_pincodes text;
 ALTER TABLE task_settings ADD COLUMN IF NOT EXISTS updated_by uuid;
 ALTER TABLE task_settings ADD COLUMN IF NOT EXISTS updated_at timestamptz;
 ALTER TABLE task_settings ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
@@ -1854,6 +1856,7 @@ CREATE TABLE IF NOT EXISTS helper_profiles (
   applied_at timestamptz,
   decided_by uuid,
   decided_at timestamptz,
+  no_shows integer,
   _expires_at timestamptz,
   CONSTRAINT helper_profiles_pkey PRIMARY KEY (user_id)
 );
@@ -1873,6 +1876,7 @@ ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS admin_note text;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS applied_at timestamptz;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS decided_by uuid;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS decided_at timestamptz;
+ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS no_shows integer;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS helper_prices (
@@ -1927,6 +1931,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   person_id uuid,
   plan_id uuid,
   photos_ok boolean,
+  late_alert_at timestamptz,
+  overdue_alert_at timestamptz,
   updated_at timestamptz,
   _expires_at timestamptz,
   CONSTRAINT tasks_pkey PRIMARY KEY (task_id)
@@ -1969,6 +1975,8 @@ ALTER TABLE tasks ADD COLUMN IF NOT EXISTS completed_at timestamptz;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS person_id uuid;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS plan_id uuid;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS photos_ok boolean;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS late_alert_at timestamptz;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS overdue_alert_at timestamptz;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS updated_at timestamptz;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
@@ -2229,6 +2237,18 @@ CREATE TABLE IF NOT EXISTS care_plans_by_user (
 );
 ALTER TABLE care_plans_by_user ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
+CREATE TABLE IF NOT EXISTS area_requests (
+  pincode text NOT NULL,
+  user_id uuid NOT NULL,
+  service_slug text,
+  created_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT area_requests_pkey PRIMARY KEY (pincode, user_id)
+);
+ALTER TABLE area_requests ADD COLUMN IF NOT EXISTS service_slug text;
+ALTER TABLE area_requests ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE area_requests ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
 -- unique keys that foreign keys point at
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'booking_payments_payment_id_uq') THEN ALTER TABLE booking_payments ADD CONSTRAINT booking_payments_payment_id_uq UNIQUE (payment_id); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_personas_persona_id_uq') THEN ALTER TABLE ai_personas ADD CONSTRAINT ai_personas_persona_id_uq UNIQUE (persona_id); END IF; END $$;
@@ -2470,6 +2490,8 @@ DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_care_
 CREATE INDEX IF NOT EXISTS fk_care_plans_helper_id_idx ON care_plans (helper_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_care_plans_by_user_plan_id') THEN ALTER TABLE care_plans_by_user ADD CONSTRAINT fk_care_plans_by_user_plan_id FOREIGN KEY (plan_id) REFERENCES care_plans (plan_id) ON DELETE CASCADE; END IF; END $$;
 CREATE INDEX IF NOT EXISTS fk_care_plans_by_user_plan_id_idx ON care_plans_by_user (plan_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_area_requests_user_id') THEN ALTER TABLE area_requests ADD CONSTRAINT fk_area_requests_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_area_requests_user_id_idx ON area_requests (user_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_tasks_customer_id') THEN ALTER TABLE tasks ADD CONSTRAINT fk_tasks_customer_id FOREIGN KEY (customer_id) REFERENCES users (user_id) ON DELETE RESTRICT; END IF; END $$;
 CREATE INDEX IF NOT EXISTS fk_tasks_customer_id_idx ON tasks (customer_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_tasks_chosen_helper') THEN ALTER TABLE tasks ADD CONSTRAINT fk_tasks_chosen_helper FOREIGN KEY (chosen_helper) REFERENCES users (user_id) ON DELETE RESTRICT; END IF; END $$;

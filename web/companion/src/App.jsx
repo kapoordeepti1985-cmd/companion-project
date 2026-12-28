@@ -71,8 +71,9 @@ const careSite = () => ({
   ],
 })
 // Admin → Websites → Design: 'helpers' (TimBuckDo-style), 'care' (parent care) or 'companion' (the old companion
-// site). A website without a design follows Admin → Features → "New home page", as before.
-export const layout = () => brandSettings().layout || (isOn('helper_home') ? 'helpers' : 'companion')
+// site). A website without a design follows Admin → Features → "New home page". When the settings can't be loaded it
+// is the helpers design, never the old companion site (a legal risk).
+export const layout = () => brandSettings().layout || (feature('helper_home') ? 'helpers' : 'companion')
 export const marketplace = () => layout() !== 'companion'
 // Design "companion": the old companion website. Its companion profiles, sign-up, prices and city pages stay
 // hidden while Admin → Features → "Companion pages" (a legal risk) is off.
@@ -217,7 +218,7 @@ function withHelperAdmin(g) {
   return {
     ...g,
     people: [['helpers', 'Helper approvals', HelpersTab, '/admin/helpers?status=pending'], ...(g.people || [])],
-    money: [['tasks', 'Helper tasks', TasksTab, '/admin/tasks?status=disputed'], ...(g.money || [])],
+    money: [['tasks', 'Helper tasks', TasksTab, '/admin/tasks?status=attention'], ...(g.money || [])],
     settings: [['sites', 'Websites', SitesTab], ['features', 'Features', FeaturesTab], ['services', 'Services & prices', ServicesTab], ...(g.settings || [])],
   }
 }

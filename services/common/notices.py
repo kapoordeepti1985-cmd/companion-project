@@ -140,15 +140,16 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
         "new_like": ("Someone liked you", ["Open the app to see who."], None, "info", "See who", "/liked-you"),
     }
     title = payload.get("title") or "your task"
+    by = payload.get("by") or "the start time"
     task_link = f"/my-tasks/{payload['task_id']}" if payload.get("task_id") else "/my-tasks"
     job_link = f"/my-jobs/{payload['task_id']}" if payload.get("task_id") else "/my-jobs"
     amt = (_rs(payload.get("amount_paise")), "") if payload.get("amount_paise") else None
     simple.update({
         "task_booked": (f"Booked: {title}", [f"Your booking for {title} is in. The amount is held in your wallet, not paid, while a verified helper near you takes it. If nobody does by the start time, it all comes back."],
                         (amt[0], "held in your wallet") if amt else None, "info", "See your task", task_link),
-        "task_requested": (f"Request sent: {title}", [f"We've asked your helper to do {title}. They have {payload.get('hours') or 24} hours to accept, or until the start if that is sooner. The amount is held in your wallet, not paid; if they can't do it, it all comes back."],
+        "task_requested": (f"Request sent: {title}", [f"We've asked your helper to do {title}. They have until {by} to accept. The amount is held in your wallet, not paid; if they can't do it, it all comes back."],
                            (amt[0], "held in your wallet") if amt else None, "info", "See your booking", task_link),
-        "task_request": (f"New request: {title}", [f"A customer picked you for {title}. Accept or decline within {payload.get('hours') or 24} hours, and before the start time; after that the request goes away."],
+        "task_request": (f"New request: {title}", [f"A customer picked you for {title}. Accept or decline by {by}; after that the request goes away."],
                          (amt[0], "you earn") if amt else None, "info", "Accept or decline", "/"),
         "task_declined": ("Your helper isn't free", [f"The helper you picked can't do {title}, so the full amount is back in your wallet. Please pick another helper."],
                           (amt[0], "back in your wallet") if amt else None, "warn", "Pick another helper", "/"),
@@ -171,6 +172,21 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
         "task_cancelled_helper": ("A task was cancelled", [f"The customer cancelled {title}. If it was late, your share for keeping the time free is in your wallet."], None, "warn", "See your jobs", "/my-jobs"),
         "helper_approved": ("You're approved as a helper", ["Your helper profile is approved. Open the app to see tasks near you that match your skills."], None, "success", "See tasks near you", "/"),
         "helper_rejected": ("Your helper profile wasn't approved", ["Your helper profile wasn't approved. Write to us through the Contact page if you'd like to know more."], None, "warn", "Open the app", "/helper-profile"),
+    })
+    simple.update({   # open jobs, places we don't serve yet, and jobs that are late
+        "task_open": (f"New job near you: {title}", [f"{title} on {payload.get('when') or 'the day shown'}, {payload.get('area') or 'near you'}. The first suitable helper to take it gets it."],
+                      (amt[0], "you earn") if amt else None, "info", "See the job", "/"),
+        "area_open": ("We now work in your area", [f"Good news: you can now book helpers at pincode {payload.get('pincode') or ''}."], None, "success", "Book a helper", "/"),
+        "task_late": (f"Has your helper arrived? {title}", [f"The start time of {title} has passed and your helper hasn't entered the start code. If they are with you, give them the code. If nobody came, tell us on the booking and pick someone else."],
+                      None, "warn", "Open the booking", task_link),
+        "task_late_helper": (f"You haven't started: {title}", [f"The start time of {title} has passed. If you are there, ask for the 4-digit code and start the job. If you are on the way, call the customer now."],
+                             None, "danger", "Open the job", job_link),
+        "task_overdue": (f"Is it finished? {title}", [f"Your helper hasn't marked {title} as finished. If the job is done, ask them to finish it in the app. If something is wrong, report a problem on the booking."],
+                         None, "warn", "Open the booking", task_link),
+        "task_overdue_helper": (f"Please finish: {title}", [f"{title} should be over by now. Open the job, write a short report and mark it as finished."],
+                                None, "warn", "Finish the job", job_link),
+        "task_no_show": (f"You were marked as not arrived: {title}", [f"The customer told us you didn't come for {title}, so you are off this job. If that is wrong, write to us through the Contact page."],
+                         None, "danger", "See your jobs", "/my-jobs"),
     })
     who = payload.get("name") or "Someone"
     to = {"family": "/family", "plans": "/regular-visits", "job": job_link}.get(payload.get("to"), task_link)
@@ -195,9 +211,9 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
         simple.update({
             "task_booked": (f"Booked: {title}", [f"Your booking for {title} is in. We're asking verified helpers near you. You pay nothing now: you pay the helper after the job is done."],
                             (rs, "to pay the helper after the job"), "info", "See your booking", task_link),
-            "task_requested": (f"Request sent: {title}", [f"We've asked your helper to do {title}. They have {hrs} hours to accept, or until the start if that is sooner. You pay nothing now: you pay the helper after the job is done."],
+            "task_requested": (f"Request sent: {title}", [f"We've asked your helper to do {title}. They have until {by} to accept. You pay nothing now: you pay the helper after the job is done."],
                                (rs, "to pay the helper after the job"), "info", "See your booking", task_link),
-            "task_request": (f"New request: {title}", [f"A customer picked you for {title}. Accept or decline within {hrs} hours, and before the start time; after that the request goes away. The customer pays you directly after the job."],
+            "task_request": (f"New request: {title}", [f"A customer picked you for {title}. Accept or decline by {by}; after that the request goes away. The customer pays you directly after the job."],
                              (rs, "the customer pays you") if amt else None, "info", "Accept or decline", "/"),
             "task_declined": ("Your helper isn't free", [f"The helper you picked can't do {title}. You haven't paid anything. Please pick another helper."],
                               None, "warn", "Pick another helper", "/"),

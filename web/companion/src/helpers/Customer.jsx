@@ -149,6 +149,20 @@ function money(item, hours, helpers) {
   return item.price_type === 'hourly' ? item.price_paise * hours * helpers : item.price_paise * helpers
 }
 
+// a pincode outside Admin → Services & prices → Where we work
+function NotHere({ pincode, slug }) {
+  const [asked, setAsked] = useState(null)
+  const act = useAction()
+  if (asked === pincode) return <p className="ok" role="status" style={{ margin: 0 }}>Thank you. We'll send you a message when we work at {pincode}.</p>
+  return (
+    <div className="card stack">
+      <div><b>We don't work at {pincode} yet.</b><p className="small muted" style={{ margin: 0 }}>Ask for your area and we'll tell you as soon as you can book here.</p></div>
+      <button type="button" disabled={act.busy} onClick={() => act.run(async () => { await post('/service-area/requests', { pincode, service_slug: slug }); setAsked(pincode) })}>Tell me when you do</button>
+      <Err>{act.error}</Err>
+    </div>
+  )
+}
+
 export function BookTask() {
   const { slug } = useParams()
   const nav = useNavigate()
@@ -167,6 +181,9 @@ export function BookTask() {
   const [days, setDays] = useState([])
   const [topUp, setTopUp] = useState(null)
   const [params] = useSearchParams()
+  const pinOk = /^\d{6}$/.test(f.pincode)
+  const [area] = useLoad(() => (pinOk ? get(`/service-area?pincode=${f.pincode}`) : Promise.resolve(null)), [f.pincode])
+  const notHere = area?.served === false && area.pincode === f.pincode
   const [pick, setPick] = useState(null)   // a helper, 'any' when nobody near offers it, or null
   const act = useAction()
   // choosing a person fills in their address; care visits start with the person booked for last time
@@ -193,7 +210,7 @@ export function BookTask() {
   const priced = choose && pick?.price_paise ? { ...item, price_paise: pick.price_paise } : item
   const canRepeat = choose && !online && partOn('visit_plans')
   const repeat = canRepeat && weekly
-  const ready = !choose || (repeat ? !!pick?.helper_id && days.length > 0 : !!pick)
+  const ready = !notHere && (!choose || (repeat ? !!pick?.helper_id && days.length > 0 : !!pick))
   const total = money(priced, hours, helpers)
   const set = (k) => (e) => setF({ ...f, [k]: e.target ? e.target.value : e })
   const setPin = (pincode) => { if (pincode !== f.pincode) setPick(null); setF({ ...f, pincode }) }
@@ -253,7 +270,8 @@ export function BookTask() {
       {!item.for_business && partOn('visit_photos') && <label className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}><input type="checkbox" checked={photosOk} onChange={(e) => setPhotosOk(e.target.checked)} style={{ marginTop: '.2rem' }} />
         <span>Send me photos from the visit<span className="small muted" style={{ display: 'block', fontWeight: 400 }}>{who === 'me' ? 'Only you and our team can see them.' : `Please ask ${person.name.trim() || 'them'} first. Only you, family you share the visits with and our team can see them.`}</span></span></label>}
       <PhoneField value={phone} onChange={setPhone} hint="The helper sees it only after accepting, so they can call you on the day." />
-      {choose && <PickHelper item={item} pincode={f.pincode} picked={pick} wanted={params.get('helper')} onPick={setPick} />}
+      {notHere && <NotHere pincode={f.pincode} slug={slug} />}
+      {choose && !notHere && <PickHelper item={item} pincode={f.pincode} picked={pick} wanted={params.get('helper')} onPick={setPick} />}
       {item.for_business && (
         <div className="row">
           <label>Company name<input required maxLength={120} value={f.company_name} onChange={set('company_name')} /></label>
@@ -266,10 +284,10 @@ export function BookTask() {
           {online && <><span className="small muted">Your wallet</span><span className="small muted">{wallet ? rupees(wallet.available_paise) : '…'}</span></>}
         </div>
         {repeat && <p className="small muted" style={{ margin: '.6rem 0 0' }}><b>For each visit, {days.length} a week.</b> Nothing to pay now: pay {pick.name} after each visit by UPI or cash. {pick.name} has 24 hours to accept. You can skip a visit, pause or end at any time.</p>}
-        {!online && !repeat && <p className="small muted" style={{ margin: '.6rem 0 0' }}><b>Nothing to pay now.</b> Pay {pick?.name || 'the helper'} {rupees(total)} by UPI or cash after the job is done. {pick?.name ? `${pick.name} has 24 hours to accept, or until the start if that is sooner.` : "We'll tell you as soon as a helper takes it."} Cancelling is free until the job starts.</p>}
-        {online && <p className="small muted" style={{ margin: '.6rem 0 0' }}>The amount is <b>held</b> in your wallet, not paid. The helper is paid only after the job is done and you confirm it. Free cancellation until {cat.cancel_free_hours} hours before the start, or any time before the helper accepts. {pick?.name ? `${pick.name} has 24 hours to accept, or until the start if that is sooner. If ${pick.name} can't do it, the full amount comes back.` : 'If no helper takes it, the full amount comes back.'}</p>}
+        {!online && !repeat && <p className="small muted" style={{ margin: '.6rem 0 0' }}><b>Nothing to pay now.</b> Pay {pick?.name || 'the helper'} {rupees(total)} by UPI or cash after the job is done. {pick?.name ? `${pick.name} has ${cat.accept_hours} daytime hours to accept, or until the start if that is sooner.` : "We'll tell you as soon as a helper takes it."} Cancelling is free until the job starts.</p>}
+        {online && <p className="small muted" style={{ margin: '.6rem 0 0' }}>The amount is <b>held</b> in your wallet, not paid. The helper is paid only after the job is done and you confirm it. Free cancellation until {cat.cancel_free_hours} hours before the start, or any time before the helper accepts. {pick?.name ? `${pick.name} has ${cat.accept_hours} daytime hours to accept, or until the start if that is sooner. If ${pick.name} can't do it, the full amount comes back.` : 'If no helper takes it, the full amount comes back.'}</p>}
       </div>}
-      <button disabled={act.busy || !ready}>{act.busy ? 'Booking…' : !ready ? (repeat && !days.length ? 'Choose the days' : 'Choose a helper to book') : repeat ? `Ask ${pick.name} to come every week` : pick?.name ? `Book ${pick.name} for ${rupees(total)}` : `Book for ${rupees(total)}`}</button>
+      <button disabled={act.busy || !ready}>{act.busy ? 'Booking…' : !ready ? notHere ? 'Not available at this pincode' : (repeat && !days.length ? 'Choose the days' : 'Choose a helper to book') : repeat ? `Ask ${pick.name} to come every week` : pick?.name ? `Book ${pick.name} for ${rupees(total)}` : `Book for ${rupees(total)}`}</button>
       <Err>{act.error}</Err>
       {topUp && (
         <RechargeModal title={`Add ${rupees(topUp)} to book`} amounts={[topUp]}
@@ -310,6 +328,7 @@ export function TaskDetail() {
   const run = (fn) => act.run(async () => { await fn(); setAsk(null); setText(''); reload() })
   const direct = t.pay_mode === 'direct'
   const late = t.status === 'assigned' && new Date(t.starts_at) < Date.now()
+  const missed = ['assigned', 'in_progress'].includes(t.status) && new Date(t.starts_at).getTime() + 15 * 60000 < Date.now()   // same as NO_SHOW_MINUTES
   const hrsLeft = (new Date(t.starts_at) - Date.now()) / 3600000
   return (
     <div className="stack" style={{ maxWidth: 720 }}>
@@ -329,7 +348,7 @@ export function TaskDetail() {
       <Alerts list={t.alerts} />
       <VisitFor p={t.visit_for} />
       {t.plan_id && <p className="small muted" style={{ margin: 0 }}>🔁 Part of your <Link to="/regular-visits">regular visits</Link>.</p>}
-      {late && direct && <div className="card"><b>Has your helper arrived?</b><p className="small muted" style={{ marginBottom: 0 }}>Give them the start code below. If nobody came, call them or cancel the booking: you pay nothing.</p></div>}
+      {late && direct && <div className="card"><b>Has your helper arrived?</b><p className="small muted" style={{ marginBottom: 0 }}>Give them the start code below. If they aren't here, call them first.</p></div>}
       {t.status === 'open' && t.chosen_name && <div className="card"><b>Waiting for {t.chosen_name} to accept…</b><p className="small muted" style={{ marginBottom: 0 }}>{t.chosen_name} has until {when(t.respond_by)}. {direct ? "If they decline or don't answer, you pay nothing and can pick someone else." : "If they decline or don't answer, the full amount comes back to your wallet."}</p></div>}
       {['cancelled', 'expired'].includes(t.status) && t.chosen_name && !t.helpers.length && <div className="card"><b>Need someone else?</b> <Link to={`/book/${t.service_slug}`}>Pick another helper →</Link></div>}
       {t.status === 'open' && !t.chosen_name && <div className="card"><b>Finding a helper near you…</b><p className="small muted" style={{ marginBottom: 0 }}>We'll tell you as soon as a verified helper takes it{t.slots_left < t.helpers_needed ? ` (${t.helpers_needed - t.slots_left} of ${t.helpers_needed} places filled)` : ''}. {direct ? 'If nobody takes it by the start time, the booking is cancelled and you pay nothing.' : 'If nobody takes it by the start time, the full amount comes back to your wallet.'}</p></div>}
@@ -348,6 +367,7 @@ export function TaskDetail() {
           </div>
           {h.phone && <CallLink name={h.name} phone={h.phone} />}
           {h.start_otp && <div><span className="small muted">Start code: read it out when {h.name} arrives{t.visit_for ? `, or tell ${t.visit_for.name} the code` : ''}</span><div className="tk-otp">{h.start_otp}</div></div>}
+          {missed && h.status === 'assigned' && <button className="ghost small" disabled={act.busy} onClick={() => window.confirm(`Did ${h.name} not come? They will be taken off this booking${t.helpers.length === 1 ? ' and it will be closed. You can then pick someone else' : ''}.`) && run(() => post(`/tasks/${id}/no-show`, { helper_id: h.helper_id }))}>{h.name} didn't come</button>}
           {h.finish_note && <p style={{ margin: 0 }}><b>Report:</b> {h.finish_note}</p>}
           <Wellbeing w={h.wellbeing} />
           {t.status === 'completed' && (h.my_rating != null ? <p className="small muted" style={{ margin: 0 }}>You gave {h.name} {h.my_rating} ★. Thank you!</p> : <RateHelper taskId={id} h={h} onDone={reload} />)}

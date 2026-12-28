@@ -12,7 +12,7 @@ The names Spark and Saathi are placeholders. Change them in `web/dating/index.ht
 ## Layout
 
 ```
-db/schema.cql              the table list (79 tables); db/postgres-schema.sql is the PostgreSQL it becomes
+db/schema.cql              the table list (117 tables); db/postgres-schema.sql is the PostgreSQL it becomes
 services/                  Python microservices (FastAPI), one folder each
   common/                  settings, database layer, tokens, helpers shared by all services
   auth_service/     :8001  email code sign-in, sign-up (18+ check), tokens, delete account
@@ -422,6 +422,19 @@ off is hidden and its API calls are refused). Code: `services/booking_service/ta
   **Admin → Helper approvals** (call them and check an ID first; tick care clearances). Helpers see only the area
   until they take a task.
 * **Problems**: the customer reports one on the task; **Admin → Helper tasks** pays the helpers or refunds in full.
+* **Where you work** (Admin → Services & prices → Where we work): the pincodes you serve, or their first 3 to 5 digits. Blank
+  means everywhere, so **fill this in before launch**. Someone at another pincode can't book; they can ask to be told, and
+  get a notice when you add their pincode. The card also shows where people are waiting.
+* **Alerts to helpers**: when a job or business shift opens, or a helper steps back, every approved helper nearby who does that
+  service and is free then gets a notice (in the app and by email, best rated first, 200 at most).
+* **Time to answer**: a helper picked by the customer has `TASK_ACCEPT_HOURS` (4) to accept. 10 pm to 8 am isn't counted.
+  Regular-visit plans and old companion bookings keep `BOOKING_ACCEPT_HOURS`.
+* **No-shows and unfinished jobs**: 15 minutes after the start the customer can say a helper didn't come. That helper is off the
+  job, it is counted on their row in Admin → Helper approvals, and a booking with nobody left is cancelled in full. A job not
+  started after 30 minutes, or with no report 2 hours after its end, sends one reminder to both sides and shows under
+  **Admin → Helper tasks → Needs attention**. A day after that reminder, jobs paid directly close by themselves; jobs paid online
+  wait for your team.
+* A helper can be approved only after their selfie check is approved.
 
 ## Put Saathi online on one server (Oracle Cloud free tier, Hostinger, any Ubuntu VPS)
 

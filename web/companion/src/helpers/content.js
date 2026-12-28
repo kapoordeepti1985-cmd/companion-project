@@ -67,7 +67,7 @@ export const helperHome = {
     ['Who are the helpers?', 'College students and local people who passed our checks: a selfie check, ID and college details, and a call with our team. Care tasks (elders, children, pets) need an extra clearance.'],
     ['How do I pay?', 'Add money to your wallet by UPI, card or net banking through Razorpay. When you book, the price is held in the wallet. It goes to the helper only after the job is done and you confirm it (or 24 hours after the helper finishes, if you don\'t respond).'],
     ['Who sets the price?', 'Each helper sets their own charge, and you see it before you book. Once you\'ve booked, that price doesn\'t change.'],
-    ['What if the helper can\'t do it?', 'They have 24 hours to accept, or until the start if that is sooner. If they decline, don\'t answer or can\'t come, the full amount comes back to your wallet and you can pick someone else.'],
+    ['What if the helper can\'t do it?', 'They usually have 4 daytime hours to accept, or until the start if that is sooner. If they decline, don\'t answer or can\'t come, the full amount comes back to your wallet and you can pick someone else.'],
     ['Can I cancel?', 'Yes. It\'s free until 24 hours before the start, or any time before the helper accepts. After that, half comes back to you and the helper gets a share for keeping the time free.'],
     ['Is my address safe?', 'Helpers see only your area until they accept. After that they see your address and phone number, so they can find you and call on the day.'],
     ['How do helpers get paid?', 'Their share (the price minus our platform fee) goes to their wallet when the job is confirmed. They withdraw it to their bank account whenever they like.'],
@@ -88,7 +88,7 @@ export const helperHome = {
     },
     faq: {
       1: ['How do I pay?', 'You pay nothing when you book. After the job, pay the helper directly by UPI or cash: the amount shown on your booking, nothing more.'],
-      3: ['What if the helper can\'t do it?', 'They have 24 hours to accept, or until the start if that is sooner. If they decline, don\'t answer or can\'t come, you pay nothing and can pick someone else.'],
+      3: ['What if the helper can\'t do it?', 'They usually have 4 daytime hours to accept, or until the start if that is sooner. If they decline, don\'t answer or can\'t come, you pay nothing and can pick someone else.'],
       4: ['Can I cancel?', 'Yes, free of charge, any time before the helper starts. Please cancel as early as you can so they can plan their day.'],
       6: ['How do helpers get paid?', 'The customer pays them directly after the job, by UPI or cash.'],
       7: ['Something went wrong. What now?', 'Use "Report a problem" on the booking. Our team calls you and the helper and sorts it out.'],
@@ -98,18 +98,18 @@ export const helperHome = {
 
 export const business = {
   title: 'Staff for a day, a week or a festive rush',
-  lead: 'Book verified helpers for events, sales, warehouses and office work. One booking, one invoice with your GSTIN, pay through the app.',
+  lead: 'Book verified helpers for events, sales, warehouses and office work. One booking for the whole team, pay through the app.',
   points: [
     ['📋', 'Tell us the shift', 'How many people, which day, how many hours and where.'],
     ['✅', 'Verified helpers take it', 'Each place is filled by a checked helper near your location.'],
     ['🔢', 'Check-in with a code', 'Each helper starts with their own code from your booking.'],
-    ['🧾', 'GST invoice', 'Your company name and GSTIN on the booking. Pay only for the places filled.'],
+    ['✅', 'Pay for who came', 'Pay only for the places filled. Unfilled places are refunded.'],
   ],
   direct: {
     lead: 'Book verified helpers for events, sales, warehouses and office work. One booking for the whole team, and you pay after the shift.',
     points: { 3: ['🧾', 'Pay after the shift', 'You pay each helper the amount on the booking, and only for the places filled.'] },
   },
-  quotePoints: ['A price per person per day, agreed before the work starts', 'Backup helpers if someone drops out', 'A supervisor on site for teams of 20 or more', 'One GST invoice for the whole job'],
+  quotePoints: ['A price per person per day, agreed before the work starts', 'One person at our team to talk to', 'We tell you honestly if we can\'t fill every place'],
 }
 
 export const becomeHelper = {
@@ -177,7 +177,7 @@ export const careHome = {
   howTitle: 'How it works',
   steps: [
     ['Tell us who the visit is for', 'Your parent\'s name, address, phone and anything the companion should know.'],
-    ['Pick a companion', 'See companions near them, with ratings and prices. They have 24 hours to accept.'],
+    ['Pick a companion', 'See companions near them, with ratings and prices. They usually have 4 daytime hours to accept.'],
     ['Share the start code', 'When the companion arrives, your parent or you give them the 4-digit code on the booking.'],
     ['Read the report', 'See how the visit went and how your parent was. Confirm the visit and rate the companion.'],
   ],

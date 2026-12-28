@@ -1139,6 +1139,7 @@ CREATE TABLE IF NOT EXISTS feature_flags (         -- Admin → Features: switch
 CREATE TABLE IF NOT EXISTS task_settings (         -- Admin → Services & prices: the platform's margin
   app             text PRIMARY KEY,
   margin_percent  int,       -- the platform keeps this share of every task; the helper gets the rest
+  served_pincodes text,      -- pincodes, or their first 3 to 5 digits, with a space between; blank = everywhere
   updated_by      uuid,
   updated_at      timestamp
 );
@@ -1176,7 +1177,8 @@ CREATE TABLE IF NOT EXISTS helper_profiles (       -- a person who does tasks (r
   admin_note      text,
   applied_at      timestamp,
   decided_by      uuid,
-  decided_at      timestamp
+  decided_at      timestamp,
+  no_shows        int        -- jobs where the customer said this helper didn't come
 );
 
 CREATE TABLE IF NOT EXISTS helper_prices (         -- what each helper charges for a service (no row = the standard price)
@@ -1227,6 +1229,8 @@ CREATE TABLE IF NOT EXISTS tasks (                 -- one booking: a household t
   person_id        uuid,      -- the saved person (care_people) it is for, so the family sharing them can follow it
   plan_id          uuid,      -- made by a regular-visit plan (care_plans)
   photos_ok        boolean,   -- the customer agreed to photos from this visit
+  late_alert_at    timestamp, -- both sides were told that a helper hasn't started
+  overdue_alert_at timestamp, -- both sides were told that the job was never finished
   updated_at       timestamp
 );
 
@@ -1381,4 +1385,12 @@ CREATE TABLE IF NOT EXISTS care_plans_by_user (    -- the plans of a customer or
   user_id  uuid,
   plan_id  uuid,
   PRIMARY KEY (user_id, plan_id)
+);
+
+CREATE TABLE IF NOT EXISTS area_requests (         -- customers waiting for us to reach their pincode
+  pincode       text,
+  user_id       uuid,
+  service_slug  text,
+  created_at    timestamp,
+  PRIMARY KEY (pincode, user_id)
 );

@@ -168,6 +168,7 @@ FOREIGN_KEYS = [
     ("care_plans", ("customer_id",), *U, "RESTRICT"),
     ("care_plans", ("helper_id",), *U, "RESTRICT"),
     ("care_plans_by_user", ("plan_id",), "care_plans", ("plan_id",), "CASCADE"),
+    ("area_requests", ("user_id",), *U, "CASCADE"),
     ("tasks", ("customer_id",), *U, "RESTRICT"),
     ("tasks", ("chosen_helper",), *U, "RESTRICT"),
     ("tasks_by_customer", ("task_id",), "tasks", ("task_id",), "CASCADE"),

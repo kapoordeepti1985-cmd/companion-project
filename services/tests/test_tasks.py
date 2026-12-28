@@ -1,9 +1,11 @@
 """Helper marketplace: feature switches, services and the platform margin, booking with the wallet hold, helpers
 taking tasks, the start code, finishing, paying out, cancelling, shifts for businesses."""
 import datetime as dt
+import uuid
 
 import pytest
 
+from common.store import get_store
 from tests.conftest import H, sign_up
 
 DAY = (dt.date.today() + dt.timedelta(days=3)).isoformat()
@@ -40,6 +42,7 @@ def _helper(clients, email, skills, admin, badges=()):
     assert b.get("/tasks/jobs/open", headers=H(h)).json()["approved"] is False
     if badges:
         _background_checks(clients, h, admin)
+    get_store().update("profiles", {"user_id": uuid.UUID(h["user"]["user_id"])}, {"is_verified": True})   # the selfie check passed
     r = b.post(f"/admin/helpers/{h['user']['user_id']}/decide", headers=H(admin),
                json={"status": "approved", "badges": list(badges)})
     assert r.status_code == 200, r.text

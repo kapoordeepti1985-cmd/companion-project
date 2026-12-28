@@ -49,6 +49,7 @@ def test_care_work_needs_background_checks_in_date(clients):
     h = sign_up(clients, "companion", "ca-new@test.in", "companion", "Kiran")
     uid = h["user"]["user_id"]
     b.put("/helpers/me", headers=H(h), json={"skills": ["elder_company", "errands"], "pincode": "201301"})
+    get_store().update("profiles", {"user_id": uuid.UUID(uid)}, {"is_verified": True})   # the selfie check passed
     decide = lambda badges: b.post(f"/admin/helpers/{uid}/decide", headers=H(a), json={"status": "approved", "badges": badges})   # noqa: E731
     r = decide(["elder_company"])
     assert r.status_code == 409 and "Police check" in r.json()["detail"]

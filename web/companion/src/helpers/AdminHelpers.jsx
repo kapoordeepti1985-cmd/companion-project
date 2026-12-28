@@ -68,6 +68,7 @@ export function ServicesTab() {
           <span className="small muted">On a ₹500 task: platform {rupees(500 * m)}, helper {rupees(500 * (100 - m))}</span>
         </div>
       </div>
+      <AreaCard />
       <div className="card">
         <div className="spread"><b>Services and standard prices</b><button className="small" onClick={() => setEdit({ ...BLANK, isNew: true })}>Add a service</button></div>
         <p className="small muted">Helpers set their own charges. The standard price is what we suggest to them, what the website shows as "around", and what is charged for business shifts or when no helper near the customer offers the service.</p>
@@ -84,6 +85,31 @@ export function ServicesTab() {
       </div>
       <Err>{act.error}</Err>
       {edit && <ServiceEdit s={edit} categories={d.categories} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload() }} />}
+    </div>
+  )
+}
+
+function AreaCard() {
+  const [d, err, reload] = useLoad(() => get('/admin/service-area'))
+  const [text, setText] = useState(null)
+  const act = useAction()
+  if (err) return <Err>{err}</Err>
+  if (!d) return <Loading />
+  const now = d.pincodes.join(' ')
+  const waiting = d.waiting.filter((w) => !w.served)
+  const save = () => {
+    if (!text.trim() && !window.confirm('Leave it empty? Customers can then book everywhere in India.')) return
+    act.run(async () => { await put('/admin/service-area', { pincodes: text }); setText(null); reload() })
+  }
+  return (
+    <div className="card stack">
+      <b>Where we work</b>
+      {!now && <p className="small warn" style={{ margin: 0 }}>No list yet: customers can book everywhere, also where you have no helpers.</p>}
+      <label>Pincodes, or their first 3 to 5 digits, with a space between<textarea rows={2} maxLength={4000} value={text ?? now} onChange={(e) => setText(e.target.value)} placeholder="201301 201304 2013" /></label>
+      <p className="small muted" style={{ margin: 0 }}>201301 is one pincode; 2013 is every pincode that starts with 2013. Bookings already made are not touched.</p>
+      <div><button disabled={act.busy || text === null || text.trim() === now} onClick={save}>Save area</button></div>
+      <Err>{act.error}</Err>
+      {waiting.length > 0 && <div><b className="small">People waiting for you to come</b>{waiting.slice(0, 20).map((w) => <div key={w.pincode} className="small">{w.pincode} {w.city}: {w.people}</div>)}<p className="small muted" style={{ margin: 0 }}>They get a message when you add their pincode.</p></div>}
     </div>
   )
 }
@@ -158,7 +184,7 @@ function HelperRow({ h, badgeable, act, reload }) {
       <div className="tk-trust">
         <span>{h.selfie_verified ? '✅ Selfie verified' : '⚠️ Selfie not done'}</span>
         <span>📍 {h.city} {h.pincode}</span>{h.college && <span>🎓 {h.college}</span>}
-        <span>{h.tasks_done || 0} tasks · ⭐ {h.trust?.rating ?? '–'}</span>
+        <span>{h.tasks_done || 0} tasks · ⭐ {h.trust?.rating ?? '–'}</span>{h.no_shows > 0 && <span>⚠️ Didn't come: {h.no_shows}</span>}
       </div>
       <p className="small" style={{ margin: 0 }}>Skills: {(h.skills || []).join(', ').replaceAll('_', ' ')}</p>
       {h.about && <p className="small muted" style={{ margin: 0 }}>{h.about}</p>}
@@ -227,7 +253,7 @@ export function TasksTab() {
   return (
     <div className="stack">
       <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 240 }}>
-        <option value="live">Live (open to done)</option><option value="disputed">Problem reported</option><option value="completed">Completed</option>
+        <option value="live">Live (open to done)</option><option value="attention">Needs attention (late or a problem)</option><option value="disputed">Problem reported</option><option value="completed">Completed</option>
         <option value="cancelled">Cancelled</option><option value="expired">No helper</option><option value="all">All</option>
       </select>
       {err && <Err>{err}</Err>}
@@ -239,7 +265,7 @@ export function TasksTab() {
               <td className="small">{when(t.starts_at)}</td>
               <td className="small">{t.customer_name}{t.company_name && <div className="muted">{t.company_name}</div>}</td>
               <td className="small">{rupees(t.amount_paise)}<div className="muted">{t.pay_mode === 'direct' ? 'paid to the helper' : `margin ${rupees(t.fee_paise)} (${t.margin_percent}%)`}</div></td>
-              <td><Status s={t.status} /></td>
+              <td><Status s={t.status} />{t.behind && <div className="small warn">{t.behind === 'late' ? 'Not started on time' : 'Never finished'}</div>}</td>
               <td><button className="ghost small" onClick={() => setOpen(t)}>Open</button></td>
             </tr>
           ))}</tbody></table>
