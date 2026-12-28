@@ -7,6 +7,7 @@ import { phoneText, rupees, when } from '@shared/format.js'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
 import { indiaDay } from '@shared/format.js'
 import { Alerts, Photos, Wellbeing } from './Care.jsx'
+import { CATEGORY_ICONS } from './content.js'
 import { Status, VisitFor } from './Customer.jsx'
 import './helpers.css'
 
@@ -46,7 +47,7 @@ export function FeaturesTab() {
   )
 }
 
-const BLANK = { slug: '', name: '', category: 'home', description: '', price_type: 'hourly', price_paise: 19900, min_hours: 1, duration_minutes: 60, needs_badge: false, for_business: false, active: true, sort: 100 }
+const BLANK = { slug: '', name: '', category: 'home', description: '', price_type: 'hourly', price_paise: 19900, min_hours: 1, duration_minutes: 60, needs_badge: false, for_business: false, active: true, sort: 1000 }
 
 export function ServicesTab() {
   const [d, err, reload] = useLoad(() => get('/admin/service-catalogue'))
@@ -56,6 +57,10 @@ export function ServicesTab() {
   if (err) return <Err>{err}</Err>
   if (!d) return <Loading />
   const m = margin ?? d.margin_percent
+  const cats = Object.entries(d.categories)
+  const save = (change) => act.run(async () => { await put('/admin/service-catalogue', change); reload() })
+  // the list with one entry moved a place up (-1) or down (1)
+  const moved = (list, n, by) => { const out = [...list]; [out[n], out[n + by]] = [out[n + by], out[n]]; return out }
   return (
     <div className="stack">
       <div className="card stack">
@@ -72,20 +77,57 @@ export function ServicesTab() {
       <div className="card">
         <div className="spread"><b>Services and standard prices</b><button className="small" onClick={() => setEdit({ ...BLANK, isNew: true })}>Add a service</button></div>
         <p className="small muted">Helpers set their own charges. The standard price is what we suggest to them, what the website shows as "around", and what is charged for business shifts or when no helper near the customer offers the service.</p>
-        <table><thead><tr><th>Service</th><th>Category</th><th>Price</th><th>Helper gets</th><th /></tr></thead>
-          <tbody>{d.services.map((s) => (
-            <tr key={s.slug} style={s.active ? undefined : { opacity: 0.5 }}>
-              <td><b>{s.name}</b>{s.needs_badge && <div className="small muted">care clearance needed</div>}{!s.active && <div className="small warn">hidden</div>}</td>
-              <td className="small">{s.category_name}{s.for_business && ' · business'}</td>
-              <td>{rupees(s.price_paise)}{s.price_type === 'hourly' ? `/h, min ${s.min_hours || 1} h` : ' per task'}</td>
-              <td className="small">{rupees(Math.round(s.price_paise * (100 - d.margin_percent) / 100))}{s.price_type === 'hourly' ? '/h' : ''}</td>
-              <td><button className="ghost small" onClick={() => setEdit(s)}>Edit</button></td>
-            </tr>
-          ))}</tbody></table>
+        <p className="small muted">The homepage slider, the Services menu and the services page show everything in the order you set here. Use ▲ and ▼ to move a category or a service. Hiding deletes nothing: a hidden one can't be booked, and bookings already made go on as normal.</p>
+        <Err>{act.error}</Err>
       </div>
-      <Err>{act.error}</Err>
+      {cats.map(([key, name], n) => {
+        const list = d.services.filter((s) => s.category === key)
+        const shown = !d.hidden_categories.includes(key)
+        return (
+          <div key={key} className="card tk-cat">
+            <div className="tk-cat-head">
+              <Move name={name} first={n === 0} last={n === cats.length - 1} busy={act.busy} onMove={(by) => save({ category_order: moved(cats.map(([k]) => k), n, by) })} />
+              <b>{CATEGORY_ICONS[key]} {name}</b>
+              <Shown name={name} on={shown} busy={act.busy} onChange={(on) => save({ show_categories: { [key]: on } })} />
+            </div>
+            {!shown && <p className="small warn">The whole category is hidden from the website.</p>}
+            {!list.length && <p className="small muted">No services yet, so the website doesn't show this category.</p>}
+            {list.length > 0 && (
+              <table><thead><tr><th>Order</th><th>Service</th><th>Price</th><th>Helper gets</th><th>On the website</th><th /></tr></thead>
+                <tbody>{list.map((s, k) => (
+                  <tr key={s.slug} className={s.active && shown ? undefined : 'tk-off'}>
+                    <td><Move name={s.name} first={k === 0} last={k === list.length - 1} busy={act.busy} onMove={(by) => save({ service_order: moved(list.map((x) => x.slug), k, by) })} /></td>
+                    <td><b>{s.name}</b>{s.needs_badge && <div className="small muted">care clearance needed</div>}{s.for_business && <div className="small muted">for businesses</div>}</td>
+                    <td>{rupees(s.price_paise)}{s.price_type === 'hourly' ? `/h, min ${s.min_hours || 1} h` : ' per task'}</td>
+                    <td className="small">{rupees(Math.round(s.price_paise * (100 - d.margin_percent) / 100))}{s.price_type === 'hourly' ? '/h' : ''}</td>
+                    <td><Shown name={s.name} on={!!s.active} busy={act.busy} onChange={(on) => save({ show_services: { [s.slug]: on } })} /></td>
+                    <td><button className="ghost small" onClick={() => setEdit(s)}>Edit</button></td>
+                  </tr>
+                ))}</tbody></table>
+            )}
+          </div>
+        )
+      })}
       {edit && <ServiceEdit s={edit} categories={d.categories} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload() }} />}
     </div>
+  )
+}
+
+function Move({ name, first, last, busy, onMove }) {
+  return (
+    <span className="tk-move">
+      <button type="button" className="ghost" aria-label={`Move ${name} up`} title="Move up" disabled={first || busy} onClick={() => onMove(-1)}>▲</button>
+      <button type="button" className="ghost" aria-label={`Move ${name} down`} title="Move down" disabled={last || busy} onClick={() => onMove(1)}>▼</button>
+    </span>
+  )
+}
+
+function Shown({ name, on, busy, onChange }) {
+  return (
+    <label className="tk-shown">
+      <input type="checkbox" role="switch" aria-label={`Show ${name} on the website`} checked={on} disabled={busy} onChange={(e) => onChange(e.target.checked)} />
+      <span className="small" aria-hidden="true">{on ? 'Shown' : 'Hidden'}</span>
+    </label>
   )
 }
 
@@ -148,7 +190,6 @@ function ServiceEdit({ s, categories, onClose, onSaved }) {
         <label className="row"><input type="checkbox" checked={!!f.needs_badge} onChange={set('needs_badge')} /> Needs care clearance (elders, children, pets)</label>
         <label className="row"><input type="checkbox" checked={!!f.for_business} onChange={set('for_business')} /> For businesses (several helpers, company name and GSTIN)</label>
         <label className="row"><input type="checkbox" checked={!!f.active} onChange={set('active')} /> Shown on the website</label>
-        <label>Order on the page<input type="number" value={f.sort} onChange={set('sort')} style={{ width: 90 }} /></label>
         <button disabled={act.busy}>Save</button>
         <Err>{act.error}</Err>
       </form>

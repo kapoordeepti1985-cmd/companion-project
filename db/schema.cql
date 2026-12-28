@@ -1136,10 +1136,12 @@ CREATE TABLE IF NOT EXISTS feature_flags (         -- Admin → Features: switch
   PRIMARY KEY (app, key)
 );
 
-CREATE TABLE IF NOT EXISTS task_settings (         -- Admin → Services & prices: the platform's margin
+CREATE TABLE IF NOT EXISTS task_settings (         -- Admin → Services & prices: the platform's margin, and the categories
   app             text PRIMARY KEY,
   margin_percent  int,       -- the platform keeps this share of every task; the helper gets the rest
   served_pincodes text,      -- pincodes, or their first 3 to 5 digits, with a space between; blank = everywhere
+  category_order  text,      -- categories in the order the website shows them, with a space between; blank = as in the code
+  categories_off  text,      -- categories hidden from the website, with a space between
   updated_by      uuid,
   updated_at      timestamp
 );

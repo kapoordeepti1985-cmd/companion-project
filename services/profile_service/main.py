@@ -959,6 +959,8 @@ def _site_settings(app_name: str, admin: bool = False) -> dict:
     if app_name == "companion":
         from common import request_context, sites
         out["layout"] = sites.layout(request_context.site.get())   # Admin → Websites → Design
+        off = (get_store().get("task_settings", {"app": app_name}) or {}).get("categories_off") or ""
+        out["hire_staff"] = "business" not in off.split()   # Admin → Services & prices: no menu link while hidden
     if admin:
         out["signups_are_test"] = settings.signups_are_test   # from .env (SIGNUPS_ARE_TEST)
         out["production"] = settings.production

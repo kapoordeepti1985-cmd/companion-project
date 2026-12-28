@@ -36,6 +36,7 @@ export const PHOTO = {
   medical: 'photo-1648964388258-e71b58683ed0',
   errands: 'photo-1560579183-61c3f4596a85',
   vegetables: 'photo-1588519722329-51b46166ecbd',
+  elderCouple: 'photo-1595142062395-98e89b1ad216',
   elderSmiling: 'photo-1616098055249-3a594c1df11c',
   familyOutside: 'photo-1567122087721-47b09b61e1d1',
   dogWalk: 'photo-1734921696562-173a11459f81',

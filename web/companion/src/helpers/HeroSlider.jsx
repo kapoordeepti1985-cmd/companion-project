@@ -1,5 +1,5 @@
 // The big slider at the top of the helper homepage: one slide for each kind of service, with every service in it and
-// its price. The services come from Admin → Services & prices; the words and photos are heroSlides in content.js.
+// its price. The services and their order come from Admin → Services & prices; the words and photos are heroSlides in content.js.
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CATEGORY_ICONS, heroSlides, SERVICE_ICONS } from './content.js'
@@ -13,7 +13,8 @@ export default function HeroSlider({ title, catalogue, failed, priceLine }) {
   const all = catalogue?.services || []
   const loading = !catalogue && !failed
   // a kind of service with everything switched off in Admin has no slide
-  const slides = heroSlides.map((s) => ({ ...s, services: all.filter((x) => x.category === s.key) }))
+  const order = Object.keys(catalogue?.categories || {})
+  const slides = [...heroSlides].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key)).map((s) => ({ ...s, services: all.filter((x) => x.category === s.key) }))
     .filter((s) => !catalogue || s.services.length)
   const [at, setAt] = useState(0)
   const [playing, setPlaying] = useState(() => !calm())

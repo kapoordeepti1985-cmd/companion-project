@@ -424,6 +424,8 @@ off is hidden and its API calls are refused). Code: `services/booking_service/ta
 * **Services & prices** (Admin): each service has a fixed price or an hourly rate (with a minimum), and can need a
   care clearance (elders, children, pets) or be a business shift. **Our margin %** (default 20) is the platform's
   share; helpers get the rest. A new margin applies to new bookings only.
+  ▲ and ▼ set the order of categories and services on the website, and a switch shows or hides each one; a hidden one
+  can't be booked, and bookings already made are not touched.
 * **Money** (online payment on): the customer pays when booking and the price is held → a nearby approved helper with that
   skill takes it and sees "paid and confirmed" → the helper starts with the customer's 4-digit start code → finishes with a
   report → the customer gets a thank-you email with their **happy code** (also on their booking) → the helper enters it

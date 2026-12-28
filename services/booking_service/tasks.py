@@ -121,15 +121,23 @@ def seed_services():
                                    "updated_at": now()}, if_not_exists=True)
 
 
+def _layout() -> tuple[list[str], set[str]]:
+    """The categories in this website's order, and the ones hidden from it (Admin → Services & prices)."""
+    row = get_store().get("task_settings", {"app": APP}) or {}
+    order = [c for c in (row.get("category_order") or "").split() if c in CATEGORIES]
+    return order + [c for c in CATEGORIES if c not in order], set((row.get("categories_off") or "").split()) & set(CATEGORIES)
+
+
 def _services(all_: bool = False) -> list[dict]:
-    rows = [r for r in get_store().scan("service_items", limit=500) if all_ or r.get("active")]
+    off = set() if all_ else _layout()[1]
+    rows = [r for r in get_store().scan("service_items", limit=500) if all_ or (r.get("active") and r.get("category") not in off)]
     rows.sort(key=lambda r: (r.get("sort") or 0, r["name"]))
     return rows
 
 
 def _service(slug: str) -> dict:
     item = get_store().get("service_items", {"slug": slug})
-    if not item or not item.get("active"):
+    if not item or not item.get("active") or item.get("category") in _layout()[1]:
         raise HTTPException(400, "This service isn't available")
     return item
 
@@ -145,7 +153,8 @@ def service_catalogue():
     """Public: what can be booked on this website, and the price. Each website (Admin → Websites) has its own
     services: the ones switched on in Admin → Services & prices for that website."""
     features.require("service_catalogue")
-    return {"categories": CATEGORIES, "services": [_service_out(r) for r in _services()],
+    order, off = _layout()
+    return {"categories": {c: CATEGORIES[c] for c in order if c not in off}, "services": [_service_out(r) for r in _services()],
             "online_payment": features.on("online_payment"), "cancel_free_hours": settings.cancel_full_refund_hours, "late_refund_percent": settings.late_cancel_refund_percent, "accept_hours": settings.task_accept_hours,
             "lead_hours": settings.booking_lead_hours, "max_days_ahead": settings.booking_max_days_ahead}
 
@@ -915,18 +924,20 @@ def save_helper_profile(body: HelperIn, user: CurrentUser = Depends(_helper_app)
     items = {r["slug"]: r for r in _services()}
     known = set(items)
     skills = {x for x in body.skills if x in known}
+    h = _helper(user.user_id)
+    if h:   # a service the admin has hidden isn't on the form: the helper still offers it when it comes back
+        skills |= {x for x in h.get("skills") or () if x not in known}
     if not skills:
         raise HTTPException(400, "Pick at least one service you can do")
     pin = pincodes.lookup(body.pincode)
     if not pin:
         raise HTTPException(400, "We couldn't find that pincode")
     # their own price for each service they offer; business shifts always pay the standard rate
-    prices = {k: v for k, v in (body.prices or {}).items() if k in skills and not items[k].get("for_business")}
+    prices = {k: v for k, v in (body.prices or {}).items() if k in skills and k in known and not items[k].get("for_business")}
     for k, v in prices.items():
         if not MIN_PRICE <= v <= MAX_PRICE:
             raise HTTPException(400, f"Your charge for {items[k]['name']} must be between ₹10 and ₹1,00,000")
     s = get_store()
-    h = _helper(user.user_id)
     vals = {"skills": skills, "pincode": body.pincode, "city": pin.get("district") or pin.get("city"), "state": pin["state"],
             "college": body.college.strip() or None, "about": mask_contacts(body.about)[0] or None}
     if h:
@@ -936,7 +947,7 @@ def save_helper_profile(body: HelperIn, user: CurrentUser = Depends(_helper_app)
                                      "rating_sum": 0, "rating_count": 0, "applied_at": now(), **vals})
     if body.prices is not None:   # new bookings only: a booking keeps the price it was made with
         for old in _prices(user.user_id):
-            if old not in prices:
+            if old not in prices and old in known:
                 s.delete("helper_prices", {"user_id": user.user_id, "service_slug": old})
         for k, v in prices.items():
             s.insert("helper_prices", {"user_id": user.user_id, "service_slug": k, "price_paise": v, "updated_at": now()})
@@ -1464,7 +1475,9 @@ def set_task_settings(body: MarginIn, request: Request, admin: CurrentUser = Dep
 
 @router.get("/admin/service-catalogue")
 def admin_services(admin: CurrentUser = Depends(require_admin)):
-    return {"categories": CATEGORIES, "services": [_service_out(r) for r in _services(all_=True)],
+    order, off = _layout()
+    return {"categories": {c: CATEGORIES[c] for c in order}, "hidden_categories": sorted(off),
+            "services": [_service_out(r) for r in _services(all_=True)],
             "margin_percent": margin_percent()}
 
 
@@ -1480,6 +1493,48 @@ class ServiceIn(BaseModel):
     for_business: bool = False
     active: bool = True
     sort: int = 0
+
+
+class CatalogueLayoutIn(BaseModel):
+    """Only what changed is sent."""
+    category_order: list[str] | None = Field(None, max_length=50)
+    service_order: list[str] | None = Field(None, max_length=500)   # some services, e.g. those of one category, in their new order
+    show_categories: dict[str, bool] = {}
+    show_services: dict[str, bool] = {}
+
+
+@router.put("/admin/service-catalogue")
+def save_layout(body: CatalogueLayoutIn, request: Request, admin: CurrentUser = Depends(require_admin)):
+    """The order of categories and services on the website, and which of them it shows. Hidden ones can't be booked;
+    bookings already made are not touched."""
+    rows = _services(all_=True)
+    by_slug = {r["slug"]: r for r in rows}
+    for given, known in ((body.category_order, CATEGORIES), (body.show_categories, CATEGORIES),
+                         (body.service_order, by_slug), (body.show_services, by_slug)):
+        if given and (set(given) - set(known) or len(set(given)) != len(given)):
+            raise HTTPException(400, "The list of services has changed. Please reload the page.")
+    audit.record(admin, "tasks.catalogue", "app", APP, body.model_dump(exclude_defaults=True), request)
+    s = get_store()
+    if body.category_order or body.show_categories:
+        order, off = _layout()
+        if body.category_order:
+            order = body.category_order + [c for c in order if c not in body.category_order]
+        off = {c for c in CATEGORIES if not body.show_categories.get(c, c not in off)}
+        s.update("task_settings", {"app": APP}, {"category_order": " ".join(order), "categories_off": " ".join(sorted(off)) or None,
+                                                 "updated_by": admin.user_id, "updated_at": now()})
+    slugs = [r["slug"] for r in rows]
+    if body.service_order:   # they swap the places they already have; the other services stay where they are
+        new = iter(body.service_order)
+        slugs = [next(new) if x in body.service_order else x for x in slugs]
+    for i, slug in enumerate(slugs):
+        r, change = by_slug[slug], {}
+        if body.service_order and r.get("sort") != i:
+            change["sort"] = i
+        if slug in body.show_services and bool(r.get("active")) != body.show_services[slug]:
+            change["active"] = body.show_services[slug]
+        if change:
+            s.update("service_items", {"slug": slug}, {**change, "updated_at": now()})
+    return admin_services(admin)
 
 
 @router.put("/admin/service-catalogue/{slug}")

@@ -37,18 +37,21 @@ import { CareHome, CarePlansPage } from './helpers/CareSite.jsx'
 const feature = (key) => (brandSettings().features || {})[key] !== false
 const isOn = (key) => (brandSettings().features || {})[key] === true
 
+// "Hire staff" hidden in Admin → Services & prices: no links to its page
+const hireStaff = () => brandSettings().hire_staff !== false
+
 // the header and footer of the helper-marketplace website
 const helperSite = () => ({
   ...site,
   navMenus: feature('service_catalogue') ? { '/our-services': ServicesMenu } : null,   // the drop-down under "Services"
   registerLabel: 'Book a helper',
-  ticker: ['🪪 Every helper checked by our team', '🔢 Helpers start only with your code', payOnline() ? '💰 Money held until the job is done' : '💰 Pay the helper after the job', '🏢 Staff for your business, by the shift', '🎓 Students: earn near your home'],
+  ticker: ['🪪 Every helper checked by our team', '🔢 Helpers start only with your code', payOnline() ? '💰 Money held until the job is done' : '💰 Pay the helper after the job', ...(hireStaff() ? ['🏢 Staff for your business, by the shift'] : []), '🎓 Students: earn near your home'],
   home: { ...site.home, ctas: [['/our-services', 'Book a helper'], ['/become-a-helper', 'Become a helper']] },
-  nav: [['/', 'Home'], ['/our-services', 'Services'], ['/for-business', 'Hire staff'], ['/become-a-helper', 'Become a helper'], ['/contact', 'Contact']],
-  footerTagline: 'Verified local helpers for everyday tasks, and staff for your business.',
+  nav: [['/', 'Home'], ['/our-services', 'Services'], ...(hireStaff() ? [['/for-business', 'Hire staff']] : []), ['/become-a-helper', 'Become a helper'], ['/contact', 'Contact']],
+  footerTagline: `Verified local helpers for everyday tasks${hireStaff() ? ', and staff for your business' : ''}.`,
   footerColumns: [
     ['For you', [['/our-services', 'Services and prices'], ['/#how', 'How it works'], ['/#trust', 'Safety'], ['/#faq', 'Questions']]],
-    ['Hire staff', [['/for-business', 'Hire staff by the shift'], ['/contact', 'Talk to us']]],
+    ...(hireStaff() ? [['Hire staff', [['/for-business', 'Hire staff by the shift'], ['/contact', 'Talk to us']]]] : []),
     ['For helpers', [['/become-a-helper', 'Become a helper'], ['/signin?role=companion', 'Helper sign-in']]],
     ['Company', [['/about', 'About'], ['/contact', 'Contact'], ['/staying-safe', 'Staying safe'], ['/legal/terms', 'Terms'], ['/legal/privacy', 'Privacy'], ['/legal/grievance', 'Grievance']]],
   ],

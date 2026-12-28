@@ -1796,6 +1796,8 @@ CREATE TABLE IF NOT EXISTS task_settings (
   app text NOT NULL,
   margin_percent integer,
   served_pincodes text,
+  category_order text,
+  categories_off text,
   updated_by uuid,
   updated_at timestamptz,
   _expires_at timestamptz,
@@ -1803,6 +1805,8 @@ CREATE TABLE IF NOT EXISTS task_settings (
 );
 ALTER TABLE task_settings ADD COLUMN IF NOT EXISTS margin_percent integer;
 ALTER TABLE task_settings ADD COLUMN IF NOT EXISTS served_pincodes text;
+ALTER TABLE task_settings ADD COLUMN IF NOT EXISTS category_order text;
+ALTER TABLE task_settings ADD COLUMN IF NOT EXISTS categories_off text;
 ALTER TABLE task_settings ADD COLUMN IF NOT EXISTS updated_by uuid;
 ALTER TABLE task_settings ADD COLUMN IF NOT EXISTS updated_at timestamptz;
 ALTER TABLE task_settings ADD COLUMN IF NOT EXISTS _expires_at timestamptz;

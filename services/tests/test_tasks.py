@@ -321,3 +321,54 @@ def test_a_payout_is_retried_with_the_same_key(monkeypatch):
     answers[:] = [httpx.ReadTimeout("slow"), httpx.Response(500)]
     with pytest.raises(razorpay.PayoutUnclear):
         go()
+
+
+def test_admin_orders_and_hides_categories_and_services(clients):
+    b, p, a = clients["booking_service"], clients["profile_service"], _admin(clients)
+    save = lambda **change: b.put("/admin/service-catalogue", headers=H(a), json=change)
+    site = lambda: b.get("/service-catalogue").json()
+    slugs = lambda cat, d: [s["slug"] for s in d["services"] if s["category"] == cat]
+    before = b.get("/admin/service-catalogue", headers=H(a)).json()
+    cats, pets, home = list(before["categories"]), slugs("pets", before), slugs("home", before)
+    margin = before["margin_percent"]
+    assert cats[0] == "home" and before["hidden_categories"] == [] and len(pets) == 2
+
+    helper = _helper(clients, "tk-hidden@test.in", ["errands", "tech_setup"], a)
+    try:
+        # the order: categories, and the services of one category; everything else stays as it is
+        new = ["pets", *[c for c in cats if c != "pets"]]
+        d = save(category_order=new, service_order=pets[::-1]).json()
+        assert list(d["categories"]) == new and slugs("pets", d) == pets[::-1] and slugs("home", d) == home
+        assert list(site()["categories"]) == new and slugs("pets", site()) == pets[::-1]
+        assert d["margin_percent"] == margin
+
+        # one service hidden: gone from the website, not bookable, still in Admin
+        d = save(show_services={"tech_setup": False}).json()
+        assert next(s for s in d["services"] if s["slug"] == "tech_setup")["active"] is False
+        assert "tech_setup" not in slugs("tech", site()) and slugs("tech", site())
+        # a whole category hidden, its services keep their own switch
+        d = save(show_categories={"home": False}).json()
+        assert d["hidden_categories"] == ["home"] and list(d["categories"]) == new
+        assert all(s["active"] for s in d["services"] if s["category"] == "home")
+        assert "home" not in site()["categories"] and not slugs("home", site())
+        cust = sign_up(clients, "companion", "tk-hiddencust@test.in", "seeker", "Isha")
+        assert b.get("/helpers/for/errands?pincode=201301", headers=H(cust)).status_code == 400
+        assert b.put("/admin/task-settings", headers=H(a), json={"margin_percent": margin}).status_code == 200
+        assert "home" not in site()["categories"]                    # saving the margin leaves it alone
+
+        # a helper who saves their profile meanwhile keeps the hidden services
+        r = b.put("/helpers/me", headers=H(helper), json={"skills": ["errands", "tech_setup"], "pincode": "201301", "prices": {"tech_setup": 30000}})
+        assert r.status_code == 200 and set(r.json()["profile"]["skills"]) == {"errands", "tech_setup"}
+
+        # the "Hire staff" links on the website follow its category
+        hire = lambda: p.get("/site/settings?app=companion").json()["hire_staff"]
+        assert hire() is True and save(show_categories={"business": False}).status_code == 200 and hire() is False
+
+        assert save(category_order=["pets", "nosuch"]).status_code == 400
+        assert save(show_services={"nosuch": False}).status_code == 400
+        assert save(service_order=["errands", "errands"]).status_code == 400
+        assert b.put("/admin/service-catalogue", headers=H(cust), json={"category_order": cats}).status_code == 403
+    finally:
+        d = save(category_order=cats, service_order=pets, show_services={"tech_setup": True}, show_categories={"home": True, "business": True}).json()
+    assert d["hidden_categories"] == [] and list(d["categories"]) == cats and slugs("pets", d) == pets
+    assert [s["slug"] for s in site()["services"]] == [s["slug"] for s in before["services"]]

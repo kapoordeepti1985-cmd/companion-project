@@ -2,7 +2,7 @@
 import { Link } from 'react-router-dom'
 import SiteLayout, { CtaBand, PageHead, useMeta } from '@shared/site/Layout.jsx'
 import { get } from '@shared/api.js'
-import { payOnline } from '@shared/brand.js'
+import { brandSettings, payOnline } from '@shared/brand.js'
 import { howLong, rupees } from '@shared/format.js'
 import { useLoad } from '@shared/ui.jsx'
 import { becomeHelper as joinText, business as businessText, CATEGORY_ICONS, forPayMode, helperHome, SERVICE_ICONS } from './content.js'
@@ -91,7 +91,7 @@ function Home({ site }) {
         <div className="lp-wrap">
           <h2 className="lp-h2">{c.forTitle}</h2>
           <div className="hm-for">
-            {c.forCards.map(([photo, t, x, to, label]) => (
+            {c.forCards.filter((x) => x[3] !== '/for-business' || brandSettings().hire_staff !== false).map(([photo, t, x, to, label]) => (
               <Link key={t} to={to} className="hm-for-card hm-for-photo">
                 <img src={`https://images.unsplash.com/${photo}?auto=format&fit=crop&w=700&q=70`} alt="" loading="lazy" />
                 <div><h3>{t}</h3><p>{x}</p><b>{label} →</b></div>
@@ -176,16 +176,18 @@ export function ForBusiness({ site }) {
     <>
       <PageHead eyebrow="Hire staff" title={business.title} lead={business.lead}>
         <div className="lp-ctas">
-          <a href="#book-shift" className="lp-btn">Book a shift →</a>
+          {list.length > 0 && <a href="#book-shift" className="lp-btn">Book a shift →</a>}
           <a href="#quote" className="lp-btn lp-btn-ghost">Get a quote for a big team</a>
         </div>
       </PageHead>
       <section className="lp-sec lp-pt0">
         <div className="lp-wrap">
           <div className="lp-feats">{business.points.map(([i, t, x]) => <div key={t} className="lp-feat"><span className="lp-ficon">{i}</span><h3>{t}</h3><p>{x}</p></div>)}</div>
-          <h2 className="lp-h2" id="book-shift" style={{ marginTop: '2rem' }}>Book a shift</h2>
-          <p className="lp-muted">Small team? Pick the role, see the price per helper per hour, and book.</p>
-          <div className="hm-grid">{list.map((s) => <ServiceCard key={s.slug} s={s} />)}</div>
+          {list.length > 0 && <>
+            <h2 className="lp-h2" id="book-shift" style={{ marginTop: '2rem' }}>Book a shift</h2>
+            <p className="lp-muted">Small team? Pick the role, see the price per helper per hour, and book.</p>
+            <div className="hm-grid">{list.map((s) => <ServiceCard key={s.slug} s={s} />)}</div>
+          </>}
           <div className="hm-quote" id="quote">
             <div className="lp-prose">
               <p className="lp-kicker">Big team or a regular team</p>
