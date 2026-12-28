@@ -383,6 +383,7 @@ Add HTTPS (for example with certbot) before going live. Photos and selfies are s
   commit on the `provider-pricing` branch, backs up the database to `~/backups` (last 7 kept), builds, restarts and
   checks the website. If the check fails it goes back to the previous version and waits for the next commit. Undoing
   covers the code, not database changes. Whoever can push to that branch can change the live website.
+* **After a restart** of the server everything starts again by itself (about 2 minutes on a 1 GB server).
 * **See or start an update**: `journalctl -u saathi-update -n 100`, `sudo systemctl start saathi-update`.
 
 ## Several businesses (Admin → Settings → Websites)
