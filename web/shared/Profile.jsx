@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { appName, del, get, getAuth, put, setAuth, upload } from './api.js'
 import { Avatar, Chips, Err, Loading, useAction, useLoad } from './ui.jsx'
-import { useAuth } from './auth.jsx'
+import { PasswordCard, useAuth } from './auth.jsx'
 import DeleteAccount from './DeleteAccount.jsx'
 import { PincodeFields } from './pincode.jsx'
 
@@ -308,6 +308,7 @@ export default function ProfileEditor() {
           <ProfileClicksCard />
           <Verification verified={me.is_verified} />
           <AddressCard />
+          <PasswordCard />
           {app === 'companion' && <DeleteAccount />}
         </div>
       </div>

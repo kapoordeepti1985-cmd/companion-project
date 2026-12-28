@@ -43,7 +43,7 @@ from pydantic import BaseModel, Field
 
 from common import audit, crypto, features, internal, phones, pincodes
 from common.config import settings
-from common.security import CurrentUser, current_user, require_admin
+from common.security import CurrentUser, current_user, require_admin, visitor_or_user
 from common.request_context import site as current_site
 from common.store import get_store
 from common.textsafety import mask_contacts
@@ -960,8 +960,11 @@ def _near(h: dict, t: dict) -> bool:
 
 
 @router.get("/helpers/for/{slug}")
-def helpers_for(slug: str, pincode: str, user: CurrentUser = Depends(_companion_app)):
-    """Helpers near a pincode who do this service, with each one's own price. Best rated first."""
+def helpers_for(slug: str, pincode: str, user: CurrentUser | None = Depends(visitor_or_user)):
+    """Public: helpers near a pincode who do this service, with each one's own price. Best rated first. A visitor who
+    isn't signed in sees no photo or college, and no test accounts on the live website (as in /helpers/top)."""
+    if user:
+        _companion_app(user)
     features.require("task_booking")
     item = _service(slug)
     pin = pincodes.lookup(pincode)
@@ -971,12 +974,15 @@ def helpers_for(slug: str, pincode: str, user: CurrentUser = Depends(_companion_
     if item.get("for_business"):
         return []
     found = [h for h in get_store().scan("helper_profiles", limit=20000)
-             if h["user_id"] != user.user_id and _can_do(h, item) and _near(h, where)]
+             if (not user or h["user_id"] != user.user_id) and _can_do(h, item) and _near(h, where)]
     found = sorted(found, key=_rank, reverse=True)[:50]
     names = _names([h["user_id"] for h in found])
+    if not user and settings.production:
+        found = [h for h in found if not (names.get(str(h["user_id"])) or {}).get("is_fake")]
+    hide = {} if user else {"photo": None, "college": None}
     return [{**_trust(h, names.get(str(h["user_id"]))), "name": _first_name(names.get(str(h["user_id"]))),
              "helper_id": str(h["user_id"]), "about": h.get("about"), "city": h.get("city"),
-             "price_paise": _prices(h["user_id"]).get(slug) or item["price_paise"], "price_type": item["price_type"]}
+             "price_paise": _prices(h["user_id"]).get(slug) or item["price_paise"], "price_type": item["price_type"], **hide}
             for h in found if str(h["user_id"]) in names]
 
 

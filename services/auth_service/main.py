@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from common import audit, crypto, features, internal, jobs, mailer, phones, pincodes
 from common.config import settings
-from common.security import (REFRESH_COOKIE, CurrentUser, clear_auth_cookies, current_user, require_admin, set_auth_cookies, decode, hash_secret, make_access_token,
+from common.security import (REFRESH_COOKIE, CurrentUser, clear_auth_cookies, current_user, require_admin, set_auth_cookies, decode, hash_password, check_password, hash_secret, make_access_token,
                              make_signup_token, new_otp, new_refresh_token, require_internal)
 from common.store import get_store
 from common.web import age_on, client_ip, create_app, jsonable, new_id, now
@@ -59,10 +59,23 @@ class OtpVerify(BaseModel):
     code: str = Field(min_length=6, max_length=6)
 
 
+class PasswordLogin(BaseModel):
+    app: str
+    email: str
+    password: str = Field(min_length=1, max_length=200)
+
+
+class NewPassword(BaseModel):
+    code: str = Field(min_length=6, max_length=6)
+    password: str = Field(min_length=8, max_length=200)
+
+
 class Signup(BaseModel):
     signup_token: str
-    date_of_birth: dt.date
-    gender: str = Field(min_length=1, max_length=30)
+    date_of_birth: dt.date | None = None
+    gender: str | None = Field(default=None, min_length=1, max_length=30)
+    adult: bool = False   # the short sign-up in the booking popup: "By continuing you confirm you are 18 or older"
+    password: str | None = Field(default=None, min_length=8, max_length=200)   # optional: an email code always works
     role: str
     display_name: str = Field(min_length=1, max_length=40)
     prefers: str | None = None  # companion app: 'women' | 'men' | 'anyone'
@@ -109,6 +122,7 @@ def _issue(user: dict, response: Response) -> dict:
 
 def _public_user(u: dict, admin: bool = False) -> dict:
     out = jsonable(u, drop=("password_hash",))
+    out["has_password"] = bool(u.get("password_hash"))
     out["address_line"] = crypto.decrypt(u.get("address_line"))
     out["phone"] = crypto.decrypt(u.get("phone"))
     out["admin"] = admin
@@ -170,7 +184,15 @@ def request_code(body: OtpRequest, request: Request):
 @app.post("/auth/otp/verify")
 def verify_code(body: OtpVerify, request: Request, response: Response):
     app_name, email = _norm(body.app, body.email)
-    ip = client_ip(request)
+    _use_code(app_name, email, body.code, client_ip(request))
+    user = _account(app_name, email)
+    if user:
+        return {"needs_signup": False, **_issue(user, response)}
+    return {"needs_signup": True, "signup_token": make_signup_token(app_name, email)}
+
+
+def _use_code(app_name: str, email: str, code: str, ip: str) -> None:
+    """The newest emailed code, right and not used before; otherwise refused."""
     _check_locks(f"ip:{ip}", f"email:{app_name}:{email}")
     s = get_store()
     rows = s.select("otp_codes", {"app": app_name, "email": email}, limit=1)
@@ -180,22 +202,57 @@ def verify_code(body: OtpVerify, request: Request, response: Response):
     if row["used"] or (row["attempts"] or 0) >= MAX_ATTEMPTS:
         raise HTTPException(400, "Ask for a new code")
     key = {"app": app_name, "email": email, "created_at": row["created_at"]}
-    if not hmac.compare_digest(hash_secret(body.code.strip()), row["code_hash"]):
+    if not hmac.compare_digest(hash_secret(code.strip()), row["code_hash"]):
         s.update("otp_codes", key, {"attempts": (row["attempts"] or 0) + 1})
         _note_failure(f"email:{app_name}:{email}", settings.login_fail_limit)
         _note_failure(f"ip:{ip}", settings.login_ip_fail_limit)
         raise HTTPException(400, "That code is not right")
     if not s.update("otp_codes", key, {"used": True}, if_={"used": False}):
         raise HTTPException(400, "Ask for a new code")
+
+
+def _account(app_name: str, email: str) -> dict | None:
+    """The account of someone who has just proved who they are; refused when it can't sign in."""
+    s = get_store()
     link = s.get("users_by_email", {"app": app_name, "email": email})
-    if link:
-        user = s.get("users", {"user_id": link["user_id"]})
-        if user["status"] == "deactivated":
-            raise HTTPException(403, "This account is deactivated because you asked to delete it. To keep it, write to us through the Contact page.")
-        if user["status"] in ("banned", "deleted", "suspended"):
-            raise HTTPException(403, "This account can't sign in")
-        return {"needs_signup": False, **_issue(user, response)}
-    return {"needs_signup": True, "signup_token": make_signup_token(app_name, email)}
+    if not link:
+        return None
+    user = s.get("users", {"user_id": link["user_id"]})
+    if user["status"] == "deactivated":
+        raise HTTPException(403, "This account is deactivated because you asked to delete it. To keep it, write to us through the Contact page.")
+    if user["status"] in ("banned", "deleted", "suspended"):
+        raise HTTPException(403, "This account can't sign in")
+    return user
+
+
+@app.post("/auth/password/login")
+def password_login(body: PasswordLogin, request: Request, response: Response):
+    """Email and password, for people who have set one. A wrong password never says whether the account exists, and
+    its lock doesn't stop the emailed codes. Admins sign in with a code only."""
+    app_name, email = _norm(body.app, body.email)
+    ip = client_ip(request)
+    _check_locks(f"ip:{ip}", f"password:{app_name}:{email}")
+    s = get_store()
+    link = s.get("users_by_email", {"app": app_name, "email": email})
+    user = s.get("users", {"user_id": link["user_id"]}) if link and email not in settings.admin_emails else None
+    if not check_password(body.password, (user or {}).get("password_hash")):
+        _note_failure(f"password:{app_name}:{email}", settings.login_fail_limit)
+        _note_failure(f"ip:{ip}", settings.login_ip_fail_limit)
+        raise HTTPException(400, "The email or password is not right. You can also get a code by email.")
+    return _issue(_account(app_name, email), response)
+
+
+@app.put("/auth/me/password")
+def set_password(body: NewPassword, request: Request, response: Response, user: CurrentUser = Depends(current_user)):
+    """Set, change or replace a forgotten password. It needs a fresh emailed code, and signs out every other device."""
+    if user.admin or user.email in settings.admin_emails:
+        raise HTTPException(400, "Admin accounts sign in with an emailed code only")
+    _use_code(user.app, user.email, body.code, client_ip(request))
+    s = get_store()
+    s.update("users", {"user_id": user.user_id}, {"password_hash": hash_password(body.password)})
+    _sign_out_everywhere(user.user_id)
+    audit.record(user, "account.password_set", "user", user.user_id, {}, request)
+    return _issue(s.get("users", {"user_id": user.user_id}), response)
 
 
 @app.post("/auth/signup")
@@ -204,14 +261,27 @@ def signup(body: Signup, response: Response):
     app_name, email = data["app"], data["email"]
     if body.role not in APPS[app_name]:
         raise HTTPException(400, f"Role must be one of {sorted(APPS[app_name])}")
-    if age_on(body.date_of_birth) < 18:
+    # A customer of the helper marketplace signs up with a name and a mobile number, and confirms being 18+; the
+    # pincode comes with the booking. Helpers, dating and the old companion listing need every field.
+    short = app_name == "companion" and body.role == "seeker" and not features.on("companion_listing")
+    if short and body.date_of_birth is None:
+        if not body.adult:
+            raise HTTPException(400, "Please confirm you are 18 or older")
+        if not (body.phone or "").strip():
+            raise HTTPException(400, "Enter your mobile number")
+    elif body.date_of_birth is None:
+        raise HTTPException(400, "Enter your date of birth")
+    elif age_on(body.date_of_birth) < 18:
         raise HTTPException(400, "You must be 18 or older to join")
-    if age_on(body.date_of_birth) > 100:
+    elif age_on(body.date_of_birth) > 100:
         raise HTTPException(400, "Check your date of birth")
+    if not body.gender and not short:
+        raise HTTPException(400, "Choose your gender")
+    gender = body.gender.lower() if body.gender else None
     if body.prefers is not None and body.prefers not in PREFERS:
         raise HTTPException(400, f"prefers must be one of {sorted(PREFERS)}")
-    if app_name == "companion":  # every sign-up field is required on the companion app
-        if not body.pincode:
+    if app_name == "companion":  # the full sign-up form asks for everything
+        if not body.pincode and not short:
             raise HTTPException(400, "Enter your pincode")
         # only the old companion listing uses this; the helper marketplace doesn't ask
         if body.role == "seeker" and not body.prefers and features.on("companion_listing"):
@@ -224,8 +294,9 @@ def signup(body: Signup, response: Response):
         raise HTTPException(409, "An account with this email already exists. Sign in instead.")
     user = {
         "user_id": user_id, "app": app_name, "role": body.role, "email": email,
-        "email_verified_at": now(), "date_of_birth": body.date_of_birth, "gender": body.gender.lower(),
+        "email_verified_at": now(), "date_of_birth": body.date_of_birth, "gender": gender,
         "prefers": body.prefers, **place, "phone": crypto.encrypt(phone), "is_fake": _signups_are_test(app_name), "status": "active", "created_at": now(), "last_active_at": now(),
+        "password_hash": hash_password(body.password) if body.password and email not in settings.admin_emails else None,
     }
     s.insert("users", user)
     # the email claim comes after the user row (foreign key); if someone else won the race, undo
@@ -234,7 +305,7 @@ def signup(body: Signup, response: Response):
         raise HTTPException(409, "An account with this email already exists. Sign in instead.")
     s.insert("profiles", {
         "user_id": user_id, "app": app_name, "display_name": body.display_name.strip(),
-        "gender": body.gender.lower(), "birth_year": body.date_of_birth.year,
+        "gender": gender, "birth_year": body.date_of_birth.year if body.date_of_birth else None,
         "is_verified": False, "updated_at": now(),
     })
     return _issue(s.get("users", {"user_id": user_id}), response)

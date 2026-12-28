@@ -85,7 +85,7 @@ export default function HeroSlider({ title, catalogue, failed, priceLine }) {
                 ))}
               </ul>
               <div className="lp-ctas">
-                <Link to={s.to || '/our-services'} className="lp-btn lp-btn-light">{s.cta || 'Book a helper'} →</Link>
+                <Link to={s.to || '/book'} className="lp-btn lp-btn-light">{s.cta || 'Book a helper'} →</Link>
                 <Link to="/become-a-helper" className="lp-btn hs-ghost">Become a helper</Link>
               </div>
             </div>

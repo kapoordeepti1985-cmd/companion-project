@@ -133,7 +133,7 @@ function Home({ site }) {
         </div>
       </section>
 
-      <CtaBand title={c.finalTitle} text={c.finalText} to="/our-services" label="Book a helper" />
+      <CtaBand title={c.finalTitle} text={c.finalText} to="/book" label="Book a helper" />
     </>
   )
 }

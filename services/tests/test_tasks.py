@@ -197,7 +197,8 @@ def test_helper_sets_a_price_and_the_customer_picks_them(clients):
     near = {h["helper_id"]: h for h in b.get("/helpers/for/shopping_helper?pincode=201301", headers=H(cust)).json()}
     assert near[ids["one"]]["price_paise"] == 25000 and near[ids["two"]]["price_paise"] == 14900   # own / standard
     assert b.get("/helpers/for/shopping_helper?pincode=110001", headers=H(cust)).json() == []
-    assert b.get("/helpers/for/shopping_helper?pincode=201301").status_code == 401
+    seen = {h["helper_id"]: h for h in b.get("/helpers/for/shopping_helper?pincode=201301").json()}   # a visitor can choose too
+    assert set(near) <= set(seen) and all(h["photo"] is None and h["college"] is None for h in seen.values())
 
     order = {**ORDER, "service_slug": "shopping_helper", "helper_id": ids["one"]}
     assert b.post("/tasks", headers=H(cust), json={**order, "unit_price_paise": 14900}).status_code == 409   # price moved

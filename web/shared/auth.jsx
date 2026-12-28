@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
-import { appName, getAuth, logout, onAuth, post, setAuth } from './api.js'
+import { appName, getAuth, logout, onAuth, post, put, setAuth } from './api.js'
 import { brandSettings } from './brand.js'
 import * as ws from './ws.js'
 import { Err, useAction } from './ui.jsx'
@@ -21,12 +21,64 @@ export function AuthProvider({ children }) {
 
 const GENDERS = [['woman', 'Woman'], ['man', 'Man'], ['non-binary', 'Non-binary'], ['other', 'Other']]
 
-// Email → 6-digit code → (first time) a short sign-up form.
-export function SignIn({ title, tagline, roles }) {
-  const [step, setStep] = useState('email')
-  const [email, setEmail] = useState('')
+// The sign-in itself: an email with a 6-digit code, or with a password for people who have set one. Someone new gets
+// onNew(token) after the code. sentTo, onSent: the address a code went to, when the parent has to remember it.
+export function EmailSignIn({ onNew, sentTo, onSent, intro }) {
+  const [mode, setMode] = useState('code')
+  const [email, setEmail] = useState(sentTo || '')
+  const [sent, setSentState] = useState(sentTo || null)
   const [code, setCode] = useState('')
+  const [password, setPassword] = useState('')
   const [devCode, setDevCode] = useState(null)
+  const { busy, error, run, setError } = useAction()
+  const app = appName()
+  const setSent = (to) => { setSentState(to); onSent?.(to) }
+  const sendCode = (e) => {
+    e.preventDefault()
+    run(async () => {
+      const r = await post('/auth/otp/request', { app, email })
+      setDevCode(r.dev_code || null)
+      setCode('')
+      setSent(email)
+    })
+  }
+  const verify = (e) => {
+    e.preventDefault()
+    run(async () => {
+      const r = await post('/auth/otp/verify', { app, email: sent, code })
+      if (r.needs_signup) onNew(r.signup_token); else setAuth(r)
+    })
+  }
+  const login = (e) => { e.preventDefault(); run(async () => setAuth(await post('/auth/password/login', { app, email, password }))) }
+  const swap = (to) => { setError(null); setMode(to) }
+  if (sent) {
+    return (
+      <form className="form-gap" onSubmit={verify}>
+        <p>We sent a 6-digit code to <b>{sent}</b>. If you can't see it, look in your spam folder.</p>
+        {devCode && <p className="warn small">Test mode, no email sent. Your code is <b>{devCode}</b>.</p>}
+        <label>Code<input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} /></label>
+        <button disabled={busy}>{busy ? 'Checking…' : 'Continue'}</button>
+        <button type="button" className="ghost" onClick={() => { setError(null); setSent(null) }}>Send a new code, or use another email</button>
+        <Err>{error}</Err>
+      </form>
+    )
+  }
+  return (
+    <form className="form-gap" onSubmit={mode === 'code' ? sendCode : login}>
+      {intro}
+      <label>Email<input type="email" required autoFocus autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></label>
+      {mode === 'password' && <label>Password<input type="password" required maxLength={200} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>}
+      <button disabled={busy}>{busy ? 'Please wait…' : mode === 'code' ? 'Email me a code' : 'Log in'}</button>
+      {mode === 'code'
+        ? <button type="button" className="ghost" onClick={() => swap('password')}>Use my password instead</button>
+        : <button type="button" className="ghost" onClick={() => swap('code')}>New here, or forgot it? Get a code by email</button>}
+      <Err>{error}</Err>
+    </form>
+  )
+}
+
+// Email → 6-digit code (or password) → (first time) a short sign-up form.
+export function SignIn({ title, tagline, roles }) {
   const [signupToken, setSignupToken] = useState(null)
   // The homepage can pick the role with /signin?role=companion
   const [params] = useSearchParams()
@@ -38,22 +90,6 @@ export function SignIn({ title, tagline, roles }) {
   // only the old companion listing uses "who would you like to spend time with"
   const askPrefers = app === 'companion' && form.role === 'seeker' && (brandSettings().features || {}).companion_listing === true
 
-  const sendCode = (e) => {
-    e.preventDefault()
-    run(async () => {
-      const r = await post('/auth/otp/request', { app, email })
-      setDevCode(r.dev_code || null)
-      setStep('code')
-    })
-  }
-  const verify = (e) => {
-    e.preventDefault()
-    run(async () => {
-      const r = await post('/auth/otp/verify', { app, email, code })
-      if (r.needs_signup) { setSignupToken(r.signup_token); setStep('signup') }
-      else setAuth(r)
-    })
-  }
   const signup = (e) => {
     e.preventDefault()
     run(async () => {
@@ -71,22 +107,8 @@ export function SignIn({ title, tagline, roles }) {
       <h1 style={{ color: 'var(--brand)' }}>{title}</h1>
       <p className="muted">{tagline}</p>
       <div className="card">
-        {step === 'email' && (
-          <form className="stack" onSubmit={sendCode}>
-            <label>Email<input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-            <button disabled={busy}>Send me a code</button>
-          </form>
-        )}
-        {step === 'code' && (
-          <form className="stack" onSubmit={verify}>
-            <p>We sent a 6-digit code to <b>{email}</b>.</p>
-            {devCode && <p className="warn small">Test mode, no email sent. Your code is <b>{devCode}</b>.</p>}
-            <label>Code<input inputMode="numeric" pattern="\d{6}" maxLength={6} required autoFocus value={code} onChange={(e) => setCode(e.target.value)} /></label>
-            <button disabled={busy}>Continue</button>
-            <button type="button" className="ghost" onClick={() => { setStep('email'); setCode('') }}>Use another email</button>
-          </form>
-        )}
-        {step === 'signup' && (
+        {!signupToken && <EmailSignIn onNew={setSignupToken} />}
+        {signupToken && (
           <form className="form-gap" onSubmit={signup}>
             <p>Welcome. Tell us a little about you.</p>
             <label>First name<input required maxLength={40} value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} /></label>
@@ -118,6 +140,41 @@ export function SignIn({ title, tagline, roles }) {
         <Err>{error}</Err>
       </div>
       <Link to="/" className="back-home">← Back to home</Link>
+    </div>
+  )
+}
+
+// Profile → Password: set one, change it or replace a forgotten one, with a code sent to the account's email.
+export function PasswordCard() {
+  const { user } = useAuth()
+  const [step, setStep] = useState(null)   // null, 'form' or 'saved'
+  const [f, setF] = useState({ code: '', password: '' })
+  const [devCode, setDevCode] = useState(null)
+  const act = useAction()
+  if (user.admin) return null   // admin accounts sign in with a code only
+  const start = () => act.run(async () => {
+    const r = await post('/auth/otp/request', { app: appName(), email: user.email })
+    setDevCode(r.dev_code || null); setF({ code: '', password: '' }); setStep('form')
+  })
+  const save = (e) => { e.preventDefault(); act.run(async () => { setAuth(await put('/auth/me/password', f)); setStep('saved') }) }
+  return (
+    <div className="pf-card stack">
+      <h2>Password</h2>
+      {step !== 'form' && <>
+        {step === 'saved' ? <p className="ok small" role="status">Password saved. Other devices have been signed out.</p>
+          : <p className="muted small">{user.has_password ? 'You can log in with your password or with a code by email.' : 'You log in with a code by email. Set a password if you find that easier.'}</p>}
+        <button className="ghost small" disabled={act.busy} onClick={start}>{user.has_password ? 'Change password' : 'Set a password'}</button>
+      </>}
+      {step === 'form' && (
+        <form className="form-gap" onSubmit={save}>
+          <p className="small">We sent a 6-digit code to <b>{user.email}</b>.</p>
+          {devCode && <p className="warn small">Test mode, no email sent. Your code is <b>{devCode}</b>.</p>}
+          <label>Code<input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.replace(/\D/g, '') })} /></label>
+          <label>New password<input type="password" autoComplete="new-password" required minLength={8} maxLength={200} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /><span className="small muted">At least 8 characters.</span></label>
+          <button disabled={act.busy}>Save password</button>
+        </form>
+      )}
+      <Err>{act.error}</Err>
     </div>
   )
 }

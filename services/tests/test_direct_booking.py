@@ -48,6 +48,57 @@ def test_sign_up_asks_for_a_phone_and_not_who_you_want_to_spend_time_with(client
     assert row["phone"].startswith("enc:") and row["prefers"] is None
 
 
+def _token(a, email):
+    code = a.post("/auth/otp/request", json={"app": "companion", "email": email}).json()["dev_code"]
+    return a.post("/auth/otp/verify", json={"app": "companion", "email": email, "code": code}).json()["signup_token"]
+
+
+def test_short_sign_up_is_for_customers_only(clients):
+    a, b = clients["auth_service"], clients["booking_service"]
+    base = {"signup_token": _token(a, "quick@test.in"), "role": "seeker", "display_name": "Quick", "phone": "9876543210"}
+    assert a.post("/auth/signup", json=base).status_code == 400                                             # 18+ not confirmed
+    assert a.post("/auth/signup", json={**base, "adult": True, "phone": ""}).status_code == 400
+    assert a.post("/auth/signup", json={**base, "adult": True, "role": "companion"}).status_code == 400      # helpers: every field
+    assert a.post("/auth/signup", json={**base, "adult": True, "date_of_birth": "2015-01-01"}).status_code == 400
+    assert a.post("/auth/signup", json={**base, "adult": True, "password": "short"}).status_code == 422
+    r = a.post("/auth/signup", json={**base, "adult": True})
+    assert r.status_code == 200 and r.json()["user"]["has_password"] is False
+    assert clients["profile_service"].get("/profiles/me", headers=H(r.json())).json()["age"] is None
+    assert b.post("/tasks", headers=H(r.json()), json=ORDER).status_code == 200
+
+
+def test_password_sign_in(clients, monkeypatch):
+    a = clients["auth_service"]
+
+    def login(email, password):
+        return a.post("/auth/password/login", json={"app": "companion", "email": email, "password": password})
+    r = a.post("/auth/signup", json={"signup_token": _token(a, "pw@test.in"), "role": "seeker", "display_name": "Pw", "phone": "9876543210",
+                                     "adult": True, "password": "mango tree 9"})
+    assert r.json()["user"]["has_password"] is True and "password_hash" not in r.text
+    assert login("PW@test.in", "mango tree 9").status_code == 200
+    none = login("nobody@test.in", "mango tree 9")
+    wrong = login("pw@test.in", "mango tree 8")
+    assert wrong.status_code == none.status_code == 400 and wrong.json() == none.json()
+
+    # a new password needs a fresh code, and signs out the other devices
+    old = r.json()
+    assert a.put("/auth/me/password", headers=H(old), json={"code": "000000", "password": "banana leaf 7"}).status_code == 400
+    code = a.post("/auth/otp/request", json={"app": "companion", "email": "pw@test.in"}).json()["dev_code"]
+    assert a.put("/auth/me/password", headers=H(old), json={"code": code, "password": "banana leaf 7"}).status_code == 200
+    a.cookies.clear()
+    assert a.post("/auth/refresh", json={"refresh_token": old["refresh_token"]}).status_code == 401
+    assert login("pw@test.in", "mango tree 9").status_code == 400 and login("pw@test.in", "banana leaf 7").status_code == 200
+
+    # too many wrong passwords lock the password, not the emailed codes
+    from common.config import settings
+    monkeypatch.setattr(settings, "login_fail_limit", 4)
+    for _ in range(4):
+        login("pw@test.in", "guess")
+    assert login("pw@test.in", "banana leaf 7").status_code == 429
+    assert a.post("/auth/otp/request", json={"app": "companion", "email": "pw@test.in"}).status_code == 200
+    a.cookies.clear()
+
+
 def test_book_for_a_parent_and_pay_the_helper_after_the_visit(clients):
     b, a = clients["booking_service"], _admin(clients)
     cust, hp = _customer(clients, "db-priya@test.in"), _care_helper(clients, "db-sunil@test.in", a)

@@ -1,0 +1,49 @@
+/* The "Book a helper" popup (BookPopup.jsx). On a phone it fills the screen. */
+.bp-back { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 1rem; background: rgba(20, 8, 26, .6); }   /* above the cookie banner */
+.bp { width: min(620px, 100%); max-height: min(92vh, 860px); overflow: auto; overscroll-behavior: contain; background: var(--card); color: var(--text); border-radius: 22px; outline: none; }
+.bp-at-when { width: min(820px, 100%); }
+.bp-at-login { width: min(480px, 100%); }
+.bp-head { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; padding: .5rem .6rem; background: var(--card); text-align: center; font-size: .92rem; font-weight: 600; }
+.bp-ico { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text); font-size: 1.1rem; line-height: 1; }
+.bp-ico[aria-label="Back"] { font-size: 1.9rem; }
+.bp-ico:hover { background: color-mix(in srgb, var(--brand) 10%, transparent); }
+.bp-bar { grid-column: 1 / -1; height: 4px; margin-top: .4rem; border-radius: 4px; background: var(--line); overflow: hidden; }
+.bp-bar i { display: block; height: 100%; background: var(--brand); transition: width .25s ease; }
+.bp-body { padding: 1rem 1.4rem 1.4rem; }
+.bp-body > h2 { margin: 0 0 1rem; font-size: 1.45rem; line-height: 1.2; }
+.bp-sum { display: flex; gap: .7rem; margin: 0 0 1rem; padding: .7rem .9rem; border-radius: 14px; background: color-mix(in srgb, var(--brand) 7%, var(--card)); line-height: 1.5; }
+.bp-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: .7rem; }
+.bp-svcs { display: grid; gap: .6rem; }
+.bp-opt { display: flex; align-items: center; gap: .9rem; padding: .85rem 1rem; border: 1.5px solid var(--line); border-radius: 16px; background: var(--card); color: var(--text); text-align: left; }
+.bp-cats .bp-opt { flex-direction: column; justify-content: center; gap: .5rem; min-height: 116px; text-align: center; }
+.bp-opt:hover, .bp-opt.on { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 6%, var(--card)); }
+.bp-emoji { flex: none; font-size: 1.7rem; line-height: 1; }
+.bp-opt small { display: block; margin-top: .15rem; color: var(--muted); font-size: .86rem; line-height: 1.4; }
+.bp-opt .bp-price { color: var(--brand); font-weight: 700; }
+.bp-pick { display: grid; grid-template-columns: 1.1fr 1fr; gap: 1.4rem; align-items: start; }
+.bp .cal-day { height: 42px; aspect-ratio: auto; border-radius: 12px; }
+.bp-times { max-height: 350px; overflow: auto; scroll-margin-top: 70px; }
+.bp-times h3 { margin: .2rem 0 .5rem; font-size: .9rem; color: var(--muted); }
+.bp-times > div + div h3 { margin-top: 1rem; }
+.bp-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: .45rem; }
+.bp-slots button { min-height: 44px; padding: 0 .3rem; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); font-size: .92rem; white-space: nowrap; }
+.bp-slots button:hover { border-color: var(--brand); }
+.bp-slots button.on { border-color: var(--brand); background: var(--brand); color: var(--brand-ink); font-weight: 700; }
+.bp-foot { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 1rem -1.4rem -1.4rem; padding: .9rem 1.4rem; background: var(--card); border-top: 1px solid var(--line); }
+.bp-foot button, .bp-login form > button { min-height: 48px; padding: 0 1.6rem; font-weight: 700; }
+.bp-login { max-width: 420px; margin: 0 auto; }
+.bp-login p { margin: 0; }
+.bp button:focus-visible { outline: 3px solid color-mix(in srgb, var(--brand) 55%, transparent); outline-offset: 2px; }
+.bp form.card > button { width: 100%; min-height: 50px; font-weight: 700; }
+.bp form.card { max-width: none !important; margin: 0; padding: 0; border: 0; }
+@media (max-width: 720px) {
+  .bp-back { padding: 0; place-items: stretch; }
+  .bp, .bp-at-when, .bp-at-login { width: 100%; height: 100dvh; max-height: none; border-radius: 0; display: flex; flex-direction: column; }
+  .bp-body { flex: 1 0 auto; display: flex; flex-direction: column; padding: .8rem 1rem 1rem; }
+  .bp-cats { grid-template-columns: 1fr 1fr; }
+  .bp-login { width: 100%; }
+  .bp-body > .bp-pick { grid-template-columns: 1fr; gap: 1rem; }
+  .bp-times { max-height: none; overflow: visible; }
+  .bp-foot { margin: auto -1rem -1rem; padding: .8rem 1rem; }
+}
+@media (prefers-reduced-motion: reduce) { .bp-bar i { transition: none; } }

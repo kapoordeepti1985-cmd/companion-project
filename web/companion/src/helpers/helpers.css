@@ -222,3 +222,4 @@ label > .small { font-weight: 400; }
   .sm-cat.on > button svg { transform: rotate(90deg); }
   .sm-list { padding: .2rem 0 .5rem 1.4rem; }
 }
+.tk-more summary { padding: .7rem 0; color: var(--brand); font-weight: 600; font-size: .92rem; cursor: pointer; }

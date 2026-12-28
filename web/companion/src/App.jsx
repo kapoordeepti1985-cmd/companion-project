@@ -1,7 +1,7 @@
 import Saved from './Saved.jsx'
 import { brandSettings, payOnline } from '@shared/brand.js'
 import { useEffect } from 'react'
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AfterSignIn, AuthProvider, SignIn, useAuth } from '@shared/auth.jsx'
 import Chats from '@shared/Chat.jsx'
 import ProfileEditor from '@shared/Profile.jsx'
@@ -25,6 +25,7 @@ import SiteLayout from '@shared/site/Layout.jsx'
 import { get, post } from '@shared/api.js'
 import { Err, useAction, useLoad } from '@shared/ui.jsx'
 import { BecomeHelper, ForBusiness, HelperHome, OurServices } from './helpers/HelperSite.jsx'
+import { BookPopupProvider, OpenBooking } from './helpers/BookPopup.jsx'
 import { BookHome, BookTask, MyTasks, TaskDetail } from './helpers/Customer.jsx'
 import { FamilyPage, JoinFamily, RegularVisits } from './helpers/Care.jsx'
 import { HelperProfile, JobDetail, Jobs, MyJobs } from './helpers/Helper.jsx'
@@ -46,7 +47,7 @@ const helperSite = () => ({
   navMenus: feature('service_catalogue') ? { '/our-services': ServicesMenu } : null,   // the drop-down under "Services"
   registerLabel: 'Book a helper',
   ticker: ['🪪 Every helper checked by our team', '🔢 Helpers start only with your code', payOnline() ? '💰 Money held until the job is done' : '💰 Pay the helper after the job', ...(hireStaff() ? ['🏢 Staff for your business, by the shift'] : []), '🎓 Students: earn near your home'],
-  home: { ...site.home, ctas: [['/our-services', 'Book a helper'], ['/become-a-helper', 'Become a helper']] },
+  home: { ...site.home, ctas: [['/book', 'Book a helper'], ['/become-a-helper', 'Become a helper']] },
   nav: [['/', 'Home'], ['/our-services', 'Services'], ...(hireStaff() ? [['/for-business', 'Hire staff']] : []), ['/become-a-helper', 'Become a helper'], ['/contact', 'Contact']],
   footerTagline: `Verified local helpers for everyday tasks${hireStaff() ? ', and staff for your business' : ''}.`,
   footerColumns: [
@@ -118,6 +119,7 @@ function Site() {
   const w = webSite()
   const page = (El) => <SiteLayout site={w}><El site={w} /></SiteLayout>
   return (
+    <BookPopupProvider on={marketplace()} title={w.registerLabel}>
     <Routes>
       {siteRoutes(w)}
       {marketplace() && [
@@ -129,6 +131,7 @@ function Site() {
       {feature('ai_saathi') && <Route path="/saathi-chat" element={<SiteLayout site={w}><AiList site={w} /></SiteLayout>} />}
       <Route path="*" element={<Gate />} />
     </Routes>
+    </BookPopupProvider>
   )
 }
 
@@ -138,7 +141,8 @@ function Gate() {
     return (
       <Routes>
         <Route path="/" element={layout() === 'care' ? <CareHome site={careSite()} /> : marketplace() ? <HelperHome site={helperSite()} /> : <HomePage site={companionSite()} />} />
-        {marketplace() && ['/book/:slug', '/family/join/:code', '/family', '/regular-visits'].map((p) => <Route key={p} path={p} element={<BookSignIn />} />)}
+        {marketplace() && ['/book', '/book/:slug'].map((p) => <Route key={p} path={p} element={<OpenPopup />} />)}
+        {marketplace() && ['/family/join/:code', '/family', '/regular-visits'].map((p) => <Route key={p} path={p} element={<InviteSignIn />} />)}
         {feature('ai_saathi') && <Route path="/saathi-chat/:id" element={<AiSignIn />} />}
         <Route path="/signin" element={marketplace()
           ? <SignIn title={site.brand} tagline="Verified local helpers for errands, elders, pets, events, tech, and staff for your business."
@@ -189,6 +193,7 @@ function MarketplaceApp({ user, isHelper }) {
     <Shell title={site.brand} links={links}>
       <Routes>
         <Route path="/" element={isHelper ? <Jobs /> : <BookHome />} />
+        {!isHelper && <Route path="/book" element={<OpenPopup />} />}
         {!isHelper && <Route path="/book/:slug" element={<BookTask />} />}
         {!isHelper && <Route path="/my-tasks" element={<MyTasks />} />}
         {!isHelper && <Route path="/my-tasks/:id" element={<TaskDetail />} />}
@@ -228,8 +233,15 @@ function withHelperAdmin(g) {
   }
 }
 
-// booking, or opening a family invite, while signed out: sign in (or up), then come back to the same service and helper
-function BookSignIn() {
+// a booking address opened directly (a shared link, a bookmark): the "Book a helper" popup over the homepage
+function OpenPopup() {
+  const { slug } = useParams()
+  const [params] = useSearchParams()
+  return <OpenBooking slug={slug} helper={params.get('helper')} />
+}
+
+// opening a family invite while signed out: sign in (or up), then come back to it
+function InviteSignIn() {
   const { pathname, search } = useLocation()
   return <Navigate to={`/signin?role=seeker&next=${encodeURIComponent(pathname + search)}`} replace />
 }

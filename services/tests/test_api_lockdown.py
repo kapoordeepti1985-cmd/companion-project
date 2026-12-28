@@ -12,7 +12,8 @@ from tests.conftest import H, PORTS, sign_up
 # Public on purpose: catalogue data, the list of AI characters, sign-in steps, contact form, plans, signed Razorpay webhook.
 PUBLIC = {
     ("POST", "/auth/otp/request"), ("POST", "/auth/otp/verify"), ("POST", "/auth/signup"),
-    ("POST", "/auth/refresh"), ("POST", "/auth/logout"),
+    ("POST", "/auth/refresh"), ("POST", "/auth/logout"), ("POST", "/auth/password/login"),
+    ("GET", "/helpers/for/{slug}"),              # choosing a helper before signing in: first name, rating and price only
     ("GET", "/activities"), ("GET", "/cities"), ("GET", "/services"), ("GET", "/site/settings"),
     ("GET", "/site/states"), ("POST", "/site/pincode"), ("POST", "/site/contact"),
     ("GET", "/membership-plans"), ("POST", "/payments/razorpay/webhook"), ("GET", "/health"),

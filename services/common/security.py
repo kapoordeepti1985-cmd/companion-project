@@ -160,6 +160,13 @@ def current_user(request: Request, creds: HTTPAuthorizationCredentials | None = 
     return _user(request, creds, files=False)
 
 
+def visitor_or_user(request: Request, creds: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> CurrentUser | None:
+    """None for a visitor who isn't signed in. A sign-in that has run out is still refused, so the browser renews it."""
+    if not creds and not request.cookies.get(ACCESS_COOKIE):
+        return None
+    return current_user(request, creds)
+
+
 def current_user_for_files(request: Request, creds: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> CurrentUser:
     """For <img src="/media/..."> (a browser can't add headers to images). Read-only, signed-in only."""
     if request.method not in SAFE_METHODS:
@@ -196,6 +203,21 @@ def require_internal(x_internal_token: str | None = Header(default=None)) -> Non
 
 def hash_secret(value: str) -> str:
     return hashlib.sha256((settings.jwt_secret + ":" + value).encode()).hexdigest()
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    return f"scrypt${salt.hex()}${_scrypt(password, salt).hex()}"
+
+
+def check_password(password: str, stored: str | None) -> bool:
+    """Takes as long when there is no password to compare with, so the time taken tells nothing about the account."""
+    _, salt, want = (stored or f"scrypt${'00' * 16}$").split("$")
+    return hmac.compare_digest(_scrypt(password, bytes.fromhex(salt)).hex(), want)
+
+
+def _scrypt(password: str, salt: bytes) -> bytes:
+    return hashlib.scrypt(password.encode(), salt=salt, n=2 ** 14, r=8, p=5, maxmem=64 * 1024 * 1024, dklen=32)
 
 
 def new_otp() -> str:
