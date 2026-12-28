@@ -67,7 +67,7 @@ export default function HeroSlider({ title, catalogue, failed, priceLine }) {
           <div key={s.key} id={`hs-${s.key}`} className="hs-slide" style={{ '--tone': s.tone }} role="tabpanel" aria-labelledby={`hs-tab-${s.key}`} inert={n !== now}>
             {n <= seen && (
               <img className="hs-photo" alt="" src={img(s, 1400)} srcSet={`${img(s, 800)} 800w, ${img(s, 1400)} 1400w, ${img(s, 2000)} 2000w`}
-                sizes="(max-width: 860px) 100vw, 65vw" style={{ objectPosition: s.focus }} fetchPriority={n === 0 ? 'high' : 'low'} />
+                sizes="(max-width: 860px) 100vw, (max-width: 1500px) 65vw, 62rem" style={{ objectPosition: s.focus }} fetchPriority={n === 0 ? 'high' : 'low'} />
             )}
             <div className="lp-wrap hs-in">
               <h2 className="hs-title">{s.title}</h2>
@@ -78,7 +78,7 @@ export default function HeroSlider({ title, catalogue, failed, priceLine }) {
                   <li key={x.slug}>
                     <Link to={`/book/${x.slug}`} className="hs-svc">
                       <span className="hs-ico" aria-hidden="true">{SERVICE_ICONS[x.slug] || CATEGORY_ICONS[x.category] || '✨'}</span>
-                      <span className="hs-name"><b>{x.name.replace(/\s*\(.*\)$/, '')}</b><span>{noBreak(priceLine(x))}</span></span>
+                      <span className="hs-name"><b>{x.name.replace(/\s*\(.*\)$/, '')}</b><span>{noBreak(priceLine(x)).split(' · ').map((part, k) => <span key={part}>{k > 0 && ' · '}{part}</span>)}</span></span>
                     </Link>
                   </li>
                 ))}

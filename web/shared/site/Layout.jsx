@@ -1,7 +1,7 @@
 import TextSize from '../TextSize.jsx'
 import SupportButton from '../SupportButton.jsx'
 import { BrandLogo } from './Logo.jsx'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth.jsx'
 import '../landing.css'
@@ -39,7 +39,7 @@ export default function SiteLayout({ site, children }) {
         <div className="lp-wrap lp-nav-in">
           <Link to="/" className="lp-logo" aria-label={site.brand}><BrandLogo brand={site.brand} /></Link>
           <nav className={open ? 'lp-links open' : 'lp-links'}>
-            {site.nav.map(([to, label]) => to.includes('#') ? <Link key={to} to={to}>{label}</Link> : <NavLink key={to} to={to} end={to === '/'}>{label}</NavLink>)}
+            {site.nav.map(([to, label]) => site.navMenus?.[to] ? <NavDrop key={to} to={to} label={label} Menu={site.navMenus[to]} /> : to.includes('#') ? <Link key={to} to={to}>{label}</Link> : <NavLink key={to} to={to} end={to === '/'}>{label}</NavLink>)}
             {!user && <Link to="/signin" className="lp-links-signin">Sign in</Link>}
           </nav>
           {user
@@ -53,6 +53,30 @@ export default function SiteLayout({ site, children }) {
       <SupportButton brand={site.brand} />
       <SiteFooter site={site} />
       <CookieConsent />
+    </div>
+  )
+}
+
+// A menu entry with a drop-down (site.navMenus: { '/page': Menu }). It opens on mouse-over; the arrow button opens it
+// by touch or keyboard. On a phone it unfolds inside the ☰ menu.
+function NavDrop({ to, label, Menu }) {
+  const [open, setOpen] = useState(false)
+  const timer = useRef(null)
+  const { pathname } = useLocation()
+  const later = (value, ms) => { clearTimeout(timer.current); timer.current = setTimeout(() => setOpen(value), ms) }
+  const wide = (e) => e.pointerType === 'mouse' && window.matchMedia('(min-width: 1121px)').matches
+  useEffect(() => { setOpen(false) }, [pathname])
+  useEffect(() => () => clearTimeout(timer.current), [])
+  return (
+    <div className={open ? 'lp-drop open' : 'lp-drop'}
+      onPointerEnter={(e) => wide(e) && later(true, 80)} onPointerLeave={(e) => wide(e) && later(false, 250)}
+      onKeyDown={(e) => { if (e.key === 'Escape' && open) { setOpen(false); e.currentTarget.querySelector('button').focus() } }}
+      onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}>
+      <NavLink to={to}>{label}</NavLink>
+      <button type="button" aria-expanded={open} aria-label={`Show all: ${label}`} onClick={() => { clearTimeout(timer.current); setOpen(!open) }}>
+        <svg viewBox="0 0 12 8" width="12" height="8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M1 1.5l5 5 5-5" /></svg>
+      </button>
+      <div className="lp-drop-panel" hidden={!open}><div className="lp-wrap"><Menu onPick={() => setOpen(false)} /></div></div>
     </div>
   )
 }

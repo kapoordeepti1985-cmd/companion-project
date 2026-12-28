@@ -39,6 +39,28 @@
 @media (max-width: 640px) { .lp-signin { display: none; } .lp-links .lp-links-signin { display: block; } .lp-nav-in { gap: .5rem; } .lp-nav .lp-btn-sm { padding: .55rem .9rem; } }
 @media (max-width: 380px) { .lp-nav .lp-btn-sm { white-space: normal; font-size: .82rem; line-height: 1.15; text-align: center; } .lp-logo { font-size: 1.25rem; } }
 
+/* a menu entry with a drop-down */
+.lp-drop { display: flex; align-items: center; gap: .1rem; }
+.lp-drop > button { display: grid; place-items: center; width: 28px; height: 36px; padding: 0; border: 0; background: none; color: var(--text); cursor: pointer; }
+.lp-drop > button svg { transition: transform .2s; }
+.lp-drop.open > button svg { transform: rotate(180deg); }
+.lp-drop > button:focus-visible { outline: 2px solid var(--brand); }
+.lp-drop-panel[hidden] { display: none; }
+@media (min-width: 1121px) {
+  .lp-links { align-self: stretch; align-items: center; }
+  .lp-drop { align-self: stretch; }
+  .lp-drop > button { width: 20px; }
+  .lp-drop-panel { position: absolute; top: 100%; left: 0; right: 0; max-height: calc(100vh - 110px); overflow-y: auto; padding: 1.4rem 0 1.2rem; background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 30px 40px -28px rgba(0, 0, 0, .4); }
+}
+@media (max-width: 1120px) {
+  .lp-links.open { max-height: calc(100vh - 110px); overflow-y: auto; }
+  .lp-drop { flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+  .lp-links .lp-drop > a { flex: 1; border-bottom: 0; }
+  .lp-drop > button { width: 48px; height: 48px; }
+  .lp-drop-panel { flex: 0 0 100%; padding-bottom: .8rem; }
+  .lp-drop-panel > .lp-wrap { padding: 0; }
+}
+
 /* buttons */
 .lp-btn { display: inline-flex; align-items: center; gap: .4rem; background: var(--g); color: #fff; font-weight: 700; padding: .95rem 1.7rem; border-radius: 999px; border: 0; box-shadow: var(--shadow); transition: transform .15s, box-shadow .15s, filter .15s; }
 .lp-btn:hover { transform: translateY(-2px); filter: brightness(1.05); }
@@ -369,9 +391,8 @@
 .lp-pcard-job { color: var(--brand); font-weight: 600; font-size: .85rem; }
 
 /* Saathi: menu links centred in the header (desktop only) */
-@media (min-width: 961px) {
-  .companion .lp-nav-in { position: relative; }
-  .companion .lp-links { position: absolute; left: 50%; transform: translateX(-50%); }
+@media (min-width: 1121px) {
+  .companion .lp-links { margin: 0 auto; }   /* no transform or position here: the Services drop-down is as wide as the page */
 }
 
 /* hero headline: each line on its own row */

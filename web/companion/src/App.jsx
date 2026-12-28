@@ -30,6 +30,7 @@ import { FamilyPage, JoinFamily, RegularVisits } from './helpers/Care.jsx'
 import { HelperProfile, JobDetail, Jobs, MyJobs } from './helpers/Helper.jsx'
 import { FeaturesTab, HelpersTab, ServicesTab, TasksTab } from './helpers/AdminHelpers.jsx'
 import { SitesTab, SiteSwitcher } from './helpers/AdminSites.jsx'
+import ServicesMenu from './helpers/ServicesMenu.jsx'
 import { CareHome, CarePlansPage } from './helpers/CareSite.jsx'
 
 // Admin → Features decides which parts of the website show (nothing is deleted when a part is off)
@@ -39,6 +40,7 @@ const isOn = (key) => (brandSettings().features || {})[key] === true
 // the header and footer of the helper-marketplace website
 const helperSite = () => ({
   ...site,
+  navMenus: feature('service_catalogue') ? { '/our-services': ServicesMenu } : null,   // the drop-down under "Services"
   registerLabel: 'Book a helper',
   ticker: ['🪪 Every helper checked by our team', '🔢 Helpers start only with your code', payOnline() ? '💰 Money held until the job is done' : '💰 Pay the helper after the job', '🏢 Staff for your business, by the shift', '🎓 Students: earn near your home'],
   home: { ...site.home, ctas: [['/our-services', 'Book a helper'], ['/become-a-helper', 'Become a helper']] },
