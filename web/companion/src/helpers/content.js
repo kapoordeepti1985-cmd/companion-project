@@ -24,9 +24,10 @@ export function forPayMode(text, online) {
 // The slider at the top of the homepage: one slide for each kind of service (key = category). The services and prices
 // on a slide, and the order of the slides, come from Admin → Services & prices. tone: a dark colour, white text sits on it. focus: the part of the
 // photo to keep in view. zoom: [across, down, how much], for a photo where the person is small.
+// side: the photo stays beside the services, for a photo where everyone must be seen.
 export const heroSlides = [
   { key: 'home', tab: 'Home and errands', title: 'Give someone else the to-do list', text: 'Groceries, queues, unpacking, wedding shopping. A verified helper does the running around.', photo: P.vegetables, focus: '50% 50%', tone: '#123b2c' },
-  { key: 'care', tab: 'Care and company', title: 'Good company for your parents', text: 'Hospital visits, outings, pension work or just a chat, with helpers cleared for care work.', photo: P.elderCouple, zoom: [0.46, 0.38, 1], focus: '50% 25%', tone: '#4a1338' },
+  { key: 'care', tab: 'Care and company', title: 'Good company for your parents', text: 'Hospital visits, outings, pension work or just a chat, with helpers cleared for care work.', photo: P.elderCouple, side: true, zoom: [0.5, 0.42, 1], focus: '50% 25%', tone: '#4a1338' },
   { key: 'pets', tab: 'Pets', title: 'Your pet, looked after while you\'re out', text: 'A walk around the block, dinner on time and someone to play with.', photo: P.dogWalk, focus: '30% 40%', tone: '#4b2a10' },
   { key: 'events', tab: 'Events', title: 'Enjoy your own party', text: 'Helpers set up, welcome guests, serve, take the photos and clear up after.', photo: P.wedding, focus: '50% 25%', tone: '#4b1029' },
   { key: 'tech', tab: 'Tech and study', title: 'New phone? We\'ll set it up.', text: 'WhatsApp, smart TV, Wi-Fi, online forms and typing, explained patiently.', photo: P.phoneMan, zoom: [0.5, 0.85, 1.7], focus: '50% 60%', tone: '#14305a' },

@@ -128,6 +128,8 @@ label > .small { font-weight: 400; }
 .hs-track { display: flex; transition: transform .6s cubic-bezier(.3, .7, .2, 1); }
 .hs-slide { position: relative; flex: 0 0 100%; min-width: 0; display: flex; background: var(--tone); }
 .hs-photo { position: absolute; inset: 0 0 0 auto; width: min(65%, 62rem); height: 100%; object-fit: cover; -webkit-mask-image: linear-gradient(90deg, transparent 10%, #000 60%); mask-image: linear-gradient(90deg, transparent 10%, #000 60%); }
+/* starts where the service cards (40rem wide) end, less a little for the fade */
+@media (min-width: 861px) { .hs-side { width: calc(100% - max(0px, (100% - 1180px) / 2) - 38.5rem); -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%); mask-image: linear-gradient(90deg, transparent, #000 22%); } }
 .hs-in { position: relative; z-index: 1; width: 100%; display: flex; flex-direction: column; justify-content: center; padding-top: 3.4rem; padding-bottom: 1.4rem; }
 .hs-title { margin: 0 0 .4rem; font-size: clamp(1.9rem, 3.2vw, 2.5rem); line-height: 1.08; letter-spacing: -.03em; font-weight: 800; text-wrap: balance; }
 .hs-text { max-width: 33rem; margin: 0 0 1rem; font-size: 1.02rem; line-height: 1.45; color: rgba(255, 255, 255, .9); }

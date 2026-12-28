@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { CATEGORY_ICONS, heroSlides, SERVICE_ICONS } from './content.js'
 
 const SECONDS = 8   // how long a slide stays
-const img = ({ photo, zoom }, w) => `https://images.unsplash.com/${photo}?auto=format&fit=crop&w=${w}&q=70${zoom ? `&h=${Math.round(w / 1.5)}&crop=focalpoint&fp-x=${zoom[0]}&fp-y=${zoom[1]}&fp-z=${zoom[2]}` : ''}`
+const img = ({ photo, zoom, side }, w) => `https://images.unsplash.com/${photo}?auto=format&fit=crop&w=${w}&q=70${zoom ? `&h=${Math.round(side ? w : w / 1.5)}&crop=focalpoint&fp-x=${zoom[0]}&fp-y=${zoom[1]}&fp-z=${zoom[2]}` : ''}`
 const noBreak = (text) => text.replace(/(Around|about|min) (\S+)( h| min)?/g, (m) => m.replace(/ /g, '\u00a0'))   // keep "min 2 h" on one line
 const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
@@ -67,7 +67,7 @@ export default function HeroSlider({ title, catalogue, failed, priceLine }) {
         {slides.map((s, n) => (
           <div key={s.key} id={`hs-${s.key}`} className="hs-slide" style={{ '--tone': s.tone }} role="tabpanel" aria-labelledby={`hs-tab-${s.key}`} inert={n !== now}>
             {n <= seen && (
-              <img className="hs-photo" alt="" src={img(s, 1400)} srcSet={`${img(s, 800)} 800w, ${img(s, 1400)} 1400w, ${img(s, 2000)} 2000w`}
+              <img className={s.side ? 'hs-photo hs-side' : 'hs-photo'} alt="" src={img(s, 1400)} srcSet={`${img(s, 800)} 800w, ${img(s, 1400)} 1400w, ${img(s, 2000)} 2000w`}
                 sizes="(max-width: 860px) 100vw, (max-width: 1500px) 65vw, 62rem" style={{ objectPosition: s.focus }} fetchPriority={n === 0 ? 'high' : 'low'} />
             )}
             <div className="lp-wrap hs-in">
