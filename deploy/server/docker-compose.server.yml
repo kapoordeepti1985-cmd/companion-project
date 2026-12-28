@@ -25,7 +25,7 @@ services:
     environment:
       COMPANION_HOST: "${COMPANION_HOST}"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./server/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data          # the HTTPS certificates; keep this volume
       - caddy_config:/config
     depends_on: [web]
