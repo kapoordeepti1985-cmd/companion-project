@@ -1,32 +1,34 @@
-// Design "care" (Admin → Websites → Design): care and company for parents, with a care manager, plans and a
-// call-back form. Visits and errands are booked as normal helper tasks once a family signs in.
+// Design "care" (Admin → Websites → Design): company and help for elderly parents. Families book visits as normal
+// helper tasks ("Someone else" on the booking form), once or every week; they can also ask for a call-back.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import SiteLayout, { CtaBand, PageHead, useMeta } from '@shared/site/Layout.jsx'
-import { careHome as c, carePlans } from './content.js'
+import { payOnline } from '@shared/brand.js'
+import { careHome, carePlans, forPayMode } from './content.js'
 import { ServiceCard, TopHelpers, useCatalogue } from './HelperSite.jsx'
 import LeadForm from './LeadForm.jsx'
 import './helpers.css'
 
 const img = (id, w) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=70`
-const CARE_SERVICES = ['elder_company', 'errands', 'tech_setup', 'shopping_helper', 'research_typing']
+const CARE_SERVICES = ['hospital_visit', 'elder_company', 'elder_outing', 'pension_bank', 'errands', 'tech_setup', 'shopping_helper', 'research_typing']
 const toForm = () => document.getElementById('callback')?.scrollIntoView({ behavior: 'smooth' })
 
 export function CareHome({ site }) {
   return <SiteLayout site={site}><Home site={site} /></SiteLayout>
 }
 
+const text = () => forPayMode(careHome, payOnline())
+
 function Plans({ onPick }) {
   return (
     <div className="hm-plans">
       {carePlans.map((p) => (
-        <div key={p.name} className={`hm-plan${p.best ? ' hm-plan-best' : ''}`}>
-          {p.best && <span className="hm-plan-tag">Most families choose</span>}
+        <div key={p.name} className="hm-plan">
           <h3>{p.name}</h3>
           <p className="lp-muted">{p.for}</p>
           <ul>{p.items.map((i) => <li key={i}>{i}</li>)}</ul>
-          <p className="small lp-muted">Price in your written plan, after a free call</p>
-          <button type="button" className={p.best ? 'lp-btn' : 'lp-btn lp-btn-ghost'} onClick={() => onPick(p.name)}>Request a call-back</button>
+          <p className="small lp-muted">We tell you the price on the call, before anything is booked</p>
+          <button type="button" className="lp-btn lp-btn-ghost" onClick={() => onPick(p.name)}>Request a call-back</button>
         </div>
       ))}
     </div>
@@ -34,6 +36,7 @@ function Plans({ onPick }) {
 }
 
 function CallBack({ plan, setPlan }) {
+  const c = text()
   return (
     <section className="lp-sec" id="callback">
       <div className="lp-wrap lp-contact">
@@ -41,7 +44,7 @@ function CallBack({ plan, setPlan }) {
           <p className="lp-kicker">Free call</p>
           <h2 className="lp-h2">{c.finalTitle}</h2>
           <p>{c.finalText}</p>
-          <ol className="hm-steps">{c.steps.slice(0, 3).map(([t, x], n) => <li key={t}><span>{n + 1}</span><div><b>{t}</b><p>{x}</p></div></li>)}</ol>
+          <ol className="hm-steps">{c.callSteps.map(([t, x], n) => <li key={t}><span>{n + 1}</span><div><b>{t}</b><p>{x}</p></div></li>)}</ol>
         </div>
         <LeadForm kind="callback" plans={carePlans} plan={plan} onPlan={setPlan} submitLabel="Request a call-back" />
       </div>
@@ -50,6 +53,7 @@ function CallBack({ plan, setPlan }) {
 }
 
 function Home({ site }) {
+  const c = text()
   useMeta(`${site.brand} — ${c.titleTag}`, c.sub)
   const [plan, setPlan] = useState('')
   const [cat] = useCatalogue()
@@ -64,8 +68,8 @@ function Home({ site }) {
             <h1 className="lp-h1 lp-hero-h1">{c.headline.map((l, i) => <span key={l} className={i ? 'lp-line lp-grad-text' : 'lp-line'}>{l}</span>)}</h1>
             <p className="lp-sub">{c.sub}</p>
             <div className="lp-ctas">
-              <button type="button" className="lp-btn" onClick={toForm}>Request a call-back →</button>
-              <Link to="/care-plans" className="lp-btn lp-btn-ghost">See care plans</Link>
+              <Link to="/book/elder_company" className="lp-btn">Book a visit →</Link>
+              <button type="button" className="lp-btn lp-btn-ghost" onClick={toForm}>Request a call-back</button>
             </div>
           </div>
           <div className="hm-hero-photo"><img src={img(c.heroPhoto, 900)} alt="" /></div>
@@ -80,8 +84,8 @@ function Home({ site }) {
 
       <section className="lp-sec" id="what">
         <div className="lp-wrap">
-          <p className="lp-kicker">One place for your parents' care</p>
-          <h2 className="lp-h2">Everything they need, one team</h2>
+          <p className="lp-kicker">What companions help with</p>
+          <h2 className="lp-h2">A helping hand, and someone to talk to</h2>
           <div className="lp-feats">{c.pillars.map(([i, t, x]) => <div key={t} className="lp-feat"><span className="lp-ficon">{i}</span><h3>{t}</h3><p>{x}</p></div>)}</div>
         </div>
       </section>
@@ -100,8 +104,9 @@ function Home({ site }) {
 
       <section className="lp-sec" id="plans">
         <div className="lp-wrap">
-          <p className="lp-kicker">Care plans</p>
-          <div className="lp-spread"><h2 className="lp-h2">Pick a starting point</h2><Link to="/care-plans">Compare the plans →</Link></div>
+          <p className="lp-kicker">Regular visits</p>
+          <h2 className="lp-h2">Want someone to come every week?</h2>
+          <p className="lp-muted">Set it up yourself: <Link to="/book/elder_company">book a visit</Link> and choose "Every week". Or let us help you on a call.</p>
           <Plans onPick={pick} />
         </div>
       </section>
@@ -116,8 +121,8 @@ function Home({ site }) {
       {services.length > 0 && (
         <section className="lp-sec">
           <div className="lp-wrap">
-            <p className="lp-kicker">Without a plan</p>
-            <div className="lp-spread"><h2 className="lp-h2">Book a single visit or errand</h2><Link to="/our-services">All services and prices →</Link></div>
+            <p className="lp-kicker">Book now</p>
+            <div className="lp-spread"><h2 className="lp-h2">Book a visit or an errand</h2><Link to="/our-services">All services and prices →</Link></div>
             <div className="hm-grid">{services.map((s) => <ServiceCard key={s.slug} s={s} />)}</div>
           </div>
         </section>
@@ -155,14 +160,14 @@ function Home({ site }) {
 }
 
 export function CarePlansPage({ site }) {
-  useMeta(`Care plans — ${site.brand}`, 'Care plans for your parents: visits, a care manager, hospital trips and help in an emergency.')
+  useMeta(`Regular visits — ${site.brand}`, 'Regular visits for your parents: company, doctor visits and errands, arranged after a short call.')
   const [plan, setPlan] = useState('')
   return (
     <>
-      <PageHead eyebrow="Care plans" title="Care that fits your parents" lead="Start with a free call. After a first visit you get a written plan and a price; nothing starts until you agree." />
+      <PageHead eyebrow="Regular visits" title="Visits that fit your parents' week" lead={'Book a visit, choose "Every week" and pick the days and the companion. Or tell us what would help and we call you; nothing starts until you agree.'} />
       <section className="lp-sec lp-pt0"><div className="lp-wrap"><Plans onPick={(n) => { setPlan(n); toForm() }} /></div></section>
       <CallBack plan={plan} setPlan={setPlan} />
-      <CtaBand title="Prefer to book one visit first?" text="Book a companion visit or an errand without a plan." to="/our-services" label="See services" />
+      <CtaBand title="Prefer to book one visit first?" text="See companions near your parents and book one visit." to="/our-services" label="See services" />
     </>
   )
 }

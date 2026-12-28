@@ -172,6 +172,48 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
         "helper_approved": ("You're approved as a helper", ["Your helper profile is approved. Open the app to see tasks near you that match your skills."], None, "success", "See tasks near you", "/"),
         "helper_rejected": ("Your helper profile wasn't approved", ["Your helper profile wasn't approved. Write to us through the Contact page if you'd like to know more."], None, "warn", "Open the app", "/helper-profile"),
     })
+    who = payload.get("name") or "Someone"
+    to = {"family": "/family", "plans": "/regular-visits", "job": job_link}.get(payload.get("to"), task_link)
+    simple.update({   # visits to a parent or another person
+        "visit_sos": (f"SOS: {title}", [f"{who} pressed the SOS button during {title}. Call them now. If anyone is in danger, call 112."],
+                      None, "danger", "Open the visit", to),
+        "visit_concern": (f"Please read the report: {title}", [f"The helper noted something about {title} that you should know. Open the report to read it."],
+                          None, "warn", "Read the report", to),
+        "family_visit_started": (f"Started: {title}", [f"The helper arrived and started {title}."], None, "info", "See the visit", to),
+        "family_visit_done": (f"Finished: {title}", [f"The helper finished {title} and left a report."], None, "success", "Read the report", to),
+        "plan_request": (f"Regular visits: {title}", [f"A customer would like you to come every week for {title}. Accept or decline within {payload.get('hours') or 24} hours."],
+                         (_rs(payload.get("amount_paise")), "for each visit") if payload.get("amount_paise") else None, "info", "Accept or decline", to),
+        "plan_active": (f"Regular visits confirmed: {title}", [f"{who} accepted your regular visits for {title}. The visits of the next two weeks are in your bookings."], None, "success", "See the visits", to),
+        "plan_declined": ("Your helper can't come regularly", [f"The helper you asked can't take the regular visits for {title}. You haven't paid anything. Please ask another helper."], None, "warn", "Pick another helper", to),
+        "plan_paused": (f"Regular visits paused: {title}", [f"The customer paused the regular visits for {title}. The coming visits are cancelled."], None, "warn", "See your regular visits", to),
+        "plan_resumed": (f"Regular visits again: {title}", [f"The customer started the regular visits for {title} again."], None, "success", "See the visits", to),
+        "plan_ended": (f"Regular visits ended: {title}", [f"The regular visits for {title} were ended. The coming visits are cancelled."], None, "warn", "See your regular visits", to),
+        "plan_stopped": (f"Regular visits stopped: {title}", [f"The regular visits for {title} are paused, because the helper can't take this service right now. The coming visits are cancelled."], None, "warn", "See your regular visits", to),
+    })
+    if payload.get("pay") == "direct":   # the customer pays the helper after the job: no wallet, nothing held or returned
+        hrs, rs = payload.get("hours") or 24, _rs(payload.get("amount_paise"))
+        simple.update({
+            "task_booked": (f"Booked: {title}", [f"Your booking for {title} is in. We're asking verified helpers near you. You pay nothing now: you pay the helper after the job is done."],
+                            (rs, "to pay the helper after the job"), "info", "See your booking", task_link),
+            "task_requested": (f"Request sent: {title}", [f"We've asked your helper to do {title}. They have {hrs} hours to accept, or until the start if that is sooner. You pay nothing now: you pay the helper after the job is done."],
+                               (rs, "to pay the helper after the job"), "info", "See your booking", task_link),
+            "task_request": (f"New request: {title}", [f"A customer picked you for {title}. Accept or decline within {hrs} hours, and before the start time; after that the request goes away. The customer pays you directly after the job."],
+                             (rs, "the customer pays you") if amt else None, "info", "Accept or decline", "/"),
+            "task_declined": ("Your helper isn't free", [f"The helper you picked can't do {title}. You haven't paid anything. Please pick another helper."],
+                              None, "warn", "Pick another helper", "/"),
+            "task_helper_left": ("Your helper can't make it", [f"The helper who took {title} stepped back. Your booking is open again for other helpers."], None, "warn", "See your booking", task_link),
+            "task_done": (f"Done: please confirm {title}", [f"Your helper finished {title} and left a short report. Pay them directly, then confirm the job. If you don't, it confirms by itself in {hrs} hours.",
+                                                           "Not happy? Report a problem on the booking and our team will call you."], None, "success", "Confirm the job", task_link),
+            "task_completed": (f"Completed: {title}", [f"Thank you! {title} is complete. How was it? Your rating helps other people pick a good helper."],
+                               None, "success", "Rate your helper", task_link),
+            "task_cancelled": (f"Cancelled: {title}", [f"{title} was cancelled. There is nothing to pay for this booking."], None, "warn", "Book again", "/"),
+            "task_expired": ("No helper was free", [f"Nobody could take {title} in time, so it was cancelled. You haven't paid anything. Please try another time."],
+                             None, "warn", "Book again", "/"),
+            "task_paid": (f"Job completed: {title}", [f"{title} is confirmed as done. The customer pays you directly; if they haven't yet, send them a message from the job page."],
+                          (rs, "from the customer") if amt else None, "success", "See the job", job_link),
+            "task_disputed": ("A customer reported a problem", [f"The customer reported a problem with {title}. Our team will contact you."], None, "warn", "Open the job", job_link),
+            "task_cancelled_helper": ("A task was cancelled", [f"{title} was cancelled. You don't need to go."], None, "warn", "See your jobs", "/my-jobs"),
+        })
     if not m and kind in simple:
         subject, paras, hl, tone, btn, path = simple[kind]
         m = (subject, paras, hl, tone, btn, None, None, url + path)

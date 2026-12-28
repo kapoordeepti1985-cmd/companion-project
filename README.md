@@ -165,6 +165,44 @@ The services create and update the tables on start-up, once per schema version.
 `SIGNUPS_ARE_TEST=false`, Admin → Payments: test payments **off**, Razorpay Live keys, and a backup plan for the
 `pgdata` volume (e.g. a daily `pg_dump`).
 
+## Bookings before online payment is switched on (Saathi helpers)
+
+**Admin → Features → "Online payment for bookings"** is off by default. While it is off:
+
+* Customers book without a wallet and **pay the helper directly (UPI or cash) after the job**. The platform holds no money
+  and takes no margin. Cancelling is free until the job starts.
+* A phone number is needed to book, and a customer can have at most 5 bookings waiting or upcoming.
+* Wallet pages, bank details and "money held" wording are hidden.
+
+Switch it on when Razorpay is ready: new bookings then use the wallet as described below. Bookings already made keep the way
+they were booked (`tasks.pay_mode`).
+
+**Booking for a parent.** The booking form asks "Who is it for?". Customers can save up to 10 people (`care_people`: name,
+phone, language, notes, emergency contact, address). These details, phone numbers and booking addresses are stored encrypted.
+The helper sees them only after accepting; once the job is over, the person's details and the customer's phone are hidden again.
+
+## Care for elders
+
+Each part has its own switch in **Admin → Features**. If you switch one off, take its promise off the parent-care page too
+(`careHome` in `web/companion/src/helpers/content.js`).
+
+* **Background checks** (`booking_service/checks.py`, `helper_checks`): your team does the checks and records them in
+  Admin → Helper approvals: ID, address, police, references, with the date, until when it counts and a private note. No ID
+  numbers or documents are stored. Care services (every service with "Needs care clearance") go only to helpers with a passed
+  ID check and police check that are in date, plus your clearance. **Helpers cleared before this was added get no new care
+  tasks until their checks are recorded.**
+* **Photos** (`visits.py`, `task_photos`): only when the customer ticked "Send me photos". Up to 8 a visit. They are re-saved
+  without the camera's location and phone details, in `MEDIA_DIR/visits`: back this folder up with the database.
+* **How the person was**: after a care visit booked for someone, the helper can note mood, meal, medicines and a concern
+  (`task_assignments.wellbeing`, encrypted). A low mood, missed medicines or a concern sends a notice at once.
+* **Family sharing** (`family.py`, `care_circle`): a link that works once for 7 days. Family see visits, reports and photos,
+  not prices, start codes, addresses or health notes, and can't book or cancel.
+* **Regular visits** (`plans.py`, `care_plans`): same helper, same weekdays, paid after each visit. The helper accepts once;
+  the background loop keeps the next 14 days booked. New plans are refused while online payment is on.
+* **SOS** (`task_alerts`): shows 112 and 108 first, then alerts the people on the visit, the family and Admin → Reports, in the
+  app and by email. Nobody is phoned, so someone on your team must watch Reports before you promise a help line.
+* A helper can no longer take two jobs at the same time.
+
 ## How people pay (Saathi app)
 
 Plans and bookings are paid **online only**, so every payment is checked automatically and has a reference:

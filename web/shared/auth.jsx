@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { appName, getAuth, logout, onAuth, post, setAuth } from './api.js'
+import { brandSettings } from './brand.js'
 import * as ws from './ws.js'
 import { Err, useAction } from './ui.jsx'
 import { PincodeFields } from './pincode.jsx'
@@ -31,9 +32,11 @@ export function SignIn({ title, tagline, roles }) {
   const [params] = useSearchParams()
   const asked = params.get('role')
   const startRole = roles?.some(([v]) => v === asked) ? asked : (roles?.[0]?.[0] || 'member')
-  const [form, setForm] = useState({ display_name: '', date_of_birth: '', gender: '', role: startRole, prefers: '', pincode: '', state: '', district: '' })
+  const [form, setForm] = useState({ display_name: '', date_of_birth: '', gender: '', role: startRole, prefers: '', phone: '', pincode: '', state: '', district: '' })
   const { busy, error, run } = useAction()
   const app = appName()
+  // only the old companion listing uses "who would you like to spend time with"
+  const askPrefers = app === 'companion' && form.role === 'seeker' && (brandSettings().features || {}).companion_listing === true
 
   const sendCode = (e) => {
     e.preventDefault()
@@ -54,12 +57,11 @@ export function SignIn({ title, tagline, roles }) {
   const signup = (e) => {
     e.preventDefault()
     run(async () => {
-      const { prefers, state, district, pincode, ...rest } = form
-      const askPrefers = app === 'companion' && form.role === 'seeker'
+      const { prefers, state, district, pincode, phone, ...rest } = form
       if (!rest.gender) throw new Error('Choose your gender')
       if (app === 'companion' && !state) throw new Error('Enter a valid 6-digit pincode so we can fill in your state')
       if (askPrefers && !prefers) throw new Error('Choose who you would like to spend time with')
-      const r = await post('/auth/signup', { signup_token: signupToken, ...rest, ...(askPrefers ? { prefers } : {}), ...(pincode ? { pincode } : {}) })
+      const r = await post('/auth/signup', { signup_token: signupToken, ...rest, ...(askPrefers ? { prefers } : {}), ...(pincode ? { pincode } : {}), ...(phone ? { phone } : {}) })
       setAuth(r)
     })
   }
@@ -99,8 +101,12 @@ export function SignIn({ title, tagline, roles }) {
               <Choices label="I want to" name="role" value={form.role} onChange={(v) => setForm({ ...form, role: v })}
                 options={roles.map(([v, l]) => [v, l, v === 'companion' ? '💼' : '🤝'])} />
             )}
+            {app === 'companion' && (
+              <label>Mobile number<input type="tel" autoComplete="tel" required maxLength={25} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="98765 43210" />
+                <span className="small muted">{form.role === 'companion' ? 'Private. A customer sees it only after you accept their job.' : 'Private. A helper sees it only after accepting your booking. Outside India? Start with + and your country code.'}</span></label>
+            )}
             {app === 'companion' && <PincodeFields value={form} required onChange={(v) => setForm((x) => ({ ...x, ...v }))} />}
-            {app === 'companion' && form.role === 'seeker' && (
+            {askPrefers && (
               <Choices label="I'd like to spend time with" name="prefers" value={form.prefers} onChange={(v) => setForm({ ...form, prefers: v })}
                 options={[['women', 'Women', '👩'], ['men', 'Men', '👨'], ['anyone', 'Anyone', '✨']]} compact
                 hint="We use this only to order the companions you see. You can change it any time." />
@@ -125,7 +131,7 @@ export function AfterSignIn() {
 }
 
 // A set of big tappable options (looks like cards, works like radio buttons).
-function Choices({ label, name, value, onChange, options, hint, compact }) {
+export function Choices({ label, name, value, onChange, options, hint, compact }) {
   return (
     <fieldset className="choices">
       <legend>{label}</legend>

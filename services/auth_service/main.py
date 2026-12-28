@@ -11,7 +11,7 @@ import logging
 from fastapi import Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from common import audit, crypto, internal, jobs, mailer, pincodes
+from common import audit, crypto, features, internal, jobs, mailer, phones, pincodes
 from common.config import settings
 from common.security import (REFRESH_COOKIE, CurrentUser, clear_auth_cookies, current_user, require_admin, set_auth_cookies, decode, hash_secret, make_access_token,
                              make_signup_token, new_otp, new_refresh_token, require_internal)
@@ -67,6 +67,7 @@ class Signup(BaseModel):
     display_name: str = Field(min_length=1, max_length=40)
     prefers: str | None = None  # companion app: 'women' | 'men' | 'anyone'
     pincode: str | None = None
+    phone: str | None = Field(default=None, max_length=25)
 
 
 PREFERS = {"women", "men", "anyone"}
@@ -109,6 +110,7 @@ def _issue(user: dict, response: Response) -> dict:
 def _public_user(u: dict, admin: bool = False) -> dict:
     out = jsonable(u, drop=("password_hash",))
     out["address_line"] = crypto.decrypt(u.get("address_line"))
+    out["phone"] = crypto.decrypt(u.get("phone"))
     out["admin"] = admin
     return out
 
@@ -211,9 +213,11 @@ def signup(body: Signup, response: Response):
     if app_name == "companion":  # every sign-up field is required on the companion app
         if not body.pincode:
             raise HTTPException(400, "Enter your pincode")
-        if body.role == "seeker" and not body.prefers:
+        # only the old companion listing uses this; the helper marketplace doesn't ask
+        if body.role == "seeker" and not body.prefers and features.on("companion_listing"):
             raise HTTPException(400, "Choose who you would like to spend time with")
     place = _place(body.pincode) if body.pincode else {}
+    phone = phones.clean(body.phone)
     s = get_store()
     user_id = new_id()
     if s.get("users_by_email", {"app": app_name, "email": email}):
@@ -221,7 +225,7 @@ def signup(body: Signup, response: Response):
     user = {
         "user_id": user_id, "app": app_name, "role": body.role, "email": email,
         "email_verified_at": now(), "date_of_birth": body.date_of_birth, "gender": body.gender.lower(),
-        "prefers": body.prefers, **place, "is_fake": _signups_are_test(app_name), "status": "active", "created_at": now(), "last_active_at": now(),
+        "prefers": body.prefers, **place, "phone": crypto.encrypt(phone), "is_fake": _signups_are_test(app_name), "status": "active", "created_at": now(), "last_active_at": now(),
     }
     s.insert("users", user)
     # the email claim comes after the user row (foreign key); if someone else won the race, undo
@@ -293,6 +297,18 @@ def set_address(body: AddressIn, user: CurrentUser = Depends(current_user)):
         values["address_line"] = crypto.encrypt(body.address_line.strip())
     s = get_store()
     s.update("users", {"user_id": user.user_id}, values)
+    return _public_user(s.get("users", {"user_id": user.user_id}), user.admin)
+
+
+class PhoneIn(BaseModel):
+    phone: str = Field(min_length=1, max_length=25)
+
+
+@app.put("/auth/me/phone")
+def set_phone(body: PhoneIn, user: CurrentUser = Depends(current_user)):
+    """Private. The other side of a booking sees it once a helper has taken the job."""
+    s = get_store()
+    s.update("users", {"user_id": user.user_id}, {"phone": crypto.encrypt(phones.clean(body.phone))})
     return _public_user(s.get("users", {"user_id": user.user_id}), user.admin)
 
 
@@ -393,8 +409,10 @@ def erase_account(user_id: uuid.UUID) -> dict:
         raise HTTPException(404, "No such user")
     if u["app"] == "companion":
         internal.post(settings.booking_url, f"/internal/account/{user_id}/close")
+    if u["app"] == "companion":
+        internal.post(settings.booking_url, f"/internal/account/{user_id}/erase")
     internal.post(settings.profile_url, f"/internal/profiles/{user_id}/erase")
-    s.update("users", {"user_id": user_id}, {"status": "deleted"})
+    s.update("users", {"user_id": user_id}, {"status": "deleted", "phone": None})
     s.delete("users_by_email", {"app": u["app"], "email": u["email"]})
     _sign_out_everywhere(user_id)
     return u
@@ -516,6 +534,8 @@ def _admin_row(u: dict, s) -> dict:
     out = jsonable(u, drop=("password_hash",))
     prof = s.get("profiles", {"user_id": u["user_id"]}) or {}
     out["display_name"] = prof.get("display_name") or ""
+    out["phone"] = crypto.decrypt(u.get("phone"))
+    out.pop("address_line", None)
     out["age"] = age_on(u["date_of_birth"]) if u.get("date_of_birth") else None
     out["is_admin"] = u.get("email") in settings.admin_emails
     out["is_fake"] = u.get("is_fake") is not False   # rows from before this column are test data

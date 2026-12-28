@@ -23,6 +23,14 @@ def _wallet(clients, who):
     return clients["payment_service"].get("/wallet/me", headers=H(who)).json()
 
 
+def _background_checks(clients, h, admin, until=None):
+    until = until or (dt.date.today() + dt.timedelta(days=365)).isoformat()
+    for kind in ("id", "police"):
+        r = clients["booking_service"].put(f"/admin/helpers/{h['user']['user_id']}/checks/{kind}", headers=H(admin),
+                                           json={"status": "passed", "valid_until": until, "note": "seen on a call"})
+        assert r.status_code == 200, r.text
+
+
 def _helper(clients, email, skills, admin, badges=()):
     b = clients["booking_service"]
     h = sign_up(clients, "companion", email, "companion", email.split("@")[0].title())
@@ -30,6 +38,8 @@ def _helper(clients, email, skills, admin, badges=()):
     assert r.status_code == 200, r.text
     assert r.json()["profile"]["status"] == "pending"
     assert b.get("/tasks/jobs/open", headers=H(h)).json()["approved"] is False
+    if badges:
+        _background_checks(clients, h, admin)
     r = b.post(f"/admin/helpers/{h['user']['user_id']}/decide", headers=H(admin),
                json={"status": "approved", "badges": list(badges)})
     assert r.status_code == 200, r.text

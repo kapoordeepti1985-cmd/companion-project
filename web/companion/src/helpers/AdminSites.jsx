@@ -69,7 +69,7 @@ export function SitesTab() {
 const LAYOUTS = [
   ['', 'Follow Admin → Features ("New home page")'],
   ['helpers', 'Helpers marketplace (TimBuckDo-style): services with prices, booking, staff for business with a quote form'],
-  ['care', 'Parent care (Anvayaa-style): care manager, care plans, call-back form, single visits'],
+  ['care', 'Parent care: visits for elderly parents, regular visits by request, call-back form'],
   ['companion', 'Companion website (the old design; its risky parts stay off in Admin → Features)'],
 ]
 function LayoutPicker({ value, onChange }) {

@@ -1,5 +1,5 @@
 import Saved from './Saved.jsx'
-import { brandSettings } from '@shared/brand.js'
+import { brandSettings, payOnline } from '@shared/brand.js'
 import { useEffect } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AfterSignIn, AuthProvider, SignIn, useAuth } from '@shared/auth.jsx'
@@ -9,6 +9,7 @@ import AdminPage from '@shared/Admin.jsx'
 import Shell from '@shared/Shell.jsx'
 import { HomePage, siteRoutes } from '@shared/site/pages.jsx'
 import { site } from './site.js'
+import { helperLegal } from './helpers/content.js'
 import Explore from './Explore.jsx'
 import CompanionDetail from './CompanionDetail.jsx'
 import Bookings, { BookingDetail } from './Bookings.jsx'
@@ -25,6 +26,7 @@ import { get, post } from '@shared/api.js'
 import { Err, useAction, useLoad } from '@shared/ui.jsx'
 import { BecomeHelper, ForBusiness, HelperHome, OurServices } from './helpers/HelperSite.jsx'
 import { BookHome, BookTask, MyTasks, TaskDetail } from './helpers/Customer.jsx'
+import { FamilyPage, JoinFamily, RegularVisits } from './helpers/Care.jsx'
 import { HelperProfile, JobDetail, Jobs, MyJobs } from './helpers/Helper.jsx'
 import { FeaturesTab, HelpersTab, ServicesTab, TasksTab } from './helpers/AdminHelpers.jsx'
 import { SitesTab, SiteSwitcher } from './helpers/AdminSites.jsx'
@@ -38,7 +40,7 @@ const isOn = (key) => (brandSettings().features || {})[key] === true
 const helperSite = () => ({
   ...site,
   registerLabel: 'Book a helper',
-  ticker: ['🪪 Every helper checked by our team', '🔢 Helpers start only with your code', '💰 Money held until the job is done', '🏢 Staff for your business, by the shift', '🎓 Students: earn near your home'],
+  ticker: ['🪪 Every helper checked by our team', '🔢 Helpers start only with your code', payOnline() ? '💰 Money held until the job is done' : '💰 Pay the helper after the job', '🏢 Staff for your business, by the shift', '🎓 Students: earn near your home'],
   home: { ...site.home, ctas: [['/our-services', 'Book a helper'], ['/become-a-helper', 'Become a helper']] },
   nav: [['/', 'Home'], ['/our-services', 'Services'], ['/for-business', 'For business'], ['/become-a-helper', 'Become a helper'], ['/contact', 'Contact']],
   footerTagline: 'Verified local helpers for everyday tasks, and staff for your business.',
@@ -48,6 +50,7 @@ const helperSite = () => ({
     ['For helpers', [['/become-a-helper', 'Become a helper'], ['/signin?role=companion', 'Helper sign-in']]],
     ['Company', [['/about', 'About'], ['/contact', 'Contact'], ['/staying-safe', 'Staying safe'], ['/legal/terms', 'Terms'], ['/legal/privacy', 'Privacy'], ['/legal/grievance', 'Grievance']]],
   ],
+  legal: helperLegal(site.legal, payOnline()),
   demoProfiles: isOn('companion_pages') ? site.demoProfiles : null,
   join: isOn('companion_pages') ? site.join : null,
   pricing: isOn('companion_pages') ? site.pricing : null,
@@ -56,13 +59,13 @@ const helperSite = () => ({
 // the header and footer of the parent-care website (Design "care")
 const careSite = () => ({
   ...helperSite(),
-  registerLabel: 'Request a call-back',
-  ticker: ['🧑‍💼 A care manager for every family', '🤝 Verified, patient companions', '🏥 Doctor and hospital visits', '🧾 A report after every visit', '✈️ For families in other cities and abroad'],
-  home: { ...site.home, ctas: [['/#callback', 'Request a call-back'], ['/care-plans', 'Care plans']] },
-  nav: [['/', 'Home'], ['/care-plans', 'Care plans'], ['/our-services', 'Single visits'], ['/become-a-helper', 'Become a companion'], ['/contact', 'Contact']],
+  registerLabel: 'Book a visit',
+  ticker: ['🤝 Every companion checked by our team', '🏥 Company for doctor and hospital visits', '🧾 A short report after every visit', payOnline() ? '💰 Money held until the visit is done' : '💰 Pay after the visit', '✈️ Book for your parents from anywhere'],
+  home: { ...site.home, ctas: [['/book/elder_company', 'Book a visit'], ['/#callback', 'Request a call-back']] },
+  nav: [['/', 'Home'], ['/our-services', 'Visits and prices'], ['/care-plans', 'Regular visits'], ['/become-a-helper', 'Become a companion'], ['/contact', 'Contact']],
   footerTagline: 'Care and company for your parents, wherever you live.',
   footerColumns: [
-    ['For families', [['/care-plans', 'Care plans'], ['/our-services', 'Single visits and errands'], ['/#how', 'How it works'], ['/#faq', 'Questions']]],
+    ['For families', [['/our-services', 'Visits and prices'], ['/care-plans', 'Regular visits'], ['/#how', 'How it works'], ['/#faq', 'Questions']]],
     ['For companions', [['/become-a-helper', 'Become a companion'], ['/signin?role=companion', 'Companion sign-in']]],
     ['Company', [['/about', 'About'], ['/contact', 'Contact'], ['/staying-safe', 'Staying safe'], ['/legal/terms', 'Terms'], ['/legal/privacy', 'Privacy'], ['/legal/grievance', 'Grievance']]],
   ],
@@ -129,7 +132,7 @@ function Gate() {
     return (
       <Routes>
         <Route path="/" element={layout() === 'care' ? <CareHome site={careSite()} /> : marketplace() ? <HelperHome site={helperSite()} /> : <HomePage site={companionSite()} />} />
-        {marketplace() && <Route path="/book/:slug" element={<Navigate to="/signin?role=seeker" replace />} />}
+        {marketplace() && ['/book/:slug', '/family/join/:code', '/family', '/regular-visits'].map((p) => <Route key={p} path={p} element={<BookSignIn />} />)}
         {feature('ai_saathi') && <Route path="/saathi-chat/:id" element={<AiSignIn />} />}
         <Route path="/signin" element={marketplace()
           ? <SignIn title={site.brand} tagline="Verified local helpers for errands, elders, pets, events, tech, and staff for your business."
@@ -173,8 +176,8 @@ function Gate() {
 // when their switches are on in Admin → Features.
 function MarketplaceApp({ user, isHelper }) {
   const links = isHelper
-    ? [['/', 'Tasks near me'], ['/my-jobs', 'My jobs'], ['/chats', 'Chats'], ['/wallet', 'Earnings'], ['/helper-profile', 'Helper profile'], ['/profile', 'Profile']]
-    : [['/', 'Book help'], ['/my-tasks', 'My tasks'], ['/chats', 'Chats'], ['/wallet', 'Wallet'], ['/profile', 'Profile']]
+    ? [['/', 'Tasks near me'], ['/my-jobs', 'My jobs'], ...(isOn('visit_plans') ? [['/regular-visits', 'Regular visits']] : []), ['/chats', 'Chats'], ...(payOnline() ? [['/wallet', 'Earnings']] : []), ['/helper-profile', 'Helper profile'], ['/profile', 'Profile']]
+    : [['/', 'Book help'], ['/my-tasks', 'My bookings'], ...(isOn('visit_plans') ? [['/regular-visits', 'Regular visits']] : []), ...(isOn('family_sharing') ? [['/family', 'My family']] : []), ['/chats', 'Chats'], ...(payOnline() ? [['/wallet', 'Wallet']] : []), ['/profile', 'Profile']]
   const old = (key, el) => (isOn(key) ? el : <Navigate to="/" replace />)
   return (
     <Shell title={site.brand} links={links}>
@@ -183,6 +186,9 @@ function MarketplaceApp({ user, isHelper }) {
         {!isHelper && <Route path="/book/:slug" element={<BookTask />} />}
         {!isHelper && <Route path="/my-tasks" element={<MyTasks />} />}
         {!isHelper && <Route path="/my-tasks/:id" element={<TaskDetail />} />}
+        {isOn('visit_plans') && <Route path="/regular-visits" element={<RegularVisits />} />}
+        {!isHelper && isOn('family_sharing') && <Route path="/family" element={<FamilyPage />} />}
+        {!isHelper && isOn('family_sharing') && <Route path="/family/join/:code" element={<JoinFamily />} />}
         {isHelper && <Route path="/my-jobs" element={<MyJobs />} />}
         {isHelper && <Route path="/my-jobs/:id" element={<JobDetail />} />}
         {isHelper && <Route path="/helper-profile" element={<HelperProfile />} />}
@@ -214,6 +220,12 @@ function withHelperAdmin(g) {
     money: [['tasks', 'Helper tasks', TasksTab, '/admin/tasks?status=disputed'], ...(g.money || [])],
     settings: [['sites', 'Websites', SitesTab], ['features', 'Features', FeaturesTab], ['services', 'Services & prices', ServicesTab], ...(g.settings || [])],
   }
+}
+
+// booking, or opening a family invite, while signed out: sign in (or up), then come back to the same service and helper
+function BookSignIn() {
+  const { pathname, search } = useLocation()
+  return <Navigate to={`/signin?role=seeker&next=${encodeURIComponent(pathname + search)}`} replace />
 }
 
 // opening an AI chat while signed out: sign in, then come back to it

@@ -1,3 +1,4 @@
+import TextSize from '../TextSize.jsx'
 import SupportButton from '../SupportButton.jsx'
 import { BrandLogo } from './Logo.jsx'
 import { useEffect, useState } from 'react'
@@ -43,6 +44,7 @@ export default function SiteLayout({ site, children }) {
           {user
             ? <Link to="/" className="lp-btn lp-btn-sm">Open app</Link>
             : <><Link to="/signin" className="lp-signin">Sign in</Link><Link to={site.home.ctas[0][0]} className="lp-btn lp-btn-sm">{site.registerLabel || 'Join free'}</Link></>}
+          <TextSize />
           <button className="lp-burger" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>☰</button>
         </div>
       </header>

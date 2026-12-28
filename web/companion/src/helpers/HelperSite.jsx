@@ -2,9 +2,10 @@
 import { Link } from 'react-router-dom'
 import SiteLayout, { CtaBand, PageHead, useMeta } from '@shared/site/Layout.jsx'
 import { get } from '@shared/api.js'
-import { rupees } from '@shared/format.js'
+import { payOnline } from '@shared/brand.js'
+import { howLong, rupees } from '@shared/format.js'
 import { useLoad } from '@shared/ui.jsx'
-import { becomeHelper, business, CATEGORY_ICONS, helperHome as c, SERVICE_ICONS } from './content.js'
+import { becomeHelper as joinText, business as businessText, CATEGORY_ICONS, forPayMode, helperHome, SERVICE_ICONS } from './content.js'
 import LeadForm from './LeadForm.jsx'
 import './helpers.css'
 
@@ -15,7 +16,7 @@ export function priceLine(s) {
   const about = s.for_business ? '' : 'Around '   // each helper sets their own charge; this is the standard price
   return s.price_type === 'hourly'
     ? `${about}${rupees(s.price_paise)}/hour${s.min_hours > 1 ? ` · min ${s.min_hours} h` : ''}`
-    : `${about}${rupees(s.price_paise)}${s.duration_minutes ? ` · about ${s.duration_minutes} min` : ''}`
+    : `${about}${rupees(s.price_paise)}${s.duration_minutes ? ` · ${howLong(s.duration_minutes)}` : ''}`
 }
 
 export function useCatalogue() {
@@ -65,6 +66,7 @@ export function HelperHome({ site }) {
 }
 
 function Home({ site }) {
+  const c = forPayMode(helperHome, payOnline())
   useMeta(`${site.brand} — ${c.titleTag}`, c.sub)
   const [cat] = useCatalogue()
   const services = cat?.services || []
@@ -172,7 +174,7 @@ export function OurServices({ site }) {
   return (
     <>
       <PageHead eyebrow="Services and prices" title="What can we help with?"
-        lead={`Each helper sets their own charge, so these are typical prices. You see the exact price before you book. Free cancellation until ${cat?.cancel_free_hours ?? 24} hours before the start.`} />
+        lead={`Each helper sets their own charge, so these are typical prices. You see the exact price before you book. ${payOnline() ? `Free cancellation until ${cat?.cancel_free_hours ?? 24} hours before the start.` : 'You pay the helper after the job is done.'}`} />
       <section className="lp-sec lp-pt0">
         <div className="lp-wrap">
           {!cat && <p className="lp-muted">Loading…</p>}
@@ -193,6 +195,7 @@ export function OurServices({ site }) {
 }
 
 export function ForBusiness({ site }) {
+  const business = forPayMode(businessText, payOnline())
   useMeta(`For business — ${site.brand}`, business.lead)
   const [cat] = useCatalogue()
   const list = (cat?.services || []).filter((s) => s.for_business)
@@ -226,6 +229,7 @@ export function ForBusiness({ site }) {
 }
 
 export function BecomeHelper({ site }) {
+  const becomeHelper = forPayMode(joinText, payOnline())
   useMeta(`Become a helper — ${site.brand}`, becomeHelper.lead)
   return (
     <>

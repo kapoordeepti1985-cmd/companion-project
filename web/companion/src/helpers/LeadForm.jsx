@@ -42,7 +42,7 @@ export default function LeadForm({ kind, plans = [], plan = '', onPlan, title, s
         <h3 className="lp-h3">Thank you, {f.name.split(' ')[0]}.</h3>
         <p>{kind === 'quote'
           ? 'We will call you on ' + f.phone + ' with a price, usually within one working day.'
-          : 'Someone from our care team will call you on ' + f.phone + ', usually within one working day.'}</p>
+          : 'We will call you on ' + f.phone + ' as soon as we can.'}</p>
       </div>
     )
   }
@@ -50,7 +50,7 @@ export default function LeadForm({ kind, plans = [], plan = '', onPlan, title, s
     <form className="lp-form lp-feat" id="lead-form" onSubmit={submit}>
       {title && <h3 className="lp-h3" style={{ marginTop: 0 }}>{title}</h3>}
       {kind === 'callback' && plans.length > 0 && (
-        <label>Plan you're interested in
+        <label>What are you looking for?
           <select value={plan} onChange={(e) => onPlan?.(e.target.value)}>
             <option value="">Not sure yet</option>
             {plans.map((p) => <option key={p.name}>{p.name}</option>)}

@@ -22,6 +22,8 @@ const PLACEHOLDERS = {
 
 let current = {}
 export const brandSettings = () => current
+// Admin → Features → "Online payment for bookings". Off: the customer pays the helper directly after the job.
+export const payOnline = () => (current.features || {}).online_payment === true
 
 async function fetchSettings(app) {
   const r = await fetch(`/site/settings?app=${encodeURIComponent(app)}`)

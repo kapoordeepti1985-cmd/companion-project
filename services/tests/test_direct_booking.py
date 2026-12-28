@@ -1,0 +1,194 @@
+"""Customers sign up and book while online payment is off (the default): they pay the helper after the job, can book
+for a parent, and phones, addresses and health notes stay private until a helper has taken the job."""
+import datetime as dt
+import uuid
+
+import pytest
+
+from common.store import get_store
+from tests.conftest import H, sign_up
+from tests.test_tasks import _admin, _helper, _wallet
+
+pytestmark = pytest.mark.default_features   # the real switches: online payment off, companion listing off
+DAY = (dt.date.today() + dt.timedelta(days=3)).isoformat()
+ORDER = {"service_slug": "elder_company", "day": DAY, "start": "10:30", "hours": 2, "address": "B-12, Sector 50, Noida",
+         "landmark": "Opposite the park", "pincode": "201301"}
+PAPA = {"name": "Ramesh", "relation": "Father", "phone": "98100 12345", "language": "Hindi", "notes": "Uses a walking stick",
+        "emergency_name": "Dr Rao", "emergency_phone": "+1 415 555 0100", "address": "B-12, Sector 50, Noida", "pincode": "201301"}
+
+
+def _customer(clients, email, phone="9876543210"):
+    c = sign_up(clients, "companion", email, "seeker", email.split("@")[0].title())
+    if phone:
+        assert clients["auth_service"].put("/auth/me/phone", headers=H(c), json={"phone": phone}).json()["phone"] == "+919876543210"
+    return c
+
+
+def _care_helper(clients, email, admin):
+    h = _helper(clients, email, ["elder_company"], admin, badges=["elder_company"])
+    clients["auth_service"].put("/auth/me/phone", headers=H(h), json={"phone": "9811111111"})
+    return h
+
+
+def _start_now(task_id):
+    get_store().update("tasks", {"task_id": uuid.UUID(task_id)}, {"starts_at": dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=10)})
+
+
+def test_sign_up_asks_for_a_phone_and_not_who_you_want_to_spend_time_with(clients):
+    a = clients["auth_service"]
+
+    def token(email):
+        code = a.post("/auth/otp/request", json={"app": "companion", "email": email}).json()["dev_code"]
+        return a.post("/auth/otp/verify", json={"app": "companion", "email": email, "code": code}).json()["signup_token"]
+    base = {"date_of_birth": "1985-05-05", "gender": "woman", "role": "seeker", "display_name": "Anita", "pincode": "201301"}
+    assert a.post("/auth/signup", json={**base, "signup_token": token("db-new@test.in"), "phone": "12345"}).status_code == 400
+    r = a.post("/auth/signup", json={**base, "signup_token": token("db-new@test.in"), "phone": "098765 43210"})
+    assert r.status_code == 200 and r.json()["user"]["phone"] == "+919876543210"
+    row = get_store().get("users", {"user_id": uuid.UUID(r.json()["user"]["user_id"])})
+    assert row["phone"].startswith("enc:") and row["prefers"] is None
+
+
+def test_book_for_a_parent_and_pay_the_helper_after_the_visit(clients):
+    b, a = clients["booking_service"], _admin(clients)
+    cust, hp = _customer(clients, "db-priya@test.in"), _care_helper(clients, "db-sunil@test.in", a)
+    assert b.get("/service-catalogue").json()["online_payment"] is False
+    papa = b.post("/tasks/people", headers=H(cust), json=PAPA).json()
+    assert papa["phone"] == "+919810012345" and papa["emergency_phone"] == "+14155550100"
+
+    # nothing in the wallet, and the booking still goes through
+    r = b.post("/tasks", headers=H(cust), json={**ORDER, "person_id": papa["person_id"], "helper_id": hp["user"]["user_id"]})
+    assert r.status_code == 200, r.text
+    t = r.json()
+    assert t["pay_mode"] == "direct" and t["amount_paise"] == 49800 and t["fee_paise"] == 0 and t["visit_for"]["name"] == "Ramesh"
+    row = get_store().get("tasks", {"task_id": uuid.UUID(t["task_id"])})
+    assert all(row[k].startswith("enc:") for k in ("address", "landmark", "visit_for"))
+
+    # before accepting, the helper sees the area and the pay, and nothing personal
+    job = b.get("/tasks/jobs/open", headers=H(hp)).json()["jobs"][0]
+    assert job["my_share_paise"] == 49800 and job["address"] is None and job["visit_for"] is None and "customer_phone" not in job
+    took = b.post(f"/tasks/{t['task_id']}/take", headers=H(hp)).json()
+    assert took["address"] == "B-12, Sector 50, Noida" and took["landmark"] == "Opposite the park"
+    assert took["visit_for"]["notes"] == "Uses a walking stick" and took["customer_phone"] == "+919876543210"
+
+    mine = b.get(f"/tasks/{t['task_id']}", headers=H(cust)).json()
+    assert mine["helpers"][0]["phone"] == "+919811111111"
+    _start_now(t["task_id"])
+    assert b.post(f"/tasks/{t['task_id']}/start", headers=H(hp), json={"otp": mine["helpers"][0]["start_otp"]}).status_code == 200
+    b.post(f"/tasks/{t['task_id']}/finish", headers=H(hp), json={"note": "A walk and the newspaper."})
+    end = b.post(f"/tasks/{t['task_id']}/confirm", headers=H(cust)).json()
+    assert end["status"] == "completed" and not end["refund_paise"]
+    assert _wallet(clients, hp)["balance_paise"] == 0 and _wallet(clients, cust)["balance_paise"] == 0   # no money moved here
+    after = b.get(f"/tasks/{t['task_id']}", headers=H(hp)).json()
+    assert after["visit_for"] is None and "customer_phone" not in after   # the job is over
+    assert b.post(f"/tasks/{t['task_id']}/review", headers=H(cust), json={"helper_id": hp["user"]["user_id"], "rating": 5}).status_code == 200
+    assert b.get("/helpers/me", headers=H(hp)).json()["trust"]["tasks_done"] == 1
+
+
+def test_declined_expired_cancelled_and_closed_bookings_touch_no_money(clients):
+    from booking_service import tasks as bt
+    b, a = clients["booking_service"], _admin(clients)
+    cust, hp = _customer(clients, "db-neha@test.in"), _care_helper(clients, "db-hari@test.in", a)
+    pick = {**ORDER, "helper_id": hp["user"]["user_id"]}
+    book = lambda: b.post("/tasks", headers=H(cust), json=pick).json()["task_id"]   # noqa: E731
+    status = lambda i: b.get(f"/tasks/{i}", headers=H(cust)).json()                 # noqa: E731
+
+    t = book()
+    b.post(f"/tasks/{t}/decline", headers=H(hp))
+    assert status(t)["status"] == "cancelled" and not status(t)["refund_paise"]
+
+    t = book()
+    get_store().update("tasks", {"task_id": uuid.UUID(t)}, {"respond_by": dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=1)})
+    bt.sweep()
+    assert status(t)["status"] == "expired"
+
+    # the helper took it and never came: the customer can still cancel, and owes nothing
+    t = book()
+    b.post(f"/tasks/{t}/take", headers=H(hp))
+    get_store().update("tasks", {"task_id": uuid.UUID(t)}, {"starts_at": dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=3)})
+    assert b.post(f"/tasks/{t}/cancel", headers=H(cust), json={"reason": "Nobody came"}).json()["status"] == "cancelled"
+    assert not status(t)["refund_paise"]
+
+    t = book()
+    b.post(f"/tasks/{t}/take", headers=H(hp))
+    b.post(f"/tasks/{t}/dispute", headers=H(cust), json={"reason": "Wrong address"})
+    r = b.post(f"/admin/tasks/{t}/resolve", headers=H(a), json={"outcome": "refund_customer"})
+    assert r.status_code == 200 and r.json()["status"] == "cancelled" and r.json()["customer_phone"] == "+919876543210"
+    assert _wallet(clients, hp)["balance_paise"] == 0
+
+
+def test_a_phone_is_needed_and_unpaid_bookings_are_limited(clients):
+    b = clients["booking_service"]
+    no_phone = _customer(clients, "db-nophone@test.in", phone=None)
+    r = b.post("/tasks", headers=H(no_phone), json=ORDER)
+    assert r.status_code == 400 and "phone" in r.json()["detail"]
+    cust = _customer(clients, "db-many@test.in")
+    for _ in range(5):
+        assert b.post("/tasks", headers=H(cust), json=ORDER).status_code == 200
+    assert b.post("/tasks", headers=H(cust), json=ORDER).status_code == 409
+
+
+def test_people_are_private_and_erased_with_the_account(clients):
+    a, b, admin = clients["auth_service"], clients["booking_service"], _admin(clients)
+    cust, other = _customer(clients, "db-own@test.in"), _customer(clients, "db-other@test.in")
+    pid = b.post("/tasks/people", headers=H(cust), json=PAPA).json()["person_id"]
+    assert b.get("/tasks/people", headers=H(other)).json() == []
+    assert b.put(f"/tasks/people/{pid}", headers=H(other), json=PAPA).status_code == 404
+    assert b.delete(f"/tasks/people/{pid}", headers=H(other)).status_code == 404
+    assert b.post("/tasks", headers=H(other), json={**ORDER, "person_id": pid}).status_code == 404
+    assert b.put(f"/tasks/people/{pid}", headers=H(cust), json={**PAPA, "language": "Punjabi"}).json()["language"] == "Punjabi"
+
+    t = b.post("/tasks", headers=H(cust), json={**ORDER, "person_id": pid}).json()["task_id"]
+    b.post(f"/tasks/{t}/cancel", headers=H(cust))
+    uid = uuid.UUID(cust["user"]["user_id"])
+    assert a.delete(f"/admin/users/{uid}", headers=H(admin)).json() == {"deleted": True}
+    assert get_store().select("care_people", {"customer_id": uid}) == []
+    assert get_store().get("tasks", {"task_id": uuid.UUID(t)})["visit_for"] is None
+    assert get_store().get("users", {"user_id": uid})["phone"] is None
+
+
+def test_a_booking_keeps_the_way_it_was_paid_when_the_switch_changes(clients):
+    from common import features
+    b, a, p = clients["booking_service"], _admin(clients), clients["profile_service"]
+    cust, hp = _customer(clients, "db-switch@test.in"), _care_helper(clients, "db-kiran@test.in", a)
+    t = b.post("/tasks", headers=H(cust), json={**ORDER, "helper_id": hp["user"]["user_id"]}).json()["task_id"]
+    try:
+        assert p.put("/admin/features", headers=H(a), json={"key": "online_payment", "enabled": True}).status_code == 200
+        assert b.post("/tasks", headers=H(cust), json=ORDER).status_code == 402   # now the wallet is needed
+        assert b.post(f"/tasks/{t}/take", headers=H(hp)).json()["my_share_paise"] == 49800
+        assert b.post(f"/tasks/{t}/cancel", headers=H(cust)).json()["status"] == "cancelled"   # no wallet hold to release
+    finally:
+        get_store().delete("feature_flags", {"app": "companion", "key": "online_payment"})
+        features.clear_cache()
+
+
+def test_notices_never_mention_a_wallet_when_paying_directly(clients):
+    from common import notices
+    cust = _customer(clients, "db-mail@test.in")
+    user = get_store().get("users", {"user_id": uuid.UUID(cust["user"]["user_id"])})
+    kinds = ["task_booked", "task_requested", "task_request", "task_declined", "task_assigned", "task_helper_left", "task_started", "task_done",
+             "task_completed", "task_cancelled", "task_expired", "task_code_reset", "task_paid", "task_disputed", "task_cancelled_helper"]
+    for k in kinds:
+        subject, text, _ = notices.render(k, {"task_id": str(uuid.uuid4()), "title": "Errands", "amount_paise": 100, "pay": "direct"}, user)
+        assert "wallet" not in (subject + text).lower() and "held" not in text.lower(), (k, text)
+
+
+def test_hospital_visit_is_one_price_for_up_to_four_hours(clients):
+    b, a = clients["booking_service"], _admin(clients)
+    item = next(s for s in b.get("/service-catalogue").json()["services"] if s["slug"] == "hospital_visit")
+    assert (item["price_type"], item["price_paise"], item["duration_minutes"], item["needs_badge"]) == ("fixed", 129900, 240, True)
+    cust = _customer(clients, "db-hosp@test.in")
+    order = {**ORDER, "service_slug": "hospital_visit"}
+    plain = _helper(clients, "db-nocare@test.in", ["hospital_visit"], a)
+    r = b.post("/tasks", headers=H(cust), json={**order, "helper_id": plain["user"]["user_id"]})
+    assert r.status_code == 409   # not cleared for care work
+    hp = _helper(clients, "db-hosphelper@test.in", ["hospital_visit"], a, badges=["hospital_visit"])
+    t = b.post("/tasks", headers=H(cust), json={**order, "helper_id": hp["user"]["user_id"]}).json()
+    assert t["amount_paise"] == 129900 and t["hours"] is None and t["duration_minutes"] == 240   # hours sent are ignored
+    job = b.get("/tasks/jobs/open", headers=H(hp)).json()["jobs"][0]
+    assert job["duration_minutes"] == 240 and job["my_share_paise"] == 129900 and job["address"] is None
+    assert b.post(f"/tasks/{t['task_id']}/take", headers=H(hp)).status_code == 200
+    _start_now(t["task_id"])
+    otp = b.get(f"/tasks/{t['task_id']}", headers=H(cust)).json()["helpers"][0]["start_otp"]
+    assert b.post(f"/tasks/{t['task_id']}/start", headers=H(hp), json={"otp": otp}).status_code == 200
+    assert b.post(f"/tasks/{t['task_id']}/finish", headers=H(hp), json={"note": "Seen by the doctor, medicines bought."}).status_code == 200
+    assert b.post(f"/tasks/{t['task_id']}/confirm", headers=H(cust)).json()["status"] == "completed"

@@ -1,22 +1,57 @@
-// Customers: pick a service and a helper (each has their own price and rating), book (the price is held in the wallet), follow the task, share the start code,
-// confirm the job (only then the helper is paid), rate the helper.
+// Customers: pick a service, who it is for (themselves or, say, a parent) and a helper (each has their own price and
+// rating), book, follow the task, share the start code, confirm the job, rate the helper.
+// Online payment on (Admin → Features): the price is held in the wallet and paid when the job is confirmed.
+// Off: nothing is paid when booking; the customer pays the helper directly after the job (task.pay_mode 'direct').
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { get, post } from '@shared/api.js'
-import { indiaDay, rupees, when } from '@shared/format.js'
+import { del, get, getAuth, post, put, setAuth } from '@shared/api.js'
+import { Choices, useAuth } from '@shared/auth.jsx'
+import { payOnline } from '@shared/brand.js'
+import { howLong, indiaDay, phoneText, rupees, when } from '@shared/format.js'
 import { PincodeInput } from '@shared/pincode.jsx'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
 import { RechargeModal } from '../Wallet.jsx'
+import { Alerts, Checks, DAYS, partOn, Photos, SosButton, Wellbeing } from './Care.jsx'
 import { CATEGORY_ICONS } from './content.js'
 import { priceLine, ServiceCard, useCatalogue } from './HelperSite.jsx'
 import './helpers.css'
 
 export const TASK_STATUS = {
-  open: 'Looking for a helper', assigned: 'Helper on the way', in_progress: 'In progress', done: 'Done: please confirm',
+  open: 'Looking for a helper', assigned: 'Helper confirmed', in_progress: 'In progress', done: 'Done: please confirm',
   completed: 'Completed', cancelled: 'Cancelled', expired: 'No helper was free', disputed: 'Problem reported',
 }
 
 export function Status({ s, asked }) { return <span className={`tk-status ${s}`}>{asked && s === 'open' ? 'Waiting for the helper' : asked && s === 'expired' ? 'No answer in time' : TASK_STATUS[s] || s}</span> }
+
+// a number to tap and call
+export function CallLink({ name, phone }) { return <a className="tk-call" href={`tel:${phone}`}>📞 Call {name} · {phoneText(phone)}</a> }
+
+export function PhoneField({ value, onChange, hint, label = 'Your mobile number', required = true }) {
+  return (
+    <label>{label}<input type="tel" autoComplete="off" required={required} maxLength={25} value={value} onChange={(e) => onChange(e.target.value)} placeholder="98765 43210" />
+      {hint && <span className="small muted">{hint}</span>}</label>
+  )
+}
+
+export async function savePhone(phone) {
+  const u = await put('/auth/me/phone', { phone })
+  const a = getAuth()
+  if (a) setAuth({ ...a, user: { ...a.user, ...u } })
+}
+
+// who the visit is for, when it isn't the customer: on the booking, on the helper's job and in Admin
+export function VisitFor({ p }) {
+  if (!p) return null
+  return (
+    <div className="card stack">
+      <b>Visiting {p.name}{p.relation && <span className="muted"> ({p.relation})</span>}</b>
+      {p.language && <p style={{ margin: 0 }}>Speaks {p.language}</p>}
+      {p.notes && <p style={{ margin: 0 }}><b>Good to know:</b> {p.notes}</p>}
+      {p.phone && <CallLink name={p.name} phone={p.phone} />}
+      {p.emergency_phone && <CallLink name={`${p.emergency_name || 'family'} in an emergency`} phone={p.emergency_phone} />}
+    </div>
+  )
+}
 
 const unrated = (t) => t.status === 'completed' && t.helpers.some((h) => h.my_rating == null)
 
@@ -30,7 +65,7 @@ export function BookHome() {
   return (
     <div className="stack">
       {rate && <Link to={`/my-tasks/${rate.task_id}`} className="card tk-card"><b>★ How was {rate.service_name}?</b> <span className="muted">Rate {rate.helpers.find((h) => h.my_rating == null).name}. It takes a few seconds and helps others choose.</span></Link>}
-      <div className="tk-head"><h1 style={{ margin: 0 }}>What do you need help with?</h1><Link to="/my-tasks"><button className="ghost">My tasks</button></Link></div>
+      <div className="tk-head"><h1 style={{ margin: 0 }}>What do you need help with?</h1><Link to="/my-tasks"><button className="ghost">My bookings</button></Link></div>
       {Object.entries(cat.categories).map(([key, name]) => {
         const list = cat.services.filter((s) => s.category === key)
         if (!list.length) return null
@@ -51,7 +86,7 @@ function PickHelper({ item, pincode, picked, wanted, onPick }) {
   if (err) return <Err>{err}</Err>
   if (!rows) return <Loading />
   if (!rows.length) {
-    return <p className="small" style={{ margin: 0 }}>No helper near this pincode offers this yet. You can still book at the standard price: if nobody takes it by the start time, the full amount comes back.</p>
+    return <p className="small" style={{ margin: 0 }}>No helper near this pincode offers this yet. You can still book at the standard price and we'll ask helpers who can do it. {payOnline() ? 'If nobody takes it by the start time, the full amount comes back.' : "If nobody takes it by the start time, the booking is cancelled and you pay nothing."}</p>
   }
   return (
     <fieldset className="tk-pick">
@@ -64,12 +99,48 @@ function PickHelper({ item, pincode, picked, wanted, onPick }) {
           <span className="tk-pick-main">
             <b>{h.name}</b>
             <span className="small muted">{h.rating ? <><span className="hm-stars">★ {h.rating}</span> ({h.ratings})</> : 'New'} · {h.tasks_done} jobs done{h.selfie_verified ? ' · Selfie verified' : ''}</span>
+            {h.checks?.length > 0 && <span className="tk-trust"><Checks list={h.checks} /></span>}
             {h.about && <span className="small muted">{h.about}</span>}
           </span>
           <b className="tk-pick-price">{rupees(h.price_paise)}{h.price_type === 'hourly' && <span className="small muted">/hour</span>}</b>
         </label>
       ))}
     </fieldset>
+  )
+}
+
+const NEW_PERSON = { name: '', relation: '', phone: '', language: '', notes: '', emergency_name: '', emergency_phone: '' }
+const PERSON_KEYS = Object.keys(NEW_PERSON)
+const PLACE_KEYS = ['address', 'area', 'landmark', 'pincode']
+const RELATIONS = ['Mother', 'Father', 'Mother-in-law', 'Father-in-law', 'Grandparent', 'Relative', 'Friend', 'Neighbour']
+
+// "Who is it for?": the customer, someone they booked for before, or someone new
+function WhoFor({ people, who, person, onWho, onPerson, onRemove }) {
+  const set = (k) => (e) => onPerson({ ...person, [k]: e.target.value })
+  const name = person.name.trim() || 'them'
+  return (
+    <div className="stack">
+      <Choices label="Who is it for?" name="who" value={who} onChange={onWho}
+        options={[['me', 'Me', '🙋'], ...people.map((p) => [p.person_id, p.name, '🧓']), ['new', people.length ? 'Someone new' : 'Someone else, like a parent', '➕']]} />
+      {who !== 'me' && (
+        <div className="card stack tk-person">
+          <div className="hm-two">
+            <label>Their name<input required maxLength={60} value={person.name} onChange={set('name')} /></label>
+            <label>They are your<input list="relations" maxLength={30} value={person.relation} onChange={set('relation')} placeholder="Mother, father…" /></label>
+            <PhoneField label="Their phone (optional)" required={false} value={person.phone} onChange={(phone) => onPerson({ ...person, phone })} />
+            <label>Language they speak<input maxLength={60} value={person.language} onChange={set('language')} placeholder="Hindi, Punjabi…" /></label>
+          </div>
+          <datalist id="relations">{RELATIONS.map((r) => <option key={r} value={r} />)}</datalist>
+          <label>Anything the helper should know? (optional)<textarea rows={2} maxLength={600} value={person.notes} onChange={set('notes')} placeholder="Hard of hearing, uses a walking stick, likes to talk about cricket…" /></label>
+          <div className="hm-two">
+            <label>Emergency contact (optional)<input maxLength={60} value={person.emergency_name} onChange={set('emergency_name')} placeholder="Name" /></label>
+            <PhoneField label="Emergency phone (optional)" required={false} value={person.emergency_phone} onChange={(emergency_phone) => onPerson({ ...person, emergency_phone })} />
+          </div>
+          <p className="small muted" style={{ margin: 0 }}>Please tell {name} you're sharing this. Only the helper who accepts sees it, until the job is over. We save it for your next booking.
+            {who !== 'new' && <> <button type="button" className="tk-link" onClick={onRemove}>Remove {name} from my list</button></>}</p>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -82,30 +153,70 @@ export function BookTask() {
   const { slug } = useParams()
   const nav = useNavigate()
   const [cat, err] = useCatalogue()
-  const [wallet, , reloadWallet] = useLoad(() => get('/wallet/me'))
+  const { user } = useAuth()
+  const online = payOnline()
+  const [wallet, , reloadWallet] = useLoad(() => (online ? get('/wallet/me') : Promise.resolve(null)))
+  const [people, peopleErr, reloadPeople] = useLoad(() => get('/tasks/people'))
+  const [who, setWhoState] = useState(null)   // 'me', 'new' or a saved person's id
+  const [person, setPerson] = useState(NEW_PERSON)
+  const [phone, setPhone] = useState(phoneText(user?.phone))
   const item = cat?.services.find((s) => s.slug === slug)
   const [f, setF] = useState({ day: indiaDay(1), start: '10:00', hours: 0, helpers: 1, details: '', address: '', area: '', landmark: '', pincode: '', company_name: '', gstin: '' })
+  const [photosOk, setPhotosOk] = useState(false)
+  const [weekly, setWeekly] = useState(false)   // regular visits: the same helper on the same weekdays
+  const [days, setDays] = useState([])
   const [topUp, setTopUp] = useState(null)
   const [params] = useSearchParams()
   const [pick, setPick] = useState(null)   // a helper, 'any' when nobody near offers it, or null
   const act = useAction()
-  if (err) return <Err>{err}</Err>
-  if (!cat) return <Loading />
+  // choosing a person fills in their address; care visits start with the person booked for last time
+  const setWho = (id, list = people) => {
+    const saved = list.find((p) => p.person_id === id)
+    const from = saved || {}
+    setWhoState(id)
+    setPerson(saved ? Object.fromEntries(PERSON_KEYS.map((k) => [k, k.endsWith('phone') ? phoneText(saved[k]) : saved[k] || ''])) : NEW_PERSON)
+    const place = Object.fromEntries(PLACE_KEYS.map((k) => [k, from[k] || '']))
+    if (id === 'me') { place.address = user?.address_line || ''; place.pincode = user?.pincode || '' }
+    if (place.pincode !== f.pincode) setPick(null)
+    setF((x) => ({ ...x, ...place }))
+  }
+  useEffect(() => {
+    if (!people || !item || who) return
+    setWho(item.category !== 'care' ? 'me' : people.length ? people[people.length - 1].person_id : 'new', people)
+  }, [people, item])   // eslint-disable-line react-hooks/exhaustive-deps
+  if (err || peopleErr) return <Err>{err || peopleErr}</Err>
+  if (!cat || !people) return <Loading />
   if (!item) return <p>This service isn't available. <Link to="/">See all services</Link></p>
   const hours = Math.max(f.hours || item.min_hours || 1, item.min_hours || 1)
   const helpers = item.for_business ? f.helpers : 1
   const choose = !item.for_business
   const priced = choose && pick?.price_paise ? { ...item, price_paise: pick.price_paise } : item
-  const ready = !choose || !!pick
+  const canRepeat = choose && !online && partOn('visit_plans')
+  const repeat = canRepeat && weekly
+  const ready = !choose || (repeat ? !!pick?.helper_id && days.length > 0 : !!pick)
   const total = money(priced, hours, helpers)
   const set = (k) => (e) => setF({ ...f, [k]: e.target ? e.target.value : e })
   const setPin = (pincode) => { if (pincode !== f.pincode) setPick(null); setF({ ...f, pincode }) }
   const submit = (e) => {
     e.preventDefault()
     if (!ready) return
-    if (wallet && wallet.available_paise < total) { setTopUp(total - wallet.available_paise); return }
+    if (online && wallet && wallet.available_paise < total) { setTopUp(total - wallet.available_paise); return }
     act.run(async () => {
-      const t = await post('/tasks', { ...f, hours, helpers, service_slug: slug, unit_price_paise: priced.price_paise, helper_id: pick?.helper_id || null })
+      if (phone !== phoneText(user?.phone)) await savePhone(phone)
+      let personId = null
+      if (!item.for_business && who !== 'me') {
+        const details = { ...person, ...Object.fromEntries(PLACE_KEYS.map((k) => [k, f[k]])) }
+        const saved = who === 'new' ? await post('/tasks/people', details) : await put(`/tasks/people/${who}`, details)
+        personId = saved.person_id
+        if (who === 'new') { setWhoState(personId); reloadPeople() }   // if the booking fails, don't save them twice
+      }
+      if (repeat) {
+        const { address, area, landmark, pincode, details, start } = f
+        await post('/tasks/plans', { service_slug: slug, helper_id: pick.helper_id, person_id: personId, weekdays: days, start, hours, starts_on: f.day, details, address, area, landmark, pincode, photos_ok: photosOk, unit_price_paise: priced.price_paise })
+        nav('/regular-visits')
+        return
+      }
+      const t = await post('/tasks', { ...f, photos_ok: photosOk, person_id: personId, hours, helpers, service_slug: slug, unit_price_paise: priced.price_paise, helper_id: pick?.helper_id || null })
       nav(`/my-tasks/${t.task_id}`)
     })
   }
@@ -117,8 +228,13 @@ export function BookTask() {
       <h1 style={{ margin: 0 }}>{item.name}</h1>
       <p className="muted" style={{ margin: 0 }}>{item.description} <b>{priceLine(item)}</b></p>
       {item.needs_badge && <p className="small muted" style={{ margin: 0 }}>🛡️ Only helpers our team has cleared for care work can take this task.</p>}
+      {!item.for_business && who && <WhoFor people={people} who={who} person={person} onWho={setWho} onPerson={setPerson}
+        onRemove={() => window.confirm(`Remove ${person.name} from your list? Bookings already made stay as they are.`) && act.run(async () => { await del(`/tasks/people/${who}`); setWho('new'); reloadPeople() })} />}
+      {canRepeat && <Choices label="How often?" name="often" value={weekly ? 'weekly' : 'once'} onChange={(v) => { setWeekly(v === 'weekly'); if (!days.length) setDays([(new Date(f.day).getUTCDay() + 6) % 7]) }}
+        options={[['once', 'Just once', '1️⃣'], ['weekly', 'Every week, same helper', '🔁']]} />}
+      {repeat && <div className="tk-days" role="group" aria-label="Days of the week">{DAYS.map((d, i) => <button key={d} type="button" aria-pressed={days.includes(i)} className={days.includes(i) ? 'chip on' : 'chip'} onClick={() => setDays(days.includes(i) ? days.filter((x) => x !== i) : [...days, i])}>{d}</button>)}</div>}
       <div className="row">
-        <label>Day<input type="date" required min={indiaDay(0)} max={indiaDay(cat.max_days_ahead)} value={f.day} onChange={set('day')} /></label>
+        <label>{repeat ? 'Starting from' : 'Day'}<input type="date" required min={indiaDay(0)} max={indiaDay(cat.max_days_ahead)} value={f.day} onChange={set('day')} /></label>
         <label>Start<select value={f.start} onChange={set('start')}>{times.map((t) => <option key={t}>{t}</option>)}</select></label>
         {item.price_type === 'hourly' && (
           <label>Hours<select value={hours} onChange={(e) => setF({ ...f, hours: +e.target.value })}>
@@ -127,13 +243,16 @@ export function BookTask() {
         )}
         {item.for_business && <label>Helpers<input type="number" min={1} max={25} value={f.helpers} onChange={(e) => setF({ ...f, helpers: Math.max(1, Math.min(25, +e.target.value || 1)) })} style={{ width: 90 }} /></label>}
       </div>
-      <label>What should the helper do?<textarea rows={3} maxLength={1000} value={f.details} onChange={set('details')} placeholder="The more you tell, the better the help. Don't share phone numbers here; use the chat after a helper takes the task." /></label>
-      <label>Address<input required minLength={5} maxLength={300} value={f.address} onChange={set('address')} placeholder="House / flat, building, street" /></label>
+      <label>What should the helper do?<textarea rows={3} maxLength={1000} value={f.details} onChange={set('details')} placeholder={`${slug === 'hospital_visit' ? 'Hospital or clinic, department and appointment time. ' : ''}The more you tell, the better the help. Don't put phone numbers here; the helper gets yours after accepting.`} /></label>
+      <label>{who === 'me' || item.for_business ? 'Address' : 'Their address'}<input required minLength={5} maxLength={300} value={f.address} onChange={set('address')} placeholder="House / flat, building, street" /></label>
       <div className="row">
         <label>Area<input maxLength={120} value={f.area} onChange={set('area')} placeholder="Sector / locality" /></label>
         <label>Landmark<input maxLength={120} value={f.landmark} onChange={set('landmark')} /></label>
         <PincodeInput required value={f.pincode} onChange={setPin} />
       </div>
+      {!item.for_business && partOn('visit_photos') && <label className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}><input type="checkbox" checked={photosOk} onChange={(e) => setPhotosOk(e.target.checked)} style={{ marginTop: '.2rem' }} />
+        <span>Send me photos from the visit<span className="small muted" style={{ display: 'block', fontWeight: 400 }}>{who === 'me' ? 'Only you and our team can see them.' : `Please ask ${person.name.trim() || 'them'} first. Only you, family you share the visits with and our team can see them.`}</span></span></label>}
+      <PhoneField value={phone} onChange={setPhone} hint="The helper sees it only after accepting, so they can call you on the day." />
       {choose && <PickHelper item={item} pincode={f.pincode} picked={pick} wanted={params.get('helper')} onPick={setPick} />}
       {item.for_business && (
         <div className="row">
@@ -144,11 +263,13 @@ export function BookTask() {
       {ready && <div className="card" style={{ background: 'var(--bg)' }}>
         <div className="tk-price">
           <span>{item.price_type === 'hourly' ? `${rupees(priced.price_paise)} × ${hours} h${helpers > 1 ? ` × ${helpers} helpers` : ''}` : `${rupees(priced.price_paise)}${helpers > 1 ? ` × ${helpers}` : ''}`}</span><b>{rupees(total)}</b>
-          <span className="small muted">Your wallet</span><span className="small muted">{wallet ? rupees(wallet.available_paise) : '…'}</span>
+          {online && <><span className="small muted">Your wallet</span><span className="small muted">{wallet ? rupees(wallet.available_paise) : '…'}</span></>}
         </div>
-        <p className="small muted" style={{ margin: '.6rem 0 0' }}>The amount is <b>held</b> in your wallet, not paid. The helper is paid only after the job is done and you confirm it. Free cancellation until {cat.cancel_free_hours} hours before the start, or any time before the helper accepts. {pick?.name ? `${pick.name} has 24 hours to accept, or until the start if that is sooner. If ${pick.name} can't do it, the full amount comes back.` : 'If no helper takes it, the full amount comes back.'}</p>
+        {repeat && <p className="small muted" style={{ margin: '.6rem 0 0' }}><b>For each visit, {days.length} a week.</b> Nothing to pay now: pay {pick.name} after each visit by UPI or cash. {pick.name} has 24 hours to accept. You can skip a visit, pause or end at any time.</p>}
+        {!online && !repeat && <p className="small muted" style={{ margin: '.6rem 0 0' }}><b>Nothing to pay now.</b> Pay {pick?.name || 'the helper'} {rupees(total)} by UPI or cash after the job is done. {pick?.name ? `${pick.name} has 24 hours to accept, or until the start if that is sooner.` : "We'll tell you as soon as a helper takes it."} Cancelling is free until the job starts.</p>}
+        {online && <p className="small muted" style={{ margin: '.6rem 0 0' }}>The amount is <b>held</b> in your wallet, not paid. The helper is paid only after the job is done and you confirm it. Free cancellation until {cat.cancel_free_hours} hours before the start, or any time before the helper accepts. {pick?.name ? `${pick.name} has 24 hours to accept, or until the start if that is sooner. If ${pick.name} can't do it, the full amount comes back.` : 'If no helper takes it, the full amount comes back.'}</p>}
       </div>}
-      <button disabled={act.busy || !ready}>{act.busy ? 'Booking…' : !ready ? 'Choose a helper to book' : pick?.name ? `Book ${pick.name} for ${rupees(total)}` : `Book for ${rupees(total)}`}</button>
+      <button disabled={act.busy || !ready}>{act.busy ? 'Booking…' : !ready ? (repeat && !days.length ? 'Choose the days' : 'Choose a helper to book') : repeat ? `Ask ${pick.name} to come every week` : pick?.name ? `Book ${pick.name} for ${rupees(total)}` : `Book for ${rupees(total)}`}</button>
       <Err>{act.error}</Err>
       {topUp && (
         <RechargeModal title={`Add ${rupees(topUp)} to book`} amounts={[topUp]}
@@ -165,12 +286,12 @@ export function MyTasks() {
   if (!rows) return <Loading />
   return (
     <div className="stack">
-      <div className="tk-head"><h1 style={{ margin: 0 }}>My tasks</h1><Link to="/"><button>Book a helper</button></Link></div>
-      {!rows.length && <p className="muted">No tasks yet. <Link to="/">Book your first helper →</Link></p>}
+      <div className="tk-head"><h1 style={{ margin: 0 }}>My bookings</h1><Link to="/"><button>Book a helper</button></Link></div>
+      {!rows.length && <p className="muted">No bookings yet. <Link to="/">Book your first helper →</Link></p>}
       {rows.map((t) => (
         <Link key={t.task_id} to={`/my-tasks/${t.task_id}`} className="card tk-card">
           <div className="spread"><b>{t.service_name}</b><Status s={t.status} asked={t.chosen_name} /></div>
-          <div className="small muted">{when(t.starts_at)} · {t.area || t.city} · {rupees(t.amount_paise)}{t.kind === 'shift' && ` · ${t.helpers_needed} helpers`}{t.chosen_name && ` · ${t.chosen_name}`}</div>
+          <div className="small muted">{when(t.starts_at)} · {t.area || t.city} · {rupees(t.amount_paise)}{t.kind === 'shift' && ` · ${t.helpers_needed} helpers`}{t.chosen_name && ` · ${t.chosen_name}`}{t.visit_for && ` · for ${t.visit_for.name}`}</div>
           {unrated(t) && <b className="small ok">★ Rate your helper</b>}
         </Link>
       ))}
@@ -187,25 +308,31 @@ export function TaskDetail() {
   if (err) return <Err>{err}</Err>
   if (!t) return <Loading />
   const run = (fn) => act.run(async () => { await fn(); setAsk(null); setText(''); reload() })
+  const direct = t.pay_mode === 'direct'
+  const late = t.status === 'assigned' && new Date(t.starts_at) < Date.now()
   const hrsLeft = (new Date(t.starts_at) - Date.now()) / 3600000
   return (
     <div className="stack" style={{ maxWidth: 720 }}>
-      <Link to="/my-tasks" className="small">← My tasks</Link>
+      <Link to="/my-tasks" className="small">← My bookings</Link>
       <div className="card stack">
         <div className="spread"><h1 style={{ margin: 0 }}>{t.service_name}</h1><Status s={t.status} asked={t.chosen_name} /></div>
-        <p style={{ margin: 0 }}>{when(t.starts_at)}{t.hours ? ` · ${t.hours} h` : ''}{t.kind === 'shift' ? ` · ${t.helpers_needed} helpers` : ''}</p>
+        <p style={{ margin: 0 }}>{when(t.starts_at)}{t.hours ? ` · ${t.hours} h` : t.duration_minutes ? ` · ${howLong(t.duration_minutes)}` : ''}{t.kind === 'shift' ? ` · ${t.helpers_needed} helpers` : ''}</p>
         <p className="muted" style={{ margin: 0 }}>{[t.address, t.area, t.landmark, t.city, t.pincode].filter(Boolean).join(', ')}</p>
         {t.details && <p style={{ margin: 0 }}>{t.details}</p>}
         <div className="tk-price">
-          <span>Price (held in your wallet until you confirm)</span><b>{rupees(t.amount_paise)}</b>
+          <span>{direct ? 'Pay the helper after the job' : 'Price (held in your wallet until you confirm)'}</span><b>{rupees(t.amount_paise)}</b>
           {t.refund_paise > 0 && <><span>Returned to your wallet</span><b>{rupees(t.refund_paise)}</b></>}
         </div>
         {t.company_name && <p className="small muted" style={{ margin: 0 }}>{t.company_name}{t.gstin && ` · GSTIN ${t.gstin}`}</p>}
       </div>
 
-      {t.status === 'open' && t.chosen_name && <div className="card"><b>Waiting for {t.chosen_name} to accept…</b><p className="small muted" style={{ marginBottom: 0 }}>{t.chosen_name} has until {when(t.respond_by)}. If they decline or don't answer, the full amount comes back to your wallet.</p></div>}
+      <Alerts list={t.alerts} />
+      <VisitFor p={t.visit_for} />
+      {t.plan_id && <p className="small muted" style={{ margin: 0 }}>🔁 Part of your <Link to="/regular-visits">regular visits</Link>.</p>}
+      {late && direct && <div className="card"><b>Has your helper arrived?</b><p className="small muted" style={{ marginBottom: 0 }}>Give them the start code below. If nobody came, call them or cancel the booking: you pay nothing.</p></div>}
+      {t.status === 'open' && t.chosen_name && <div className="card"><b>Waiting for {t.chosen_name} to accept…</b><p className="small muted" style={{ marginBottom: 0 }}>{t.chosen_name} has until {when(t.respond_by)}. {direct ? "If they decline or don't answer, you pay nothing and can pick someone else." : "If they decline or don't answer, the full amount comes back to your wallet."}</p></div>}
       {['cancelled', 'expired'].includes(t.status) && t.chosen_name && !t.helpers.length && <div className="card"><b>Need someone else?</b> <Link to={`/book/${t.service_slug}`}>Pick another helper →</Link></div>}
-      {t.status === 'open' && !t.chosen_name && <div className="card"><b>Finding a helper near you…</b><p className="small muted" style={{ marginBottom: 0 }}>We'll tell you as soon as a verified helper takes it{t.slots_left < t.helpers_needed ? ` (${t.helpers_needed - t.slots_left} of ${t.helpers_needed} places filled)` : ''}. If nobody takes it by the start time, the full amount comes back to your wallet.</p></div>}
+      {t.status === 'open' && !t.chosen_name && <div className="card"><b>Finding a helper near you…</b><p className="small muted" style={{ marginBottom: 0 }}>We'll tell you as soon as a verified helper takes it{t.slots_left < t.helpers_needed ? ` (${t.helpers_needed - t.slots_left} of ${t.helpers_needed} places filled)` : ''}. {direct ? 'If nobody takes it by the start time, the booking is cancelled and you pay nothing.' : 'If nobody takes it by the start time, the full amount comes back to your wallet.'}</p></div>}
 
       {t.helpers.map((h) => (
         <div key={h.helper_id} className="card stack">
@@ -217,36 +344,42 @@ export function TaskDetail() {
             <span>{h.tasks_done} tasks done</span>
             {h.college && <span>🎓 {h.college}</span>}
             {h.badges?.length > 0 && <span>Care-cleared</span>}
+            <Checks list={h.checks} />
           </div>
-          {h.start_otp && <div><span className="small muted">Start code: read it out when {h.name} arrives</span><div className="tk-otp">{h.start_otp}</div></div>}
+          {h.phone && <CallLink name={h.name} phone={h.phone} />}
+          {h.start_otp && <div><span className="small muted">Start code: read it out when {h.name} arrives{t.visit_for ? `, or tell ${t.visit_for.name} the code` : ''}</span><div className="tk-otp">{h.start_otp}</div></div>}
           {h.finish_note && <p style={{ margin: 0 }}><b>Report:</b> {h.finish_note}</p>}
+          <Wellbeing w={h.wellbeing} />
           {t.status === 'completed' && (h.my_rating != null ? <p className="small muted" style={{ margin: 0 }}>You gave {h.name} {h.my_rating} ★. Thank you!</p> : <RateHelper taskId={id} h={h} onDone={reload} />)}
         </div>
       ))}
 
+      {t.photos.length > 0 && <div className="card stack"><b>Photos from the visit</b><Photos list={t.photos} onRemove={(p) => run(() => del(`/tasks/${id}/photos/${p.photo_id}`))} /></div>}
+
       {t.status === 'done' && (
         <div className="card stack">
           <b>Is the job done?</b>
-          <p className="small muted" style={{ margin: 0 }}>Confirm to pay the helper. If you don't, it confirms by itself 24 hours after the helper finished. Not happy? Report a problem and we hold the payment while we look into it.</p>
+          <p className="small muted" style={{ margin: 0 }}>{direct ? `Pay the helper ${rupees(t.amount_paise)} by UPI or cash, then confirm. If you don't, it confirms by itself 24 hours after the helper finished. Not happy? Report a problem and our team will call you.` : "Confirm to pay the helper. If you don't, it confirms by itself 24 hours after the helper finished. Not happy? Report a problem and we hold the payment while we look into it."}</p>
           <div className="row">
-            <button disabled={act.busy} onClick={() => run(() => post(`/tasks/${id}/confirm`))}>Yes, confirm and pay</button>
+            <button disabled={act.busy} onClick={() => run(() => post(`/tasks/${id}/confirm`))}>{direct ? 'Yes, the job is done' : 'Yes, confirm and pay'}</button>
             <button className="ghost" onClick={() => setAsk('dispute')}>Report a problem</button>
           </div>
         </div>
       )}
       <div className="row">
+        {t.helpers.length > 0 && ['assigned', 'in_progress'].includes(t.status) && <SosButton taskId={id} onSent={reload} />}
         {t.helpers.length > 0 && <Link to="/chats"><button className="ghost">Chat with your helper</button></Link>}
-        {['open', 'assigned'].includes(t.status) && <button className="ghost" onClick={() => setAsk('cancel')}>Cancel task</button>}
+        {['open', 'assigned'].includes(t.status) && <button className="ghost" onClick={() => setAsk('cancel')}>Cancel booking</button>}
         {['assigned', 'in_progress'].includes(t.status) && <button className="ghost" onClick={() => setAsk('dispute')}>Report a problem</button>}
       </div>
       <Err>{act.error}</Err>
 
       {ask === 'cancel' && (
-        <Modal title="Cancel this task?" onClose={() => setAsk(null)}>
+        <Modal title="Cancel this booking?" onClose={() => setAsk(null)}>
           <div className="stack">
-            <p style={{ margin: 0 }}>{t.status === 'open' || hrsLeft >= 24 ? `The full ${rupees(t.amount_paise)} comes back to your wallet.` : 'It\'s less than 24 hours to the start and a helper has kept the time free, so half comes back to your wallet and the helper gets a share of the rest.'}</p>
+            <p style={{ margin: 0 }}>{direct ? "You haven't paid anything, so there is nothing to refund. We'll tell the helper." : t.status === 'open' || hrsLeft >= 24 ? `The full ${rupees(t.amount_paise)} comes back to your wallet.` : 'It\'s less than 24 hours to the start and a helper has kept the time free, so half comes back to your wallet and the helper gets a share of the rest.'}</p>
             <label>Reason (optional)<input maxLength={300} value={text} onChange={(e) => setText(e.target.value)} /></label>
-            <button disabled={act.busy} onClick={() => run(() => post(`/tasks/${id}/cancel`, { reason: text }))}>Cancel the task</button>
+            <button disabled={act.busy} onClick={() => run(() => post(`/tasks/${id}/cancel`, { reason: text }))}>Cancel the booking</button>
             <Err>{act.error}</Err>
           </div>
         </Modal>
@@ -254,7 +387,7 @@ export function TaskDetail() {
       {ask === 'dispute' && (
         <Modal title="Report a problem" onClose={() => setAsk(null)}>
           <div className="stack">
-            <p style={{ margin: 0 }}>The payment stays on hold while our team looks into it. We'll contact you and the helper.</p>
+            <p style={{ margin: 0 }}>{direct ? 'Our team will look into it and contact you and the helper.' : "The payment stays on hold while our team looks into it. We'll contact you and the helper."}</p>
             <label>What went wrong?<textarea rows={3} maxLength={300} required value={text} onChange={(e) => setText(e.target.value)} /></label>
             <button disabled={act.busy || !text.trim()} onClick={() => run(() => post(`/tasks/${id}/dispute`, { reason: text }))}>Send to support</button>
             <p className="small muted" style={{ margin: 0 }}>In danger? Call 112.</p>

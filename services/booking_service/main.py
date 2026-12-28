@@ -21,7 +21,9 @@ from common.web import create_app, jsonable, new_id, now, time_id
 app = create_app("booking-service")
 
 from . import tasks as _tasks   # noqa: E402  the helper marketplace (verified helpers for everyday tasks)
-app.include_router(_tasks.router)
+from . import checks as _checks, family as _family, plans as _plans, visits as _visits   # noqa: E402
+for _r in (_checks, _plans, _family, _visits, _tasks):   # /tasks/plans and /tasks/family come before /tasks/{task_id}
+    app.include_router(_r.router)
 
 
 @app.on_event("startup")
@@ -67,6 +69,9 @@ def _expiry_loop():
                 for key, r in sites.each(_tasks.sweep).items():
                     if r and any(r.values()):
                         logging.getLogger("booking").info("%s tasks: %s", key, r)
+                for key, r in sites.each(_plans.sweep).items():
+                    if r and any(r.values()):
+                        logging.getLogger("booking").info("%s plans: %s", key, r)
             except Exception:
                 logging.getLogger("booking").exception("expiring booking requests failed")
     threading.Thread(target=run, daemon=True).start()
@@ -958,6 +963,13 @@ def internal_open_bookings(user_id: uuid.UUID):
             if b and _expire_if_due(b)["status"] in OPEN_STATUSES:
                 n += 1
     return {"open": n + _tasks.open_tasks_for(user_id)}
+
+
+@app.post("/internal/account/{user_id}/erase", dependencies=[Depends(require_internal)])
+def internal_erase_account(user_id: uuid.UUID):
+    """An admin deleted the account for good: remove the people they booked for, with their phones and health notes."""
+    _tasks.erase_people(user_id)
+    return {"ok": True}
 
 
 @app.post("/internal/account/{user_id}/close", dependencies=[Depends(require_internal)])

@@ -4,10 +4,21 @@ import { PHOTO as P } from '@shared/site/photos.js'
 
 export const CATEGORY_ICONS = { home: '🛒', care: '🤝', pets: '🐾', events: '🎉', tech: '💻', business: '🏢' }
 export const SERVICE_ICONS = {
-  errands: '🛒', home_setup: '📦', gift_wrapping: '🎁', elder_company: '🧓', kids_activities: '🧸', dog_walk: '🐕',
+  errands: '🛒', home_setup: '📦', gift_wrapping: '🎁', elder_company: '🧓', hospital_visit: '🏥', elder_outing: '🛕', pension_bank: '🏦', kids_activities: '🧸', dog_walk: '🐕',
   pet_sitting: '🐈', event_help: '🎉', event_photos: '📸', tech_setup: '📱', research_typing: '⌨️',
   shopping_helper: '🛍️', personal_shopper: '👗', wedding_shopping: '💍', biz_promoters: '📣',
   biz_event_staff: '🎪', biz_sales: '🛍️', biz_warehouse: '📦', biz_office: '📞',
+}
+
+// Each page's text can carry `direct`: the lines that replace it while online payment is off (the customer pays the
+// helper after the job). Lists are changed item by item: { stats: { 1: [...] } } replaces the second one.
+export function forPayMode(text, online) {
+  if (online || !text.direct) return text
+  const out = { ...text }
+  for (const [k, v] of Object.entries(text.direct)) {
+    out[k] = Array.isArray(text[k]) ? text[k].map((x, i) => v[i] || x) : v
+  }
+  return out
 }
 
 export const helperHome = {
@@ -58,12 +69,31 @@ export const helperHome = {
     ['Who sets the price?', 'Each helper sets their own charge, and you see it before you book. Once you\'ve booked, that price doesn\'t change.'],
     ['What if the helper can\'t do it?', 'They have 24 hours to accept, or until the start if that is sooner. If they decline, don\'t answer or can\'t come, the full amount comes back to your wallet and you can pick someone else.'],
     ['Can I cancel?', 'Yes. It\'s free until 24 hours before the start, or any time before the helper accepts. After that, half comes back to you and the helper gets a share for keeping the time free.'],
-    ['Is my address safe?', 'Helpers see only your area until they accept. Phone numbers stay hidden in the chat until you both choose to share them.'],
+    ['Is my address safe?', 'Helpers see only your area until they accept. After that they see your address and phone number, so they can find you and call on the day.'],
     ['How do helpers get paid?', 'Their share (the price minus our platform fee) goes to their wallet when the job is confirmed. They withdraw it to their bank account whenever they like.'],
     ['Something went wrong. What now?', 'Use "Report a problem" on the booking. The payment stays on hold while our team looks into it and decides on a refund or the payout.'],
   ],
   finalTitle: 'Get your time back today',
   finalText: 'Book a verified helper in a minute. Pay only for a job done.',
+  direct: {
+    sub: 'Errands, company for your parents, pets, parties, tech setup and staff for your business. Book in a minute and pay the helper after the job is done.',
+    stats: { 1: ['Pay after the job', 'nothing to pay when you book'] },
+    trust: {
+      2: ['💰', 'Pay after the job', 'You see the price before you book and pay the helper directly once the job is done.'],
+      5: ['🛟', 'Support that answers', 'Report a problem from the booking and our team calls you and the helper.'],
+    },
+    steps: {
+      1: ['The helper accepts', 'You get a message as soon as they accept, with their phone number. If they can\'t do it, pick someone else.'],
+      3: ['Pay, confirm and rate', 'The helper sends a short report. Pay them by UPI or cash, confirm the job and rate them.'],
+    },
+    faq: {
+      1: ['How do I pay?', 'You pay nothing when you book. After the job, pay the helper directly by UPI or cash: the amount shown on your booking, nothing more.'],
+      3: ['What if the helper can\'t do it?', 'They have 24 hours to accept, or until the start if that is sooner. If they decline, don\'t answer or can\'t come, you pay nothing and can pick someone else.'],
+      4: ['Can I cancel?', 'Yes, free of charge, any time before the helper starts. Please cancel as early as you can so they can plan their day.'],
+      6: ['How do helpers get paid?', 'The customer pays them directly after the job, by UPI or cash.'],
+      7: ['Something went wrong. What now?', 'Use "Report a problem" on the booking. Our team calls you and the helper and sorts it out.'],
+    },
+  },
 }
 
 export const business = {
@@ -75,6 +105,10 @@ export const business = {
     ['🔢', 'Check-in with a code', 'Each helper starts with their own code from your booking.'],
     ['🧾', 'GST invoice', 'Your company name and GSTIN on the booking. Pay only for the places filled.'],
   ],
+  direct: {
+    lead: 'Book verified helpers for events, sales, warehouses and office work. One booking for the whole team, and you pay after the shift.',
+    points: { 3: ['🧾', 'Pay after the shift', 'You pay each helper the amount on the booking, and only for the places filled.'] },
+  },
   quotePoints: ['A price per person per day, agreed before the work starts', 'Backup helpers if someone drops out', 'A supervisor on site for teams of 20 or more', 'One GST invoice for the whole job'],
 }
 
@@ -88,59 +122,99 @@ export const becomeHelper = {
     ['Accept requests near you', 'Customers pick you by your rating and price. Accept, start with the customer\'s code, finish with a short report.'],
   ],
   pay: 'Joining is free and there is no plan to buy. We take a small platform fee only when you complete a job. The rest goes to your wallet when the customer confirms, and you withdraw it to your bank account whenever you like.',
+  direct: { pay: 'Joining is free and there is no plan to buy. You set your own charge, and the customer pays you directly after the job, by UPI or cash. Right now we take no fee from it.' },
+}
+
+// Extra lines for the privacy policy and terms of the helper marketplace. Have a lawyer review them with the rest.
+export function helperLegal(legal, online) {
+  const add = (page, rows) => ({ ...page, body: [...page.body, ...rows] })
+  return {
+    ...legal,
+    privacy: add({ ...legal.privacy, body: legal.privacy.body.map(([title, text]) => [title, title === 'Who sees it'
+      ? 'People you book with see your profile, never your email. Your phone number and address are shared only for a booking, as described below. We do not sell your data.' : text]) }, [
+      ['Bookings for someone else', 'When you book for a parent or another person, we store the details you give us about them: name, phone, address, language, emergency contact and anything you ask the helper to know. Tell them before you add their details. We store these encrypted and show them only to the helper who accepts the booking, until the job is over, and to our support team. You can change or remove a saved person any time from the booking form.'],
+      ['Photos and notes from visits', 'If you ask for photos, the helper can send photos from the visit. After a care visit the helper can also note how the person was: mood, meal, medicines and anything you should know. Please ask the person you book for first. You, the family you share the visits with and our support team can see these; the helper can see the photos until the job is over. The notes are stored encrypted. You can delete a photo at any time, and all of them are erased when your account is deleted for good.'],
+      ['Family sharing', 'When you invite a family member to follow a person\'s visits, they see the visits, the helper\'s name, phone and checks, the reports, notes and photos. They don\'t see prices, the address or your notes for the helper. You can stop sharing at any time.'],
+      ['SOS', 'Pressing SOS sends an alert to the people on the visit, the family following it and our team, with your position if you allow it.'],
+      ['Background checks on helpers', 'For helpers, we record which checks our team did, the result, the date and how long it counts. We don\'t store ID documents or numbers. Customers see the checks a helper passed.'],
+      ['Phone numbers and addresses in bookings', 'Once a helper accepts your booking, they see your address and phone number and you see theirs, so you can reach each other. Before that, helpers see only your area.'],
+    ]),
+    terms: online ? legal.terms : {
+      ...legal.terms,
+      body: [...legal.terms.body.filter(([title]) => title !== 'Bookings and payments'),
+        ['Bookings and payments', 'The price is shown before you book. You pay the helper directly after the job, and [company name] does not collect or hold this payment. Helpers are independent and set their own charges.']],
+    },
+  }
 }
 
 // ---------------- Design "care": care for parents (Admin → Websites → Design) ----------------
+// Promise only what we do today. Not in place yet, so not promised here: a named care manager for each family, a
+// monthly bill, a staffed emergency line, WhatsApp messages, daily calls. The police check is promised because Admin →
+// Features → "Background checks for care work" lets nobody do care visits without one; if you switch that off (or the
+// photos, family sharing or regular visits), change this text too.
 export const careHome = {
-  titleTag: 'Care and company for your parents, wherever you live',
+  titleTag: 'Company and help for your parents, wherever you live',
   eyebrow: 'For families who can\'t always be there',
   headline: ['Your parents, looked after.', 'Even from far away.'],
-  sub: 'A care manager who knows your parents by name, verified companions for visits, hospital trips and errands, and one number to call when something goes wrong. Updates to you, wherever you live.',
+  sub: 'Book a checked companion for a visit, a doctor\'s appointment or errands. You choose who goes, and you get a report after every visit, with photos if you want them.',
   heroPhoto: P.elder,
-  stats: [['One care manager', 'for each family'], ['Verified companions', 'ID and background checked'], ['Updates to you', 'after every visit'], ['Hindi & English', 'call or WhatsApp']],
+  stats: [['Background checked', 'ID and police check'], ['You choose', 'by rating and price'], ['Report and photos', 'after every visit'], ['Start code', 'so you know who came']],
   pillars: [
-    ['🧑‍💼', 'A care manager for your family', 'One person who knows your parents, plans the visits, checks in by phone and keeps you updated.'],
-    ['🤝', 'Company, not just care', 'Conversation, walks, a temple visit, birthdays. Companions who are patient and kind.'],
-    ['🏥', 'Doctor and hospital visits', 'A companion goes along, handles the paperwork and the pharmacy, and sends you the doctor\'s notes.'],
-    ['🛒', 'Errands and the daily small things', 'Medicines, groceries, bills, the bank, a new phone set up. Done, with photos and receipts.'],
-    ['📞', 'One number when something goes wrong', 'We help call an ambulance, reach the hospital and inform the family. Not a medical service: in a medical emergency call 112 or 108 first.'],
-    ['🧾', 'Reports you can read', 'After each visit a short report with photos: how they are, what was done, what is next.'],
+    ['🤝', 'Company, not just help', 'Conversation, a walk, a temple visit, the newspaper read out. Companions who are patient and kind.'],
+    ['🏥', 'Doctor and hospital visits', 'A companion goes along, helps with the queue and the pharmacy, and tells you how it went. No medical care.'],
+    ['🛒', 'Errands and the daily small things', 'Medicines, groceries, bills, the bank, a new phone set up.'],
+    ['🧾', 'A report after each visit', 'What they did, how your parent was, whether they ate and took their medicines, and photos if you ask for them.'],
+    ['🔁', 'The same person every week', 'Pick the days and the time once. Pause, skip a visit or stop whenever you like.'],
+    ['👨‍👩‍👧', 'The whole family in the loop', 'Invite your brother or sister to follow the visits and read the reports.'],
   ],
   companionTitle: 'Loneliness is the hardest part',
-  companionText: 'Many parents are healthy and independent, and still alone most of the day. A regular visit from the same friendly companion changes the week: someone to talk to, walk with, play cards with, or take to the market.',
-  companionPoints: ['The same companion every time, where possible', 'Visits planned around their routine', 'Birthdays and festivals remembered'],
+  companionText: 'Many parents are healthy and independent, and still alone most of the day. A visit from a friendly companion changes the week: someone to talk to, walk with, play cards with, or take to the market.',
+  companionPoints: ['Pick the same companion again when your parents like them', 'Visits on the same days every week, at the time that suits their routine', 'Tell the companion what helps: language, hearing, a walking stick'],
   abroadTitle: 'Living in another city or abroad?',
-  abroadText: 'Most of our families live away from their parents. You choose the plan and approve the visits; we do the rest on the ground and update you on WhatsApp or email in your time zone.',
+  abroadText: 'Save your parents\' address and phone once, then book a visit from wherever you are. You see when the companion accepts, starts and finishes, and read their report. Share it all with family in other places.',
   employerTitle: 'For employers',
-  employerText: 'Offer parent care as an employee benefit. Your team worries less about home and stays focused at work. We set up a plan for your company.',
-  howTitle: 'How it starts',
+  employerText: 'Want to offer visits for your team\'s parents? Tell us what you have in mind and we\'ll talk it through.',
+  howTitle: 'How it works',
   steps: [
-    ['Request a call-back', 'Tell us where your parents live. A care manager calls you, usually within one working day.'],
-    ['A first visit', 'The care manager meets your parents, understands their routine, health and wishes.'],
-    ['Your care plan', 'You get a plan and a price for the visits and help they need. Nothing starts until you agree.'],
-    ['Regular care and updates', 'Visits, calls and errands as planned, with a report to you after each one.'],
+    ['Tell us who the visit is for', 'Your parent\'s name, address, phone and anything the companion should know.'],
+    ['Pick a companion', 'See companions near them, with ratings and prices. They have 24 hours to accept.'],
+    ['Share the start code', 'When the companion arrives, your parent or you give them the 4-digit code on the booking.'],
+    ['Read the report', 'See how the visit went and how your parent was. Confirm the visit and rate the companion.'],
   ],
-  examplesTitle: 'What families ask us for',
+  callSteps: [
+    ['Request a call-back', 'Tell us where your parents live and what would help.'],
+    ['We call you', 'We ask about their routine and check whether we have companions nearby.'],
+    ['You decide', 'You hear the price before anything is booked.'],
+  ],
+  examplesTitle: 'Ways to use it',
   examples: [
-    ['Sunday with papa', 'A two-hour visit every Sunday: a walk in the park, the newspaper read out, tea together.'],
-    ['After the surgery', 'Daily check-ins for three weeks, medicines picked up, and a companion for every doctor visit.'],
-    ['Mummy alone in Lucknow', 'A weekly visit, monthly bank work, and a video call set up with the grandchildren.'],
+    ['Sunday with papa', 'A two-hour visit: a walk in the park, the newspaper read out, tea together.'],
+    ['The doctor on Tuesday', 'Someone to go along, wait in the queue and pick up the medicines on the way back.'],
+    ['Mummy\'s new phone', 'WhatsApp set up, photos moved over, and a first video call with the grandchildren.'],
   ],
   faq: [
-    ['Who visits my parents?', 'Companions who passed our checks: ID and selfie check, a background check and an interview. Elder care is only done by companions our team has cleared for it.'],
-    ['Do you give medical care?', 'No. We are companions and coordinators, not nurses or doctors. For nursing or physiotherapy we can help you find a licensed provider. In a medical emergency call 112 or 108 first.'],
-    ['How much does it cost?', 'It depends on how often we visit and what help is needed. After the first call and visit you get a written plan with the price; nothing is charged before you agree.'],
-    ['Can I change or stop the plan?', 'Yes. Tell your care manager. Visits already done are paid; future visits are cancelled.'],
-    ['How will I know what happened?', 'After each visit you get a short report with photos. Your care manager calls you every month, or more often if you want.'],
-    ['Which cities?', 'Tell us where your parents live in the call-back form and we\'ll confirm whether we cover the area.'],
+    ['Who visits my parents?', 'Local people our team has checked. Visits to elders are done only by companions with an ID check and a police check that are in date, and who our team has cleared for this work. You see the checks on each companion before you book.'],
+    ['Do you give medical care?', 'No. Companions are not nurses or doctors. In a medical emergency call 112 or 108.'],
+    ['How much does it cost?', 'Each companion sets their own charge, and you see the full price before you book.'],
+    ['How do I pay?', 'Add money to your wallet online. The price is held there and goes to the companion only after the visit is done.'],
+    ['Can I book for my parents from abroad?', 'Yes. Sign up with your own email and phone number, and choose "Someone else" when you book.'],
+    ['Can the same companion come every week?', 'Yes. Choose "Every week" when you book, pick the days and the companion. Once they accept, the visits of the next two weeks are always in your bookings. You can skip one, pause or end at any time.'],
+    ['Do I get photos?', 'If you ask for them when you book. Please check with your parent first. Only you, the family you share the visits with and our team can see them.'],
+    ['What if something goes wrong during a visit?', 'In an emergency call 112 first, or 108 for an ambulance. The SOS button on the visit then alerts everyone on it and our team, in the app and by email. We can\'t send an ambulance ourselves.'],
+    ['What is included in a hospital visit?', 'A companion goes with your parent from home, helps with the queue, papers and pharmacy, brings them back and writes you a short report, for up to 4 hours. Travel, medicines and hospital fees are extra. If it may take longer, book "Company for elders" by the hour instead.'],
+    ['Which cities?', 'Enter your parents\' pincode when you book and you\'ll see who is nearby.'],
   ],
-  finalTitle: 'Talk to a care manager',
+  finalTitle: 'Rather talk to someone first?',
   finalText: 'A short call, no obligation. We\'ll tell you honestly what we can do for your parents.',
+  direct: {
+    faq: { 3: ['How do I pay?', 'You pay nothing when you book. After the visit, you or your parents pay the companion directly by UPI or cash: the amount shown on the booking, nothing more.'] },
+  },
 }
 
-// Plans are shown without prices: the price comes in the written plan after the first call and visit.
+// Families can set up regular visits themselves ("Every week" on the booking form, paid after each visit) or ask for a
+// call-back. There is no monthly bill yet.
 export const carePlans = [
-  { name: 'Companion visits', for: 'Parents who are independent but alone a lot', items: ['A visit every week (2 hours)', 'Walks, conversation, small errands', 'A short report after each visit', 'Monthly call with you'] },
-  { name: 'Care manager plan', for: 'Parents who need regular help and someone in charge', best: true, items: ['Everything in Companion visits', 'A dedicated care manager', 'Doctor and hospital visits with a companion', 'Medicines, bills and bank work', 'Help in an emergency, family informed'] },
-  { name: 'Close care', for: 'After an illness or surgery, or parents living alone', items: ['Everything in the Care manager plan', 'A check-in call every day', 'Visits up to 3 times a week', 'Video call with you set up when you want', 'Priority help in an emergency'] },
+  { name: 'Weekly company', for: 'Parents who are independent but alone a lot', items: ['A visit at a regular time each week', 'Walks, conversation, small errands', 'A report after each visit'] },
+  { name: 'Company and errands', for: 'Parents who need a hand with things outside the house', items: ['Regular visits', 'Doctor and hospital visits with a companion', 'Medicines, bills and bank work'] },
+  { name: 'After an illness', for: 'Parents recovering at home who want someone around more often', items: ['Several visits a week', 'Company for follow-up appointments', 'No nursing or medical care'] },
 ]

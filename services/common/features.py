@@ -27,12 +27,23 @@ FEATURES = [
 
     ("helper_home", "new", "New home page", "The services marketplace home page: services, for individuals, for business, become a helper."),
     ("service_catalogue", "new", "Services and prices", "Services with a fixed price or an hourly rate, set in Admin."),
-    ("task_booking", "new", "Book a service", "Customers book a service; the amount is held in the wallet until the task is done."),
+    ("task_booking", "new", "Book a service", "Customers book a service and follow it to the end."),
+    ("online_payment", "new", "Online payment for bookings",
+     "On: the price is held in the customer's wallet and the helper is paid through the platform, minus your margin. "
+     "Off: the customer pays the helper directly after the job, and the platform takes no money or margin. "
+     "Bookings already made keep the way they were booked."),
     ("business_shifts", "new", "Business shifts", "Businesses book several helpers for a shift, with company name and GSTIN on the invoice."),
     ("helper_signup", "new", "Become a helper", "Sign-up for helpers: skills, area, college, selfie check, admin approval."),
     ("helper_jobs", "new", "Job board for helpers", "Approved helpers see tasks near them that match their skills, and take them."),
     ("task_otp", "new", "Start code and finish report", "The helper starts with the customer's 4-digit code and finishes with a short report."),
     ("trust_score", "new", "Trust score and badges", "Ratings, tasks done and care badges on every helper."),
+
+    ("background_checks", "new", "Background checks for care work",
+     "On: care tasks (elders, children, pets) go only to helpers with an ID check and a police check recorded and in date "
+     "in Admin → Helper approvals. Off: your care clearance alone is enough, so take the claim off the website too."),
+    ("visit_photos", "new", "Photos from visits", "The helper sends photos during a visit, when the customer agreed to it."),
+    ("family_sharing", "new", "Family sharing", "A customer invites family to follow a parent's visits and read the reports."),
+    ("visit_plans", "new", "Regular visits", "The same helper on the same days every week. Works while online payment is off: the customer pays after each visit."),
 
     ("signin", "core", "Sign-in and accounts", "Email code sign-in, profiles, selfie check, account deletion requests."),
     ("wallet", "core", "Wallet and Razorpay", "Recharge, held money, refunds, transaction history."),
@@ -58,7 +69,8 @@ RISKS = {
                  "(e.g. a sample profile) is impersonation and misleading under the IT Rules.",
 }
 KEYS = {k for k, *_ in FEATURES}
-DEFAULT = {k: g != "old" for k, g, *_ in FEATURES}
+OFF_UNTIL_READY = {"online_payment"}   # new parts that start switched off
+DEFAULT = {k: g != "old" and k not in OFF_UNTIL_READY for k, g, *_ in FEATURES}
 _cache: dict = {}
 
 

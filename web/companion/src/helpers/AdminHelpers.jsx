@@ -2,9 +2,12 @@
 // helper approvals (with care badges), and every task (refund or pay out a reported problem).
 import { useState } from 'react'
 import { get, post, put } from '@shared/api.js'
-import { rupees, when } from '@shared/format.js'
+import { payOnline } from '@shared/brand.js'
+import { phoneText, rupees, when } from '@shared/format.js'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
-import { Status } from './Customer.jsx'
+import { indiaDay } from '@shared/format.js'
+import { Alerts, Photos, Wellbeing } from './Care.jsx'
+import { Status, VisitFor } from './Customer.jsx'
 import './helpers.css'
 
 const GROUPS = [['new', 'New: helper marketplace (on)'], ['old', 'Old: companion site (off, nothing deleted; parts marked ⚠️ carry a legal risk)'], ['core', 'Used by both (always on)']]
@@ -57,6 +60,7 @@ export function ServicesTab() {
     <div className="stack">
       <div className="card stack">
         <b>Our margin</b>
+        {!payOnline() && <p className="small warn" style={{ margin: 0 }}>Not taken right now: online payment is off (Admin → Features), so customers pay helpers directly and helpers keep the full price.</p>}
         <p className="small muted" style={{ margin: 0 }}>Our commission: the share of every task price the platform keeps when a job is completed. The helper gets the rest. A change applies to new bookings; bookings already made keep the margin they were booked with.</p>
         <div className="row">
           <input type="number" min={0} max={60} value={m} onChange={(e) => setMargin(Math.max(0, Math.min(60, +e.target.value)))} style={{ width: 90 }} /> %
@@ -134,7 +138,7 @@ export function HelpersTab() {
   const badgeable = (cat?.services || []).filter((s) => s.needs_badge)
   return (
     <div className="stack">
-      <p className="small muted" style={{ margin: 0 }}>Before approving: the selfie check should be done, and call the helper to check a government ID (and college ID for students). The app doesn't store ID documents. Care tasks (elders, children, pets) need a care clearance: tick only those you've checked (experience, references).</p>
+      <p className="small muted" style={{ margin: 0 }}>Before approving: the selfie check should be done, and call the helper to check a government ID (and college ID for students). Record each background check below with its date; don't write ID numbers in the notes, and the app stores no documents. Care tasks (elders, children, pets) need a passed ID check and police check, and then your care clearance. When a check runs out, the helper gets no more care tasks until you renew it.</p>
       <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 220 }}>
         <option value="pending">Waiting for approval</option><option value="approved">Approved</option><option value="paused">Paused</option><option value="rejected">Rejected</option><option value="all">Everyone</option>
       </select>
@@ -158,6 +162,7 @@ function HelperRow({ h, badgeable, act, reload }) {
       </div>
       <p className="small" style={{ margin: 0 }}>Skills: {(h.skills || []).join(', ').replaceAll('_', ' ')}</p>
       {h.about && <p className="small muted" style={{ margin: 0 }}>{h.about}</p>}
+      <CheckList h={h} reload={reload} />
       {badgeable.length > 0 && (
         <div className="row small">Care clearance:{badgeable.filter((s) => (h.skills || []).includes(s.slug)).map((s) => (
           <label key={s.slug} className="row" style={{ gap: '.25rem' }}><input type="checkbox" checked={badges.includes(s.slug)}
@@ -169,6 +174,47 @@ function HelperRow({ h, badgeable, act, reload }) {
         {h.status !== 'paused' && h.status !== 'pending' && <button className="ghost" disabled={act.busy} onClick={() => decide('paused')}>Pause</button>}
         {h.status !== 'rejected' && <button className="ghost" disabled={act.busy} onClick={() => decide('rejected')}>Reject</button>}
       </div>
+    </div>
+  )
+}
+
+const CHECK_STATE = { passed: '✅ Passed', failed: '❌ Not passed', pending: '⏳ In progress', out_of_date: '⚠️ Out of date', none: 'Not done' }
+
+function CheckList({ h, reload }) {
+  const [edit, setEdit] = useState(null)
+  const [warn, setWarn] = useState('')
+  const act = useAction()
+  const open = (c) => setEdit({ kind: c.kind, status: c.state === 'none' || c.state === 'out_of_date' ? 'passed' : c.state, checked_on: indiaDay(0), valid_until: c.kind === 'police' ? indiaDay(365) : '', note: c.note || '' })
+  const save = (e) => {
+    e.preventDefault()
+    act.run(async () => {
+      const r = await put(`/admin/helpers/${h.user_id}/checks/${edit.kind}`, { status: edit.status, checked_on: edit.checked_on || null, valid_until: edit.valid_until || null, note: edit.note })
+      setWarn(edit.status === 'failed' && r.upcoming ? `This helper still has ${r.upcoming} coming job${r.upcoming > 1 ? 's' : ''}. Look at them in Helper tasks and tell the customers.` : '')
+      setEdit(null); reload()
+    })
+  }
+  return (
+    <div>
+      <b className="small">Background checks</b>
+      {h.checks.map((c) => (
+        <div key={c.kind} className="tk-check">
+          <span>{c.label}{c.required && <span className="small muted"> · needed for care</span>}<br /><span className="small muted">{CHECK_STATE[c.state]}{c.checked_on ? `, checked ${c.checked_on}` : ''}{c.valid_until ? `, valid until ${c.valid_until}` : ''}{c.note ? ` · ${c.note}` : ''}</span></span>
+          <button type="button" className="ghost small" aria-label={`Record ${c.label}`} onClick={() => (edit?.kind === c.kind ? setEdit(null) : open(c))}>{c.state === 'none' ? 'Record' : 'Change'}</button>
+          {edit?.kind === c.kind && (
+            <form className="tk-check-form stack" onSubmit={save}>
+              <div className="row">
+                <label>Result<select value={edit.status} onChange={(e) => setEdit({ ...edit, status: e.target.value })}><option value="passed">Passed</option><option value="pending">In progress</option><option value="failed">Not passed</option></select></label>
+                <label>Checked on<input type="date" max={indiaDay(0)} value={edit.checked_on} onChange={(e) => setEdit({ ...edit, checked_on: e.target.value })} /></label>
+                <label>Valid until<input type="date" min={edit.checked_on} required={c.kind === 'police' && edit.status === 'passed'} value={edit.valid_until} onChange={(e) => setEdit({ ...edit, valid_until: e.target.value })} /></label>
+              </div>
+              <label>Note for our team (no ID numbers)<input maxLength={300} value={edit.note} onChange={(e) => setEdit({ ...edit, note: e.target.value })} placeholder="Who checked it and how" /></label>
+              <div><button className="small" disabled={act.busy}>Save check</button></div>
+              <Err>{act.error}</Err>
+            </form>
+          )}
+        </div>
+      ))}
+      {warn && <p className="warn small">{warn}</p>}
     </div>
   )
 }
@@ -192,7 +238,7 @@ export function TasksTab() {
               <td><b>{t.service_name}</b><div className="small muted">{t.kind === 'shift' ? `${t.helpers_needed} helpers · ` : ''}{t.city} {t.pincode}</div></td>
               <td className="small">{when(t.starts_at)}</td>
               <td className="small">{t.customer_name}{t.company_name && <div className="muted">{t.company_name}</div>}</td>
-              <td className="small">{rupees(t.amount_paise)}<div className="muted">margin {rupees(t.fee_paise)} ({t.margin_percent}%)</div></td>
+              <td className="small">{rupees(t.amount_paise)}<div className="muted">{t.pay_mode === 'direct' ? 'paid to the helper' : `margin ${rupees(t.fee_paise)} (${t.margin_percent}%)`}</div></td>
               <td><Status s={t.status} /></td>
               <td><button className="ghost small" onClick={() => setOpen(t)}>Open</button></td>
             </tr>
@@ -203,12 +249,18 @@ export function TasksTab() {
           <div className="stack">
             <p style={{ margin: 0 }}>{when(open.starts_at)} · {[open.address, open.area, open.city, open.pincode].filter(Boolean).join(', ')}</p>
             {open.details && <p style={{ margin: 0 }}>{open.details}</p>}
+            <p style={{ margin: 0 }}>Customer: {open.customer_name}{open.customer_phone && <> · <a href={`tel:${open.customer_phone}`}>{phoneText(open.customer_phone)}</a></>}</p>
+            {open.helpers.filter((h) => h.phone).map((h) => <p key={h.helper_id} style={{ margin: 0 }}>{h.name}: <a href={`tel:${h.phone}`}>{phoneText(h.phone)}</a></p>)}
+            <Alerts list={open.alerts} />
+            <VisitFor p={open.visit_for} />
+            {open.helpers.map((h) => <Wellbeing key={h.helper_id} w={h.wellbeing} />)}
+            <Photos list={open.photos} />
             {open.dispute_reason && <p className="warn" style={{ margin: 0 }}>Problem: {open.dispute_reason}</p>}
             <p style={{ margin: 0 }}>{open.chosen_name && !open.helpers.length && `Asked: ${open.chosen_name}. `}Helpers: {open.helpers.length ? open.helpers.map((h) => `${h.name} (${h.status}${h.finish_note ? `: ${h.finish_note}` : ''})`).join('; ') : 'none yet'}</p>
             <div className="row">
-              {['done', 'disputed'].includes(open.status) && <button disabled={act.busy} onClick={() => window.confirm('Pay the helpers for this task?') && act.run(async () => { await post(`/admin/tasks/${open.task_id}/resolve`, { outcome: 'pay_helpers' }); setOpen(null); reload() })}>Pay the helpers</button>}
-              {['assigned', 'in_progress', 'done', 'disputed'].includes(open.status) && <button className="ghost" disabled={act.busy} onClick={() => window.confirm(`Refund the full ${rupees(open.amount_paise)} to the customer? The helpers get nothing.`) && act.run(async () => { await post(`/admin/tasks/${open.task_id}/resolve`, { outcome: 'refund_customer' }); setOpen(null); reload() })}>Refund the customer</button>}
-              {open.status === 'open' && <button className="ghost" disabled={act.busy} onClick={() => window.confirm('Cancel and refund in full?') && act.run(async () => { await post(`/admin/tasks/${open.task_id}/resolve`, { outcome: 'cancel' }); setOpen(null); reload() })}>Cancel and refund</button>}
+              {['done', 'disputed'].includes(open.status) && <button disabled={act.busy} onClick={() => window.confirm(open.pay_mode === 'direct' ? 'Mark this job as completed?' : 'Pay the helpers for this task?') && act.run(async () => { await post(`/admin/tasks/${open.task_id}/resolve`, { outcome: 'pay_helpers' }); setOpen(null); reload() })}>{open.pay_mode === 'direct' ? 'Mark as completed' : 'Pay the helpers'}</button>}
+              {['assigned', 'in_progress', 'done', 'disputed'].includes(open.status) && <button className="ghost" disabled={act.busy} onClick={() => window.confirm(open.pay_mode === 'direct' ? 'Close this booking as cancelled? No money was collected here, so there is nothing to refund.' : `Refund the full ${rupees(open.amount_paise)} to the customer? The helpers get nothing.`) && act.run(async () => { await post(`/admin/tasks/${open.task_id}/resolve`, { outcome: 'refund_customer' }); setOpen(null); reload() })}>{open.pay_mode === 'direct' ? 'Close as cancelled' : 'Refund the customer'}</button>}
+              {open.status === 'open' && <button className="ghost" disabled={act.busy} onClick={() => window.confirm(open.pay_mode === 'direct' ? 'Cancel this booking?' : 'Cancel and refund in full?') && act.run(async () => { await post(`/admin/tasks/${open.task_id}/resolve`, { outcome: 'cancel' }); setOpen(null); reload() })}>{open.pay_mode === 'direct' ? 'Cancel the booking' : 'Cancel and refund'}</button>}
             </div>
             <Err>{act.error}</Err>
           </div>

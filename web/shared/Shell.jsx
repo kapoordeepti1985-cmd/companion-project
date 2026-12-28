@@ -1,4 +1,5 @@
 import SupportButton from './SupportButton.jsx'
+import TextSize from './TextSize.jsx'
 import { BrandLogo } from './site/Logo.jsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
@@ -75,11 +76,11 @@ export default function Shell({ title, links, extra, children }) {
                 </Link>
               ))}
               {notes.slice(0, 15).map((n) => {
-                const to = n.payload?.task_id ? (TASK_HELPER.has(n.kind) ? `/my-jobs/${n.payload.task_id}` : `/my-tasks/${n.payload.task_id}`)
+                const to = TO[n.payload?.to] ? TO[n.payload.to] : n.payload?.to === 'job' && n.payload.task_id ? `/my-jobs/${n.payload.task_id}` : n.payload?.task_id ? (TASK_HELPER.has(n.kind) ? `/my-jobs/${n.payload.task_id}` : `/my-tasks/${n.payload.task_id}`)
                   : n.kind === 'helper_approved' || n.kind === 'helper_rejected' ? '/helper-profile'
                   : n.payload?.booking_id ? `/my-bookings/${n.payload.booking_id}` : n.kind === 'new_match' ? '/your-matches' : n.kind === 'new_like' ? '/liked-you'
                   : ['low_balance', 'chat_ended_balance', 'wallet_recharged', 'chat_ended_left'].includes(n.kind) ? '/wallet' : n.payload?.conversation_id ? `/chats/${n.payload.conversation_id}` : null
-                const body = <><span className="bell-ico" aria-hidden="true">🔔</span><span>{NOTIFY[n.kind] || 'You have a new update.'}<span className="muted small bell-preview">{ago(n.created_at)}</span></span></>
+                const body = <><span className="bell-ico" aria-hidden="true">🔔</span><span>{noticeText(n.kind, n.payload)}<span className="muted small bell-preview">{ago(n.created_at)}</span></span></>
                 return to
                   ? <Link key={n.notification_id} to={to} className={n.read ? 'bell-item' : 'bell-item new'}>{body}</Link>
                   : <div key={n.notification_id} className={n.read ? 'bell-item' : 'bell-item new'}>{body}</div>
@@ -87,6 +88,7 @@ export default function Shell({ title, links, extra, children }) {
             </div>
           )}
         </div>
+        <TextSize />
         <button className="ghost small" onClick={logout}>Sign out</button>
       </header>
       {toast && <div className="card" style={{ position: 'fixed', bottom: '1rem', right: '1rem', zIndex: 40, maxWidth: 320 }}>{toast}</div>}
@@ -108,7 +110,21 @@ function ago(t) {
 // task notices that go to the helper (the others go to the customer)
 const TASK_HELPER = new Set(['task_request', 'task_paid', 'task_disputed', 'task_cancelled_helper'])
 
+// notices that say where they open
+const TO = { family: '/family', plans: '/regular-visits' }
+
 const NOTIFY = {
+  visit_sos: 'SOS was pressed during a visit. Call them now. In danger, call 112.',
+  visit_concern: 'The helper noted something you should know. Please read the report.',
+  family_visit_started: 'The helper arrived and started the visit.',
+  family_visit_done: 'The visit is finished. Read the report.',
+  plan_request: 'A customer would like you to come every week. Accept or decline.',
+  plan_active: 'Your regular visits are confirmed.',
+  plan_declined: "The helper can't take the regular visits. Please ask another helper.",
+  plan_paused: 'The customer paused the regular visits.',
+  plan_resumed: 'The regular visits start again.',
+  plan_ended: 'The regular visits were ended.',
+  plan_stopped: "Regular visits stopped: the helper can't take this service right now.",
   task_booked: 'Task booked. The amount is held in your wallet while we find a helper.',
   task_requested: 'Request sent. The amount is held in your wallet until your helper answers.',
   task_request: 'A customer picked you for a task. Accept or decline it.',
@@ -154,9 +170,21 @@ const NOTIFY = {
   chat_ended_balance: 'Your chat ended because the wallet ran out. Recharge to continue.',
   wallet_recharged: 'Your wallet was recharged.',
 }
+// bookings the customer pays for directly, after the job
+const NOTIFY_DIRECT = {
+  task_booked: "Booking placed. We're asking helpers near you. You pay the helper after the job.",
+  task_requested: 'Request sent to your helper. You pay them after the job.',
+  task_declined: "The helper you picked isn't free. Please pick another one; you haven't paid anything.",
+  task_done: 'Your helper finished the job. Pay them, then confirm it.',
+  task_completed: 'Job completed. Please rate your helper.',
+  task_cancelled: 'A booking was cancelled. There is nothing to pay.',
+  task_expired: "No helper was free for your booking. You haven't paid anything.",
+  task_paid: 'Job confirmed as done. The customer pays you directly.',
+}
+const noticeText = (kind, payload) => (payload?.pay === 'direct' && NOTIFY_DIRECT[kind]) || NOTIFY[kind] || 'You have a new update.'
 function notifyText(ev) {
   const who = ev.payload?.name
   if (who && ev.kind === 'chat_missed') return `${who} didn't answer your chat request. Nothing was charged.`
   if (who && ev.kind === 'chat_declined') return `${who} couldn't take your chat right now. Nothing was charged.`
-  return NOTIFY[ev.kind] || 'You have a new update.'
+  return noticeText(ev.kind, ev.payload)
 }

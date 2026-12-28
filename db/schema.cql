@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS users (
   state              text,
   district           text,
   address_line       text,          -- private, for billing invoices
+  phone              text,          -- private, encrypted; shown to the other side of a booking once a helper takes it
   is_fake            boolean,       -- true = test/sample account, false = real person (set at sign-up; admins can change)
   status             text,          -- 'active' | 'paused' | 'suspended' | 'banned' | 'deleted'
   created_at         timestamp,
@@ -1212,6 +1213,8 @@ CREATE TABLE IF NOT EXISTS tasks (                 -- one booking: a household t
   status           text,      -- 'open' | 'assigned' | 'in_progress' | 'done' | 'completed' | 'cancelled' | 'expired' | 'disputed'
   company_name     text,
   gstin            text,
+  pay_mode         text,      -- 'wallet' (held online) | 'direct' (the customer pays the helper after the job); blank = wallet
+  visit_for        text,      -- encrypted JSON: who the helper visits, when it isn't the customer (copied from care_people)
   chosen_helper    uuid,      -- the helper the customer picked, at that helper's price; blank = any helper, standard price
   respond_by       timestamp, -- the chosen helper must answer by then, or the money goes back
   cancel_reason    text,
@@ -1221,7 +1224,19 @@ CREATE TABLE IF NOT EXISTS tasks (                 -- one booking: a household t
   created_at       timestamp,
   done_at          timestamp,
   completed_at     timestamp,
+  person_id        uuid,      -- the saved person (care_people) it is for, so the family sharing them can follow it
+  plan_id          uuid,      -- made by a regular-visit plan (care_plans)
+  photos_ok        boolean,   -- the customer agreed to photos from this visit
   updated_at       timestamp
+);
+
+CREATE TABLE IF NOT EXISTS care_people (           -- people a customer books for (a parent, say); everything personal is encrypted
+  customer_id  uuid,
+  person_id    uuid,
+  details      text,          -- encrypted JSON: name, relation, phone, language, notes, emergency contact, address
+  created_at   timestamp,
+  updated_at   timestamp,
+  PRIMARY KEY (customer_id, person_id)
 );
 
 CREATE TABLE IF NOT EXISTS tasks_by_customer (
@@ -1242,6 +1257,7 @@ CREATE TABLE IF NOT EXISTS task_assignments (      -- a helper on a task (a shif
   started_at    timestamp,
   finished_at   timestamp,
   finish_note   text,
+  wellbeing     text,      -- encrypted JSON: how the visited person was (mood, meal, medicines, concern)
   PRIMARY KEY (task_id, helper_id)
 );
 
@@ -1279,4 +1295,90 @@ CREATE TABLE IF NOT EXISTS sites (                 -- Admin → Websites: each b
   created_at    timestamp,
   updated_by    uuid,
   updated_at    timestamp
+);
+
+CREATE TABLE IF NOT EXISTS helper_checks (         -- background checks our team did on a helper; no document is stored
+  user_id      uuid,
+  kind         text,      -- 'id' | 'address' | 'police' | 'references'
+  status       text,      -- 'passed' | 'failed' | 'pending'
+  checked_on   date,
+  valid_until  date,      -- blank = doesn't run out
+  note         text,      -- encrypted; seen by admins only
+  checked_by   uuid,
+  updated_at   timestamp,
+  PRIMARY KEY (user_id, kind)
+);
+
+CREATE TABLE IF NOT EXISTS task_photos (           -- photos a helper sent from a visit; the files are in MEDIA_DIR/visits
+  task_id     uuid,
+  photo_id    uuid,
+  helper_id   uuid,
+  created_at  timestamp,
+  PRIMARY KEY (task_id, photo_id)
+);
+
+CREATE TABLE IF NOT EXISTS task_alerts (           -- SOS pressed during a visit
+  task_id     uuid,
+  alert_id    uuid,
+  user_id     uuid,
+  who         text,       -- 'customer' | 'helper' | 'family'
+  created_at  timestamp,
+  PRIMARY KEY (task_id, alert_id)
+);
+
+CREATE TABLE IF NOT EXISTS care_circle (           -- family who may follow the visits to a person (care_people)
+  owner_id    uuid,
+  person_id   uuid,
+  member_id   uuid,
+  created_at  timestamp,
+  PRIMARY KEY ((owner_id, person_id), member_id)
+);
+
+CREATE TABLE IF NOT EXISTS care_circle_by_member (
+  member_id   uuid,
+  owner_id    uuid,
+  person_id   uuid,
+  created_at  timestamp,
+  PRIMARY KEY (member_id, owner_id, person_id)
+);
+
+CREATE TABLE IF NOT EXISTS care_invites (          -- a link that lets one family member in; works once
+  code_hash   text PRIMARY KEY,
+  owner_id    uuid,
+  person_id   uuid,
+  expires_at  timestamp
+) WITH default_time_to_live = 604800;
+
+CREATE TABLE IF NOT EXISTS care_plans (            -- regular visits: the same helper on the same weekdays
+  plan_id           uuid PRIMARY KEY,
+  customer_id       uuid,
+  helper_id         uuid,
+  person_id         uuid,     -- blank = the customer
+  service_slug      text,
+  service_name      text,
+  weekdays          set<text>, -- '0' Monday to '6' Sunday
+  start_time        time,
+  hours             int,
+  starts_on         date,
+  details           text,
+  place             text,     -- encrypted JSON: address, landmark
+  area              text,
+  pincode           text,
+  city              text,
+  state             text,
+  price_type        text,
+  unit_price_paise  bigint,
+  visit_paise       bigint,   -- one visit; the customer pays the helper after each visit
+  photos_ok         boolean,
+  status            text,     -- 'asked' | 'active' | 'paused' | 'declined' | 'ended'
+  round             int,      -- goes up each time a paused plan starts again
+  respond_by        timestamp,
+  created_at        timestamp,
+  updated_at        timestamp
+);
+
+CREATE TABLE IF NOT EXISTS care_plans_by_user (    -- the plans of a customer or a helper
+  user_id  uuid,
+  plan_id  uuid,
+  PRIMARY KEY (user_id, plan_id)
 );

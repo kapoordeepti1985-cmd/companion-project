@@ -5,6 +5,12 @@ export function rupees(paise) {
   return '₹' + (paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })
 }
 
+// '+919876543210' → '98765 43210'; numbers from other countries keep their code
+export function phoneText(p) {
+  const m = /^\+91(\d{5})(\d{5})$/.exec(p || '')
+  return m ? `${m[1]} ${m[2]}` : p || ''
+}
+
 export function when(iso, opts = {}) {
   if (!iso) return ''
   return new Date(iso).toLocaleString('en-IN', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short', ...opts })
@@ -16,6 +22,12 @@ export function timeOnly(iso) {
 
 export function dayLabel(isoDay) {
   return new Date(isoDay + 'T00:00:00+05:30').toLocaleDateString('en-IN', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' })
+}
+
+// How long a fixed-price service takes: 45 → 'about 45 min', 240 → 'up to 4 hours'
+export function howLong(min) {
+  if (!min) return ''
+  return min >= 120 ? `up to ${+(min / 60).toFixed(1)} hours` : `about ${min} min`
 }
 
 // Today's date in India as YYYY-MM-DD, plus n days.
