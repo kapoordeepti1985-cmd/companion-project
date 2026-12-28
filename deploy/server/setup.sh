@@ -12,6 +12,16 @@ if ! command -v docker >/dev/null 2>&1; then
   curl -fsSL https://get.docker.com | sudo sh
 fi
 
+# Small servers (Oracle's free 1 GB type): add 4 GB of swap so building and running fit, and build one image at a time.
+if [ "$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)" -lt 3000 ]; then
+  export COMPOSE_PARALLEL_LIMIT=1
+  if [ -z "$(swapon --show --noheadings)" ]; then
+    say "Adding 4 GB of swap (this server has little memory)"
+    sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile >/dev/null && sudo swapon /swapfile
+    grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
+  fi
+fi
+
 say "Opening ports 80 and 443 on this server's firewall"
 # Oracle's Ubuntu images reject everything except SSH; this is harmless elsewhere.
 for p in 80 443; do
@@ -59,7 +69,7 @@ ENV
 fi
 
 say "Building and starting (first time takes 5-10 minutes)"
-sudo docker compose --env-file .env -f deploy/docker-compose.yml -f deploy/server/docker-compose.server.yml up -d --build
+sudo --preserve-env=COMPOSE_PARALLEL_LIMIT docker compose --env-file .env -f deploy/docker-compose.yml -f deploy/server/docker-compose.server.yml up -d --build
 
 say "Status"
 sudo docker compose --env-file .env -f deploy/docker-compose.yml -f deploy/server/docker-compose.server.yml ps
