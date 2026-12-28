@@ -5,8 +5,10 @@
 # * nginx ("web") is no longer open to the internet; only Caddy reaches it.
 # * One copy of each service: enough to start, and fits a small server. Raise replicas/WORKERS later.
 
+# start_period: all services starting together on a 1 GB server take a minute or more; don't call them unhealthy before that.
 x-one: &one
   deploy: { replicas: 1, restart_policy: { condition: any } }
+  healthcheck: { start_period: 240s }
 
 services:
   auth:    { <<: *one, environment: { WORKERS: "1" } }
@@ -15,6 +17,7 @@ services:
   booking: { <<: *one, environment: { WORKERS: "1" } }
   payment: { <<: *one, environment: { WORKERS: "1" } }
   ai:      { <<: *one, environment: { WORKERS: "1" } }
+  chat:    { <<: *one }
 
   web:
     ports: !reset []
