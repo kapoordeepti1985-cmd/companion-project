@@ -6,9 +6,8 @@ import { Link } from 'react-router-dom'
 import { heroSlides, photoUrl } from './content.js'
 import { Icon, CATEGORY_ICONS, SERVICE_ICONS } from './icons.jsx'
 
-const SECONDS = 7   // how long a slide stays
+const SECONDS = 4   // how long a slide stays
 const img = ({ photo, zoom }, w) => `${photoUrl(photo, w, zoom && Math.round(w / 1.5))}${zoom ? `&crop=focalpoint&fp-x=${zoom[0]}&fp-y=${zoom[1]}&fp-z=${zoom[2]}` : ''}`
-const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 export default function HeroSlider({ catalogue, points }) {
   const all = catalogue?.services || []
@@ -18,8 +17,8 @@ export default function HeroSlider({ catalogue, points }) {
   const slides = [first, ...kinds.map((s) => ({ ...s, services: all.filter((x) => x.category === s.key).slice(0, 4) }))
     .filter((s) => s.services.length).sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))]
   const [at, setAt] = useState(0)
-  const [playing, setPlaying] = useState(() => !calm())
-  const [resting, setResting] = useState(false)   // the mouse or the keyboard is on the slider
+  const [playing, setPlaying] = useState(true)
+  const [resting, setResting] = useState(false)   // the mouse or the keyboard is on a link: it must not change under the click
   const [seen, setSeen] = useState(1)             // photos are loaded one slide ahead, not all at once
   const touch = useRef(null)
   const count = slides.length
@@ -34,8 +33,8 @@ export default function HeroSlider({ catalogue, points }) {
     return () => { clearTimeout(t); document.removeEventListener('visibilitychange', next) }
   }, [playing, resting, now, count])
 
-  // someone who picks a slide wants to read it, so the slider stops moving by itself
-  const go = (n) => { setPlaying(false); setSeen(count); setAt((n + count) % count) }
+  // after someone picks a slide it stays for its full time, then the slider moves on; only the pause button stops it
+  const go = (n) => { setSeen(count); setAt((n + count) % count) }
   const onTouchEnd = (e) => {
     if (!touch.current) return
     const dx = e.changedTouches[0].clientX - touch.current.x
@@ -46,7 +45,7 @@ export default function HeroSlider({ catalogue, points }) {
 
   return (
     <section className="hs" aria-roledescription="carousel" aria-label="What Saathi helps with"
-      onMouseEnter={() => setResting(true)} onMouseLeave={() => setResting(false)}
+      onMouseOver={(e) => setResting(!!e.target.closest('.hs-slide a'))} onMouseLeave={() => setResting(false)}
       onFocus={(e) => { if (e.target.matches(':focus-visible')) setResting(true) }}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setResting(false) }}
       onTouchStart={(e) => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY } }} onTouchEnd={onTouchEnd}>

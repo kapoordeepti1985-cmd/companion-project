@@ -381,3 +381,41 @@ def test_admin_orders_and_hides_categories_and_services(clients):
         d = save(category_order=cats, service_order=pets, show_services={"tech_setup": True}, show_categories={"home": True, "business": True}).json()
     assert d["hidden_categories"] == [] and list(d["categories"]) == cats and slugs("pets", d) == pets
     assert [s["slug"] for s in site()["services"]] == [s["slug"] for s in before["services"]]
+
+
+def test_the_same_booking_sent_twice_is_made_once(clients, monkeypatch):
+    """The page sends a booking again when the server was busy; that must never book twice or lose the helper's request."""
+    import uuid
+    from psycopg_pool import PoolTimeout
+    from booking_service import tasks
+    from common import features
+    b = clients["booking_service"]
+    monkeypatch.setattr(features, "DEFAULT", {**features.DEFAULT, "online_payment": False})
+    cust = sign_up(clients, "companion", "tk-again@test.in", "seeker", "Rhea")
+    other = sign_up(clients, "companion", "tk-again2@test.in", "seeker", "Uma")
+    for who, phone in ((cust, "9876500111"), (other, "9876500112")):
+        assert clients["auth_service"].put("/auth/me/phone", headers=H(who), json={"phone": phone}).status_code == 200
+    order = {**ORDER, "service_slug": "errands", "request_id": str(uuid.uuid4())}
+    told, real = [], tasks._notify
+    monkeypatch.setattr(tasks, "_notify", lambda uid, kind, payload: (told.append(kind), real(uid, kind, payload)))
+
+    # the database is too busy right after the booking is written: a polite 503, and the second try finishes it
+    store, insert = type(tasks.get_store()), type(tasks.get_store()).insert
+
+    def busy(self, table, *args, **kw):
+        if table == "tasks_by_customer":
+            raise PoolTimeout("busy")
+        return insert(self, table, *args, **kw)
+    monkeypatch.setattr(store, "insert", busy)
+    assert b.post("/tasks", headers=H(cust), json=order).status_code == 503
+    monkeypatch.setattr(store, "insert", insert)
+    assert told == []
+    one = b.post("/tasks", headers=H(cust), json=order)
+    two = b.post("/tasks", headers=H(cust), json=order)
+    assert one.status_code == two.status_code == 200, one.text
+    assert one.json()["task_id"] == two.json()["task_id"]
+    assert len(b.get("/tasks/mine", headers=H(cust)).json()) == 1
+    assert told.count("task_booked") == 1
+    # the number belongs to one customer: nobody can reach a booking with somebody else's
+    theirs = b.post("/tasks", headers=H(other), json=order).json()
+    assert theirs["task_id"] != one.json()["task_id"]
