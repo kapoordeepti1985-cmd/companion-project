@@ -148,8 +148,9 @@ def create_app(name: str) -> FastAPI:
 
     @app.on_event("startup")
     def _watch():
-        from . import watch
+        from . import alerts, watch
         watch.start(name)
+        alerts.start(name)
 
     @app.get("/health", tags=["ops"])
     async def health():   # async: answers also while every thread waits for a slow database

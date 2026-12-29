@@ -25,6 +25,7 @@ x-env: &env
   PAYMENT_URL: http://payment:8006
   AI_URL: http://ai:8007
   ADMIN_URL: http://admin:8008
+  WEB_URL: http://web/
   MEDIA_DIR: /data/media
   MALLOC_ARENA_MAX: "2"    # give freed memory back sooner: matters on a small server
   POSTGRES_HOST: postgres
