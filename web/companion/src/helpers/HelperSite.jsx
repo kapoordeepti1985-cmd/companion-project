@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import SiteLayout, { PageHead, useMeta } from '@shared/site/Layout.jsx'
 import { get } from '@shared/api.js'
+import { useAuth } from '@shared/auth.jsx'
 import { payOnline } from '@shared/brand.js'
 import { useLoad } from '@shared/ui.jsx'
 import { becomeHelper as joinText, business as businessText, categoryPhoto, forPayMode, helperHome, servicePhoto } from './content.js'
@@ -181,11 +182,12 @@ export function ForBusiness({ site }) {
 
 export function BecomeHelper({ site }) {
   const becomeHelper = forPayMode(joinText, payOnline())
-  useMeta(`Become a helper — ${site.brand}`, becomeHelper.lead)
+  const { user } = useAuth()
+  useMeta(`Work with us — ${site.brand}`, becomeHelper.lead)
   return (
     <>
-      <PageHead eyebrow="For helpers" title={becomeHelper.title} lead={becomeHelper.lead}>
-        <div className="lp-ctas"><Link to="/signin?role=companion" className="lp-btn">Join as a helper →</Link></div>
+      <PageHead eyebrow="Work with us" title={becomeHelper.title} lead={becomeHelper.lead}>
+        <div className="lp-ctas"><Link to={user ? '/helper-profile' : '/signin?role=companion&next=/helper-profile'} className="lp-btn">{user?.role === 'companion' ? 'Open my helper profile →' : 'Register and choose your services →'}</Link></div>
       </PageHead>
       <section className="lp-sec lp-pt0">
         <div className="lp-wrap lp-narrow">

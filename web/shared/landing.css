@@ -36,6 +36,10 @@
   .lp-links a { padding: .75rem 0; border-bottom: 1px solid var(--line); }
 }
 .lp-links .lp-links-signin { display: none; }
+/* site.workLink: in the row of links on a wide screen, beside the buttons when those fold into the menu, a line of its own on a phone */
+.lp-work, .lp-work-strip { display: none; text-decoration: none; color: var(--brand); }
+@media (min-width: 641px) and (max-width: 1120px) { .lp-work { display: block; white-space: nowrap; font-weight: 700; padding: .5rem 1rem; border: 1.5px solid var(--brand); border-radius: 13px; } }
+@media (max-width: 640px) { .lp-work-strip { display: block; padding: .6rem 1rem; text-align: center; font-size: .92rem; color: var(--text); border-top: 1px solid var(--line); } .lp-work-strip b { color: var(--brand); } }
 @media (max-width: 640px) { .lp-signin { display: none; } .lp-links .lp-links-signin { display: block; } .lp-nav-in { gap: .5rem; } .lp-nav .lp-btn-sm { padding: .55rem .9rem; } }
 @media (max-width: 380px) { .lp-nav .lp-btn-sm { white-space: normal; font-size: .82rem; line-height: 1.15; text-align: center; } .lp-logo { font-size: 1.25rem; } }
 

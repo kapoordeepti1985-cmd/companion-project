@@ -463,6 +463,8 @@ off is hidden and its API calls are refused). Code: `services/booking_service/ta
   * Free cancel until `CANCEL_FULL_REFUND_HOURS` before the start, while nobody took the task, or when the helper has not
     started 15 minutes after the start time; otherwise `LATE_CANCEL_REFUND_PERCENT` comes back. Unfilled places are refunded,
     and untaken tasks are cancelled with a full refund at the start time. Refunds go to the customer's Saathi wallet.
+* **Work with us** (`/become-a-helper`) is always in view at the top of the website. Someone signed in as a customer can turn the
+  same email into a helper account (`POST /auth/me/become-helper`), once they have no open booking and no wallet money.
 * **Helpers** are role `companion` accounts: helper profile (skills, pincode, college), selfie check, then
   **Admin → Helper approvals** (call them and check an ID first; tick care clearances). Helpers see only the area
   until they take a task.

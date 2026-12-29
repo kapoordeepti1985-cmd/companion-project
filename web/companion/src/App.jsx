@@ -28,7 +28,7 @@ import { BecomeHelper, ForBusiness, HelperHome, OurServices } from './helpers/He
 import { BookPopupProvider, OpenBooking } from './helpers/BookPopup.jsx'
 import { BookHome, MyTasks, TaskDetail } from './helpers/Customer.jsx'
 import { FamilyPage, JoinFamily, RegularVisits } from './helpers/Care.jsx'
-import { HelperProfile, JobDetail, Jobs, MyJobs } from './helpers/Helper.jsx'
+import { HelperProfile, JobDetail, Jobs, MyJobs, StartWorking } from './helpers/Helper.jsx'
 import { FeaturesTab, HelpersTab, ServicesTab, TasksTab } from './helpers/AdminHelpers.jsx'
 import { SitesTab, SiteSwitcher } from './helpers/AdminSites.jsx'
 import { Icon } from './helpers/icons.jsx'
@@ -50,17 +50,18 @@ const helperSite = () => ({
   safetyPage: helperPages.safetyPage,
   navMenus: feature('service_catalogue') ? { '/our-services': ServicesMenu } : null,   // the drop-down under "Services"
   registerLabel: 'Book now',
+  workLink: ['/become-a-helper', 'Work with us', 'Want to earn?'],   // always in view at the top, also on a phone
   registerIcon: <Icon name="calendar-days" size={18} />,
   tagline: 'Your Trusted Helper',
   quietHeader: true,   // the text size button is in the footer
   ticker: null,
-  home: { ...site.home, safety: helperPages.about.values, finalTitle: 'What do you need help with?', ctas: [['/book', 'Book a helper'], ['/become-a-helper', 'Become a helper']] },
-  nav: [['/', 'Home'], ['/about', 'About'], ['/our-services', 'Services'], ['/#how', 'How it works'], ['/become-a-helper', 'Become a helper'], ['/contact', 'Contact']],
+  home: { ...site.home, safety: helperPages.about.values, finalTitle: 'What do you need help with?', ctas: [['/book', 'Book a helper'], ['/become-a-helper', 'Work with us']] },
+  nav: [['/', 'Home'], ['/about', 'About'], ['/our-services', 'Services'], ['/#how', 'How it works'], ['/become-a-helper', 'Work with us'], ['/contact', 'Contact']],
   footerTagline: `Verified local helpers for everyday tasks${hireStaff() ? ', and staff for your business' : ''}.`,
   footerColumns: [
     ['For you', [['/our-services', 'Services'], ['/#how', 'How it works'], ['/#trust', 'Safety'], ['/#faq', 'Questions']]],
     ...(hireStaff() ? [['Hire staff', [['/for-business', 'Hire staff by the shift'], ['/contact', 'Talk to us']]]] : []),
-    ['For helpers', [['/become-a-helper', 'Become a helper'], ['/signin?role=companion', 'Helper sign-in']]],
+    ['For helpers', [['/become-a-helper', 'Work with us'], ['/signin?role=companion', 'Helper sign-in']]],
     ['Company', [['/about', 'About'], ['/contact', 'Contact'], ['/staying-safe', 'Staying safe'], ['/legal/terms', 'Terms'], ['/legal/privacy', 'Privacy'], ['/legal/grievance', 'Grievance']]],
   ],
   legal: helperLegal(site.legal, payOnline()),
@@ -75,11 +76,11 @@ const careSite = () => ({
   registerLabel: 'Book a visit',
   ticker: ['🤝 Every companion checked by our team', '🏥 Company for doctor and hospital visits', '🧾 A short report after every visit', payOnline() ? '💰 Money held until the visit is done' : '💰 Pay after the visit', '✈️ Book for your parents from anywhere'],
   home: { ...helperSite().home, ctas: [['/book/elder_company', 'Book a visit'], ['/#callback', 'Request a call-back']] },
-  nav: [['/', 'Home'], ['/our-services', 'Visits'], ['/care-plans', 'Regular visits'], ['/become-a-helper', 'Become a companion'], ['/contact', 'Contact']],
+  nav: [['/', 'Home'], ['/our-services', 'Visits'], ['/care-plans', 'Regular visits'], ['/become-a-helper', 'Work with us'], ['/contact', 'Contact']],
   footerTagline: 'Care and company for your parents, wherever you live.',
   footerColumns: [
     ['For families', [['/our-services', 'Visits'], ['/care-plans', 'Regular visits'], ['/#how', 'How it works'], ['/#faq', 'Questions']]],
-    ['For companions', [['/become-a-helper', 'Become a companion'], ['/signin?role=companion', 'Companion sign-in']]],
+    ['For companions', [['/become-a-helper', 'Work with us'], ['/signin?role=companion', 'Companion sign-in']]],
     ['Company', [['/about', 'About'], ['/contact', 'Contact'], ['/staying-safe', 'Staying safe'], ['/legal/terms', 'Terms'], ['/legal/privacy', 'Privacy'], ['/legal/grievance', 'Grievance']]],
   ],
 })
@@ -194,7 +195,7 @@ function Gate() {
 function MarketplaceApp({ user, isHelper }) {
   const links = isHelper
     ? [['/', 'Tasks near me'], ['/my-jobs', 'My jobs'], ...(isOn('visit_plans') ? [['/regular-visits', 'Regular visits']] : []), ['/chats', 'Chats'], ...(payOnline() ? [['/wallet', 'Earnings']] : []), ['/helper-profile', 'Helper profile'], ['/profile', 'Profile']]
-    : [['/', 'Book help'], ['/my-tasks', 'My bookings'], ['/chats', 'Chats'], ...(payOnline() ? [['/wallet', 'Wallet']] : []), ['/profile', 'Profile']]
+    : [['/', 'Book help'], ['/my-tasks', 'My bookings'], ['/chats', 'Chats'], ...(payOnline() ? [['/wallet', 'Wallet']] : []), ['/profile', 'Profile'], ...(feature('helper_signup') ? [['/helper-profile', 'Work with us']] : [])]
   const old = (key, el) => (isOn(key) ? el : <Navigate to="/" replace />)
   return (
     <Shell title={site.brand} links={links}>
@@ -209,6 +210,7 @@ function MarketplaceApp({ user, isHelper }) {
         {isHelper && <Route path="/my-jobs" element={<MyJobs />} />}
         {isHelper && <Route path="/my-jobs/:id" element={<JobDetail />} />}
         {isHelper && <Route path="/helper-profile" element={<HelperProfile />} />}
+        {!isHelper && <Route path="/helper-profile" element={<StartWorking />} />}
         <Route path="/chats" element={<BookingChats />} />
         <Route path="/chats/:id" element={<BookingChats />} />
         <Route path="/profile" element={<ProfileEditor />} />

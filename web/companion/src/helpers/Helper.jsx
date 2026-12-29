@@ -3,8 +3,8 @@
 // completes the job. Their share is locked in the wallet until then; after it they withdraw it to the bank.
 import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { get, post, put } from '@shared/api.js'
-import { useAuth } from '@shared/auth.jsx'
+import { get, post, put, setAuth } from '@shared/api.js'
+import { GENDERS, useAuth } from '@shared/auth.jsx'
 import { payOnline } from '@shared/brand.js'
 import { howLong, phoneText, rupees, when } from '@shared/format.js'
 import { PincodeInput } from '@shared/pincode.jsx'
@@ -192,6 +192,33 @@ export function HelperProfile() {
       </form>
       {!p && trust}
       {payOnline() && <BankAccount current={bank} onSaved={reloadBank} />}
+    </div>
+  )
+}
+
+// "Work with us" for someone signed in as a customer: the same email becomes a helper account; then they choose services.
+export function StartWorking() {
+  const { user } = useAuth()
+  const [f, setF] = useState({ date_of_birth: '', gender: '', pincode: user.pincode || '', phone: phoneText(user.phone) })
+  const act = useAction()
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const save = (e) => {
+    e.preventDefault()
+    act.run(async () => setAuth(await post('/auth/me/become-helper', { ...f, date_of_birth: f.date_of_birth || null, gender: f.gender || null })))
+  }
+  return (
+    <div className="stack" style={{ maxWidth: 560 }}>
+      <h1 style={{ margin: 0 }}>Work with us</h1>
+      <p style={{ margin: 0 }}>Earn by helping people near your home. Next, you choose your services and see what you earn for each one.</p>
+      <form className="card stack" onSubmit={save}>
+        {!user.date_of_birth && <label>Date of birth<input type="date" required value={f.date_of_birth} onChange={set('date_of_birth')} /></label>}
+        {!user.gender && <label>I am<select required value={f.gender} onChange={set('gender')}><option value="" disabled>Choose</option>{GENDERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
+        <PhoneField value={f.phone} onChange={(phone) => setF({ ...f, phone })} hint="Customers see it only after you accept their job." />
+        <PincodeInput required label="Your pincode" value={f.pincode} onChange={(pincode) => setF({ ...f, pincode })} />
+        <p className="small warn" style={{ margin: 0 }}><b>{user.email} becomes a helper account.</b> You can't book help with it any more. To keep booking too, sign out and register as a helper with another email.</p>
+        <button disabled={act.busy}>Continue and choose services</button>
+        <Err>{act.error}</Err>
+      </form>
     </div>
   )
 }

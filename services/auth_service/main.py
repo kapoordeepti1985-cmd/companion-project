@@ -383,6 +383,45 @@ def set_phone(body: PhoneIn, user: CurrentUser = Depends(current_user)):
     return _public_user(s.get("users", {"user_id": user.user_id}), user.admin)
 
 
+class BecomeHelperIn(BaseModel):
+    date_of_birth: dt.date | None = None   # only what the short customer sign-up didn't ask
+    gender: str | None = Field(default=None, min_length=1, max_length=30)
+    pincode: str
+    phone: str = Field(min_length=1, max_length=25)
+
+
+@app.post("/auth/me/become-helper", dependencies=[Depends(features.needs("helper_signup"))])
+def become_helper(body: BecomeHelperIn, request: Request, response: Response, user: CurrentUser = Depends(current_user)):
+    """A customer starts working with us, with the same email. An account is either a customer or a helper, so open
+    bookings and wallet money are settled first. They still choose their services and wait for approval."""
+    if user.app != "companion" or user.role != "seeker":
+        raise HTTPException(403, "Only a customer account can become a helper account")
+    s = get_store()
+    u = s.get("users", {"user_id": user.user_id})
+    if u["role"] != "seeker":
+        raise HTTPException(409, "This is a helper account already. Please sign in again.")
+    born = u.get("date_of_birth") or body.date_of_birth
+    gender = u.get("gender") or (body.gender or "").lower()
+    if not born:
+        raise HTTPException(400, "Enter your date of birth")
+    if age_on(born) < 18:
+        raise HTTPException(400, "You must be 18 or older to join")
+    if age_on(born) > 100:
+        raise HTTPException(400, "Check your date of birth")
+    if not gender:
+        raise HTTPException(400, "Choose your gender")
+    place, phone = _place(body.pincode), phones.clean(body.phone)
+    if internal.get(settings.booking_url, f"/internal/account/{user.user_id}/open-bookings")["open"]:
+        raise HTTPException(409, "You still have a booking or regular visits open. Finish or cancel them first, or use another email to work with us.")
+    money = internal.get(settings.payment_url, f"/internal/account/{user.user_id}/money")
+    if money["balance_paise"] > 0 or money["held_paise"] > 0:
+        raise HTTPException(409, "Your wallet still has money for bookings. Use it first, or use another email to work with us.")
+    s.update("users", {"user_id": user.user_id}, {"role": "companion", "date_of_birth": born, "gender": gender, **place, "phone": crypto.encrypt(phone)})
+    s.update("profiles", {"user_id": user.user_id}, {"gender": gender, "birth_year": born.year, "updated_at": now()})
+    audit.record(user, "account.become_helper", "user", user.user_id, {}, request)
+    return _issue(s.get("users", {"user_id": user.user_id}), response)
+
+
 @app.put("/auth/me/prefers")
 def set_prefers(body: PrefersIn, user: CurrentUser = Depends(current_user)):
     """Who the person would like to spend time with. Only used to order the companion list."""

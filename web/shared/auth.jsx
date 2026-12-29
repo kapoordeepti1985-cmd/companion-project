@@ -19,7 +19,7 @@ export function AuthProvider({ children }) {
   return <AuthCtx.Provider value={{ auth, user: auth?.user, logout }}>{children}</AuthCtx.Provider>
 }
 
-const GENDERS = [['woman', 'Woman'], ['man', 'Man'], ['non-binary', 'Non-binary'], ['other', 'Other']]
+export const GENDERS = [['woman', 'Woman'], ['man', 'Man'], ['non-binary', 'Non-binary'], ['other', 'Other']]
 
 // The sign-in itself: an email with a 6-digit code, or with a password for people who have set one. Someone new gets
 // onNew(token) after the code. sentTo, onSent: the address a code went to, when the parent has to remember it.
