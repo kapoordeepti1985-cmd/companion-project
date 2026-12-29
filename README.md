@@ -54,7 +54,7 @@ Before launch: fill in every `[bracketed]` detail (company name, emails, grievan
 
 Page paths must not start with an API path from the table above (for example `/safety` or `/companions/`), or the dev server and nginx send them to a service instead of the website.
 
-The Contact page posts to `/site/contact` (no sign-in, 5 messages an hour per sender, with a hidden field that traps bots). Messages appear in **Admin > Messages**. **Admin > Overview** shows how many items wait in every admin list.
+The Contact page posts to `/site/contact` (no sign-in, 5 messages an hour per sender, with a hidden field that traps bots). Messages appear in **Admin > Messages** and are emailed to `CONTACT_EMAIL` (empty: the `SMTP_FROM` address); replying to that email answers the sender. **Admin > Overview** shows how many items wait in every admin list.
 
 These pages are built in the browser. Google can read them, but for strong search ranking later, pre-render the city and blog pages to plain HTML.
 

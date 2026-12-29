@@ -100,6 +100,8 @@ class Settings:
         self.smtp_password = e("SMTP_PASSWORD", "")
         self.smtp_from = e("SMTP_FROM", "")
         self.smtp_starttls = _bool("SMTP_STARTTLS", True)
+        # Messages from the website's Contact page are also emailed here. Empty = the address the website sends from.
+        self.contact_email = e("CONTACT_EMAIL", "") or self.smtp_from or self.smtp_user
 
         # media
         self.media_dir = e("MEDIA_DIR", os.path.join(os.path.dirname(__file__), "..", "data", "media"))
