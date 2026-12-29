@@ -109,12 +109,13 @@ def test_netlify_sends_every_api_route_to_the_backend_and_no_page():
     assert text.index('from = "/*"') > text.rindex('signed = "EDGE_SIGN_SECRET"'), "page fallback must come last"
 
 
-def test_ws_ticket_opens_the_socket():
+def test_ws_ticket_opens_the_socket(monkeypatch):
     from fastapi.testclient import TestClient
     from common.security import make_ws_ticket, CurrentUser
     import uuid
     chat = importlib.import_module("chat_service.main")
     t = make_ws_ticket(CurrentUser(uuid.uuid4(), "companion", "seeker", "t@x.in"))
+    monkeypatch.setattr(chat.hub, "loop", chat.hub.loop)   # put back afterwards: this second copy of the app has its own
     with TestClient(chat.app) as c:
         with c.websocket_connect(f"/ws?ticket={t}") as ws:
             ws.send_text("not json")
