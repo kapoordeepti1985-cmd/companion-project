@@ -1,12 +1,12 @@
 // Public pages of the helper marketplace: home, services, for business, become a helper.
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import SiteLayout, { PageHead, useMeta } from '@shared/site/Layout.jsx'
 import { get } from '@shared/api.js'
 import { useAuth } from '@shared/auth.jsx'
 import { payOnline } from '@shared/brand.js'
 import { useLoad } from '@shared/ui.jsx'
-import { becomeHelper as joinText, business as businessText, categoryPhoto, forPayMode, helperHome, servicePhoto } from './content.js'
+import { becomeHelper as joinText, business as businessText, categoryPhoto, forPayMode, helperHome, photoUrl, servicePhoto, servicesPhoto } from './content.js'
 import { CATEGORY_ICONS, Icon, SERVICE_ICONS } from './icons.jsx'
 import HeroSlider from './HeroSlider.jsx'
 import LeadForm from './LeadForm.jsx'
@@ -115,32 +115,55 @@ function Home({ site }) {
   )
 }
 
+// One service on the services page: what it is in a line, the rest under "Learn more".
+function ServiceTile({ s }) {
+  const [open, setOpen] = useState(false)
+  const [first, ...rest] = (s.description || '').split(/(?<=\.)\s+/)
+  const extra = rest.join(' ')
+  return (
+    <article className="os-card">
+      <Link to={`/book/${s.slug}`} tabIndex={-1} aria-hidden="true"><img src={servicePhoto(s, 640, 360)} alt="" loading="lazy" /></Link>
+      <div className="os-in">
+        <h2>{s.name}</h2>
+        <p>{first}{open && extra && ` ${extra}`}</p>
+        {open && s.needs_badge && <p>Only helpers cleared for care work do this.</p>}
+        <div className="os-foot">
+          <Link to={`/book/${s.slug}`} className="os-book" aria-label={`Book ${s.name}`}>Book now →</Link>
+          {(extra || s.needs_badge) && <button type="button" aria-expanded={open} aria-label={`Learn more about ${s.name}`} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Learn more'}</button>}
+        </div>
+      </div>
+    </article>
+  )
+}
+
+// Every service on one page, in the order of Admin → Services & prices.
 export function OurServices({ site }) {
   useMeta(`Services — ${site.brand}`, 'Everyday help from verified helpers. You see the full price before you confirm.')
   const [cat, err] = useCatalogue()
+  const [params, setParams] = useSearchParams()
+  const setKind = (key) => setParams(key ? { kind: key } : {}, { replace: true })
   if (err) return <div className="lp-wrap lp-sec"><p>{err}</p></div>
-  const services = cat?.services || []
-  const cats = Object.entries(cat?.categories || {})
+  const kinds = Object.entries(cat?.categories || {}).filter(([key]) => cat.services.some((s) => s.category === key))
+  const kind = kinds.some(([key]) => key === params.get('kind')) ? params.get('kind') : ''
+  const list = kinds.flatMap(([key]) => (kind && kind !== key ? [] : cat.services.filter((s) => s.category === key)))
   return (
-    <>
-      <PageHead eyebrow="Services" title="What can we help with?"
-        lead={`Tap a service to book it. You see the full price before you confirm. ${payOnline() ? `Free cancellation until ${cat?.cancel_free_hours ?? 24} hours before the start.` : 'You pay the helper after the job is done.'}`} />
-      <section className="lp-sec lp-pt0">
-        <div className="lp-wrap">
-          {!cat && <p className="lp-muted">Loading…</p>}
-          {cats.map(([key, name]) => {
-            const list = services.filter((s) => s.category === key)
-            if (!list.length) return null
-            return (
-              <div key={key} className="hm-cat">
-                <h2 className="lp-h3">{CATEGORY_ICONS[key]} {name}</h2>
-                <div className="hm-grid">{list.map((s) => <ServiceCard key={s.slug} s={s} />)}</div>
-              </div>
-            )
-          })}
-        </div>
-      </section>
-    </>
+    <div className="lp-wrap os">
+      <header className="os-top">
+        <img src={photoUrl(servicesPhoto, 1200, 672)} alt="" />
+        <div><h1>Our Services</h1><p>Reliable help for a better life</p></div>
+      </header>
+      <div className="sp os-kinds"><div className="sp-kinds" role="group" aria-label="Kind of service">
+        {kinds.length > 0 && [['', 'All services'], ...kinds].map(([key, name]) => (
+          <button key={key} type="button" aria-pressed={kind === key} className={kind === key ? 'on' : ''} onClick={() => setKind(key)}>
+            <span aria-hidden="true">{key ? CATEGORY_ICONS[key] : <Icon name="heart" />}</span>{name}</button>
+        ))}
+      </div></div>
+      <div className="os-grid">
+        {!cat && [0, 1, 2, 3, 4, 5].map((n) => <span key={n} className="os-card os-wait" />)}
+        {list.map((s) => <ServiceTile key={s.slug} s={s} />)}
+      </div>
+      <p className="os-note">You see the full price before you confirm. {payOnline() ? `Free cancellation until ${cat?.cancel_free_hours ?? 24} hours before the start.` : 'You pay the helper after the job is done.'}</p>
+    </div>
   )
 }
 

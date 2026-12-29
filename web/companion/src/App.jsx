@@ -9,7 +9,8 @@ import AdminPage from '@shared/Admin.jsx'
 import Shell from '@shared/Shell.jsx'
 import { HomePage, siteRoutes } from '@shared/site/pages.jsx'
 import { site } from './site.js'
-import { helperLegal, helperPages } from './helpers/content.js'
+import Footer from './helpers/Footer.jsx'
+import { contactEmail, helperLegal, helperPages } from './helpers/content.js'
 import Explore from './Explore.jsx'
 import CompanionDetail from './CompanionDetail.jsx'
 import Bookings, { BookingDetail } from './Bookings.jsx'
@@ -25,6 +26,7 @@ import SiteLayout from '@shared/site/Layout.jsx'
 import { get, post } from '@shared/api.js'
 import { Err, useAction, useLoad } from '@shared/ui.jsx'
 import { BecomeHelper, ForBusiness, HelperHome, OurServices } from './helpers/HelperSite.jsx'
+import BrowseHelpers from './helpers/Browse.jsx'
 import { BookPopupProvider, OpenBooking } from './helpers/BookPopup.jsx'
 import { BookHome, MyTasks, TaskDetail } from './helpers/Customer.jsx'
 import { FamilyPage, JoinFamily, RegularVisits } from './helpers/Care.jsx'
@@ -47,7 +49,7 @@ const hireStaff = () => brandSettings().hire_staff !== false
 const helperSite = () => ({
   ...site,
   about: { ...helperPages.about, team: site.about.team },
-  contact: { ...site.contact, ...helperPages.contact },
+  contact: { ...site.contact, ...helperPages.contact, email: contactEmail() },
   safetyPage: helperPages.safetyPage,
   navMenus: feature('service_catalogue') ? { '/our-services': ServicesMenu } : null,   // the drop-down under "Services"
   registerLabel: 'Book now',
@@ -57,14 +59,11 @@ const helperSite = () => ({
   quietHeader: true,   // the text size button is in the footer
   ticker: null,
   home: { ...site.home, safety: helperPages.about.values, finalTitle: 'What do you need help with?', ctas: [['/book', 'Book a helper'], ['/become-a-helper', 'Work with us']] },
-  nav: [['/', 'Home'], ['/about', 'About'], ['/our-services', 'Services'], ['/#how', 'How it works'], ['/become-a-helper', 'Work with us'], ['/contact', 'Contact']],
+  nav: [['/', 'Home'], ['/about', 'About'], ['/our-services', 'Services'], ...(feature('helper_browse') ? [['/browse-helpers', 'Helpers']] : []), ['/#how', 'How it works'], ['/become-a-helper', 'Work with us'], ['/contact', 'Contact']],
   footerTagline: `Verified local helpers for everyday tasks${hireStaff() ? ', and staff for your business' : ''}.`,
-  footerColumns: [
-    ['For you', [['/our-services', 'Services'], ['/#how', 'How it works'], ['/#trust', 'Safety'], ['/#faq', 'Questions']]],
-    ...(hireStaff() ? [['Hire staff', [['/for-business', 'Hire staff by the shift'], ['/contact', 'Talk to us']]]] : []),
-    ['For helpers', [['/become-a-helper', 'Work with us'], ['/signin?role=companion', 'Helper sign-in']]],
-    ['Company', [['/about', 'About'], ['/contact', 'Contact'], ['/staying-safe', 'Staying safe'], ['/legal/terms', 'Terms'], ['/legal/privacy', 'Privacy'], ['/legal/grievance', 'Grievance']]],
-  ],
+  Footer,
+  footerCompany: [['/about', 'About us'], ['/#how', 'How it works'], ...(feature('helper_browse') ? [['/browse-helpers', 'Browse helpers']] : []), ['/staying-safe', 'Staying safe'], ['/#faq', 'Questions']],
+  footerWork: [['/become-a-helper', 'Become a helper'], ['/signin?role=companion', 'Helper sign-in'], ...(hireStaff() ? [['/for-business', 'Hire staff'], ['/for-business#quote', 'Get a quote for a team']] : [])],
   legal: helperLegal(site.legal, payOnline()),
   demoProfiles: isOn('companion_pages') ? site.demoProfiles : null,
   join: isOn('companion_pages') ? site.join : null,
@@ -74,6 +73,7 @@ const helperSite = () => ({
 // the header and footer of the parent-care website (Design "care")
 const careSite = () => ({
   ...helperSite(),
+  Footer: null,   // its own columns below
   registerLabel: 'Book a visit',
   ticker: ['🤝 Every companion checked by our team', '🏥 Company for doctor and hospital visits', '🧾 A short report after every visit', payOnline() ? '💰 Money held until the visit is done' : '💰 Pay after the visit', '✈️ Book for your parents from anywhere'],
   home: { ...helperSite().home, ctas: [['/book/elder_company', 'Book a visit'], ['/#callback', 'Request a call-back']] },
@@ -133,6 +133,7 @@ function Site() {
       {siteRoutes(w)}
       {marketplace() && [
         <Route key="svc" path="/our-services" element={page(OurServices)} />,
+        ...(feature('helper_browse') ? [<Route key="browse" path="/browse-helpers" element={page(BrowseHelpers)} />] : []),
         <Route key="biz" path="/for-business" element={page(ForBusiness)} />,
         <Route key="join" path="/become-a-helper" element={page(BecomeHelper)} />,
       ]}

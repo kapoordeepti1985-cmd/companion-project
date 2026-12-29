@@ -39,6 +39,10 @@ FEATURES = [
     ("task_otp", "new", "Start code", "The helper starts with the customer's 4-digit code. (The happy code at the end always stays on: it releases the money.)"),
     ("trust_score", "new", "Trust score and badges", "Ratings, tasks done and care badges on every helper."),
 
+    ("helper_browse", "new", "Browse helpers page",
+     "A public page with every approved helper: first name, city, rating, services, and their photo if they agreed to show it. "
+     "Off: customers still get the best rated helper nearby and can choose another one while booking."),
+
     ("background_checks", "new", "Background checks for care work",
      "On: care tasks (elders, children, pets) go only to helpers with an ID check and a police check recorded and in date "
      "in Admin → Helper approvals. Off: your care clearance alone is enough, so take the claim off the website too."),

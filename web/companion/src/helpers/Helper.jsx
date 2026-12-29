@@ -9,7 +9,8 @@ import { payOnline } from '@shared/brand.js'
 import { howLong, phoneText, rupees, when } from '@shared/format.js'
 import { PincodeInput } from '@shared/pincode.jsx'
 import { Err, Loading, useAction, useLoad } from '@shared/ui.jsx'
-import { Alerts, PhotoUpload, PlanRequests, SosButton, WellbeingForm } from './Care.jsx'
+import { PhotoChoice } from './Browse.jsx'
+import { Alerts, partOn, PhotoUpload, PlanRequests, SosButton, WellbeingForm } from './Care.jsx'
 import { SERVICE_ICONS } from './icons.jsx'
 import { KycCards, KycReminder } from './Kyc.jsx'
 import { CallLink, PhoneField, savePhone, Status, VisitFor } from './Customer.jsx'
@@ -184,6 +185,7 @@ export function HelperProfile() {
       {money && <><HelperMoney w={money} /><Link to="/wallet">Open my wallet and withdraw →</Link></>}
       {p && <KycCards />}
       {p && trust}
+      {p && partOn('helper_browse') && <PhotoChoice state={d.photo_state} photo={d.trust.photo} onDone={reload} />}
       <form className="card stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { if (v.phone !== phoneText(d.phone)) await savePhone(v.phone); await put('/helpers/me', { skills: v.skills, pincode: v.pincode, college: v.college, about: v.about, prices }); setF(null); reload() }) }}>
         <Offers services={d.services} fee={d.fee_percent} chosen={v.skills} onToggle={toggle} rupeesOf={v.rupees} onPrice={(slug, r) => setF({ ...v, rupees: { ...v.rupees, [slug]: r } })} />
         <div className="row">

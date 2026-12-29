@@ -1182,7 +1182,10 @@ CREATE TABLE IF NOT EXISTS helper_profiles (       -- a person who does tasks (r
   applied_at      timestamp,
   decided_by      uuid,
   decided_at      timestamp,
-  no_shows        int        -- jobs where the customer said this helper didn't come
+  no_shows        int,       -- jobs where the customer said this helper didn't come
+  photo_public    boolean,   -- the helper agreed to show their photo on the public "Browse helpers" page
+  photo_public_at timestamp, -- when they agreed, or stopped
+  photo_checked   text       -- the photo (storage key) our team looked at; another one isn't shown until checked
 );
 
 CREATE TABLE IF NOT EXISTS helper_prices (         -- a helper's own price for a service (no row = the standard price)

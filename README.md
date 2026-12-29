@@ -424,6 +424,12 @@ helpers, tasks, wallets, feature switches and website settings. Code: `services/
   business is pointed at its schema only (`SET search_path`), so a query can't reach another business's tables.
   All businesses share one set of database connections. A very big business can get its own database instead
   ("Its own database" when adding it).
+* **Footer** (`web/companion/src/helpers/Footer.jsx`): the email is the support email in Admin → Website settings, or
+  info@mera-saathi.com until one is saved there. Phone and WhatsApp show once saved there.
+* **Browse helpers** (`/browse-helpers`, `services/booking_service/browse.py`): every approved helper, best rated first, with
+  filters. No prices: these show in the booking popup, after a service and a helper are chosen. A helper's photo is public only
+  after they agreed (Helper profile) and you looked at it (Admin → Helper approvals → "Photos to look at"); a new photo is looked
+  at again. Switch the page off in Admin → Features.
 * **Test website**: tick "Test website" when adding one, to try a paid booking on the live server without touching real
   data. Payments are always pretend (any card number; ending 0002 is declined), Razorpay is never used, withdrawals are
   pretend, and it is hidden from search engines. Only admins can sign in, with their own email as the customer and
