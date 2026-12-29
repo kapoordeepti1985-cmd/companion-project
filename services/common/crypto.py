@@ -38,3 +38,12 @@ def decrypt(value: str | None) -> str | None:
         return _f().decrypt(value[len(PREFIX):].encode()).decode()
     except InvalidToken:
         return "[cannot decrypt: check DATA_ENCRYPTION_KEY]"
+
+
+def encrypt_bytes(data: bytes) -> bytes:
+    """For files (ID pictures)."""
+    return _f().encrypt(data)
+
+
+def decrypt_bytes(data: bytes) -> bytes:
+    return _f().decrypt(data)

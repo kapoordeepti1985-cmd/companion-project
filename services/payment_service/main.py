@@ -14,7 +14,7 @@ import uuid
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from common import audit, internal
+from common import audit, internal, kyc
 from common.config import settings
 from common.security import CurrentUser, current_user, require_admin, require_internal
 from common.store import get_store
@@ -480,10 +480,13 @@ def set_payout_account(body: PayoutAccountIn, user: CurrentUser = Depends(curren
         raise HTTPException(400, "The account number should be 9 to 18 digits")
     if not IFSC_RE.match(ifsc):
         raise HTTPException(400, "That doesn't look like an IFSC code (for example HDFC0001234)")
+    kyc.check_bank_name(user.user_id, holder)
     row = {"companion_id": user.user_id, "holder_name": holder, "account_number": encrypt(number),
            "account_last4": number[-4:], "ifsc": ifsc, "updated_at": now(),
            "rzp_mode": None, "rzp_contact_id": None, "rzp_fund_account_id": None}   # a new account is registered with Razorpay again
+    kyc.bank_changed(user.user_id)
     get_store().insert("payout_accounts", row)
+    kyc.bank_changed(user.user_id)
     log.info("companion %s saved a bank account ending %s", user.user_id, number[-4:])
     return _account_out(row)
 
@@ -509,6 +512,7 @@ def _payout_mode() -> tuple[str, str | None]:
 def send_to_bank(companion_id, amount_paise: int, reference_id: str, narration: str, idempotency_key: str) -> dict:
     """Sends money to the companion's bank account through Razorpay. Returns the Razorpay payout ({id, status})."""
     s = get_store()
+    kyc.require_approved(companion_id)
     a = s.get("payout_accounts", {"companion_id": companion_id})
     if not a or not a.get("account_number"):
         raise HTTPException(409, "This companion hasn't added a bank account yet")

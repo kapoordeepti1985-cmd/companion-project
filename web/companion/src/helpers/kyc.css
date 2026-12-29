@@ -1,0 +1,14 @@
+/* ID, PAN and bank details: the helper's form and the admin's check */
+.kyc-todo { display: grid; gap: .5rem; justify-items: start; border-left: 4px solid var(--brand); }
+.kyc-short { max-width: 9rem; letter-spacing: .2em; }
+.kyc-line { width: 100%; border: 0; border-top: 1px solid var(--line); margin: .4rem 0; }
+.kyc-label { font-weight: 600; }
+.kyc-how { margin: 0; padding: .7rem .9rem; border-radius: 12px; background: color-mix(in srgb, var(--brand) 10%, transparent); }
+.kyc-pic canvas { width: 100%; max-width: 520px; height: auto; border-radius: 12px; border: 1px solid var(--line); }
+.kyc-pic canvas.draw { touch-action: none; cursor: crosshair; }
+.kyc-agree { flex-wrap: nowrap; align-items: flex-start; font-weight: 400; }
+.kyc-agree input { flex: none; margin-top: .25rem; }
+.kyc-check { padding: 1rem; border: 1px solid var(--line); border-radius: 14px; }
+.kyc-papers { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
+.kyc-papers figure { margin: 0; }
+.kyc-papers img { width: 100%; border-radius: 10px; border: 1px solid var(--line); }

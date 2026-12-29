@@ -17,7 +17,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from common import audit
+from common import audit, kyc
 from common.config import settings
 from common.security import CurrentUser, current_user, require_admin, require_internal
 from common.store import get_store
@@ -383,6 +383,7 @@ def admin_wallet_payout(user_id: uuid.UUID, body: PayoutIn, request: Request, ad
 
 def _to_bank(user_id, amount: int) -> dict:
     from .main import send_to_bank
+    kyc.require_approved(user_id)   # before the money leaves the wallet
     ref = "w:" + uuid.uuid4().hex
     left = apply(user_id, -amount, 0, "payout", ref, "Sent to your bank account by Razorpay", need=amount, what="This payout")
     try:
@@ -406,6 +407,7 @@ def withdraw(body: PayoutIn, user: CurrentUser = Depends(current_user)):
         raise HTTPException(403, "Only helpers' earnings can be withdrawn")
     if not (get_store().get("payout_accounts", {"companion_id": user.user_id}) or {}).get("account_number"):
         raise HTTPException(409, "Add your bank account first")
+    kyc.require_approved(user.user_id)
     if body.amount_paise < MIN_WITHDRAW:
         raise HTTPException(400, f"Withdraw at least {rupees(MIN_WITHDRAW)}")
     return _to_bank(user.user_id, body.amount_paise)

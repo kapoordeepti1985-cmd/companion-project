@@ -11,12 +11,13 @@ import { PincodeInput } from '@shared/pincode.jsx'
 import { Err, Loading, useAction, useLoad } from '@shared/ui.jsx'
 import { Alerts, PhotoUpload, PlanRequests, SosButton, WellbeingForm } from './Care.jsx'
 import { SERVICE_ICONS } from './icons.jsx'
+import { KycCards, KycReminder } from './Kyc.jsx'
 import { CallLink, PhoneField, savePhone, Status, VisitFor } from './Customer.jsx'
 import { HelperMoney } from '../Wallet.jsx'
 import './helpers.css'
 
 const HELPER_STATUS = {
-  pending: 'Waiting for approval. Our team will call you to check your ID; then you can take tasks.',
+  pending: 'Waiting for approval. Our team checks your details and may call you; then you can take tasks.',
   approved: 'Approved. You can take tasks.',
   rejected: 'Not approved. Write to us through the Contact page if you think this is a mistake.',
   paused: 'Paused by our team. Write to us through the Contact page.',
@@ -34,13 +35,15 @@ export function Jobs() {
       <div className="card stack" style={{ maxWidth: 640 }}>
         <h1 style={{ margin: 0 }}>Welcome, helper!</h1>
         <p style={{ margin: 0 }}>{HELPER_STATUS[d.status]}</p>
-        <Link to="/helper-profile"><button>Open my helper profile</button></Link>
+        <KycReminder />
+        <Link to="/helper-profile"><button className="ghost">Open my helper profile</button></Link>
       </div>
     )
   }
   return (
     <div className="stack">
       <div className="tk-head"><h1 style={{ margin: 0 }}>Tasks near you</h1><button className="ghost" onClick={reload}>Refresh</button></div>
+      <KycReminder />
       <PlanRequests />
       {!d.jobs.length && <p className="muted">No requests right now. Customers can pick you from the list of helpers near them. Add more skills in your <Link to="/helper-profile">helper profile</Link>, or check again later.</p>}
       {d.jobs.map((t) => (
@@ -149,7 +152,6 @@ export function JobDetail() {
 export function HelperProfile() {
   const { user } = useAuth()
   const [d, err, reload] = useLoad(() => get('/helpers/me'))
-  const [bank, , reloadBank] = useLoad(() => get('/payments/payout-account'))
   const [money] = useLoad(() => (payOnline() ? get('/wallet/me') : Promise.resolve(null)))
   const [f, setF] = useState(null)
   const act = useAction()
@@ -168,7 +170,7 @@ export function HelperProfile() {
         {d.trust.badges.map((b) => <span key={b}>Care-cleared: {b.replaceAll('_', ' ')}</span>)}
       </div>
       <div>{d.checks.map((c) => <div key={c.kind} className="tk-check"><span>{c.label}{c.required && <span className="small muted"> · needed for care work</span>}</span><b className="small">{{ passed: '✅ Passed', failed: 'Not passed', pending: 'In progress', out_of_date: '⚠️ Out of date', none: 'Not done yet' }[c.state]}{c.state === 'passed' && c.valid_until ? ` until ${c.valid_until}` : ''}</b></div>)}</div>
-      <p className="small muted" style={{ margin: 0 }}>Our team does these checks with you. Don't send ID papers in the chat. Customers see the checks you passed.</p>
+      <p className="small muted" style={{ margin: 0 }}>Our team does these checks with you. Never send ID papers in the chat. Customers see the checks you passed.</p>
       {!d.selfie_verified && <p className="small" style={{ margin: 0 }}>Take the selfie check on your <Link to="/profile">Profile</Link> page. It's needed for approval.</p>}
     </div>
   )
@@ -178,6 +180,7 @@ export function HelperProfile() {
       {!p && <p style={{ margin: 0 }}>Tick every service you can do. Then add where you live, and send it for approval.</p>}
       {p && <div className="card"><b>Status:</b> {HELPER_STATUS[p.status]}</div>}
       {money && <><HelperMoney w={money} /><Link to="/wallet">Open my wallet and withdraw →</Link></>}
+      {p && <KycCards />}
       {p && trust}
       <form className="card stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { if (v.phone !== phoneText(d.phone)) await savePhone(v.phone); await put('/helpers/me', { skills: v.skills, pincode: v.pincode, college: v.college, about: v.about }); setF(null); reload() }) }}>
         <Offers services={d.services} fee={d.fee_percent} chosen={v.skills} onToggle={toggle} />
@@ -191,7 +194,7 @@ export function HelperProfile() {
         <Err>{act.error}</Err>
       </form>
       {!p && trust}
-      {payOnline() && <BankAccount current={bank} onSaved={reloadBank} />}
+      {!p && <p className="small muted" style={{ margin: 0 }}>Next, we ask for your Aadhaar, PAN and bank account, so we can approve you and pay you.</p>}
     </div>
   )
 }
@@ -246,32 +249,5 @@ function Offers({ services, fee, chosen, onToggle }) {
         )
       })}
     </fieldset>
-  )
-}
-
-function BankAccount({ current, onSaved }) {
-  const empty = { holder_name: '', account_number: '', confirm: '', ifsc: '' }
-  const [f, setF] = useState(null)
-  const act = useAction()
-  const v = f || empty
-  const mismatch = v.confirm && v.account_number.replace(/\s/g, '') !== v.confirm.replace(/\s/g, '')
-  return (
-    <div className="card stack">
-      <b>Bank account for payouts</b>
-      <p className="small muted" style={{ margin: 0 }}>Your share of each task is locked in your wallet until you enter the customer's happy code. When you withdraw, Razorpay sends it to this account. The account number is stored encrypted; only the last 4 digits are shown.</p>
-      {current?.bank_added && !f ? (
-        <div className="spread"><span><b>{current.holder_name}</b> · ••••{current.account_last4} · {current.ifsc}</span><button className="ghost small" onClick={() => setF(empty)}>Change</button></div>
-      ) : (
-        <form className="stack" autoComplete="off" onSubmit={(e) => { e.preventDefault(); if (!mismatch) act.run(async () => { await put('/payments/payout-account', { holder_name: v.holder_name, account_number: v.account_number, ifsc: v.ifsc }); setF(null); onSaved() }) }}>
-          <label>Name on the account<input required minLength={3} value={v.holder_name} onChange={(e) => setF({ ...v, holder_name: e.target.value })} /></label>
-          <label>Account number<input required inputMode="numeric" value={v.account_number} onChange={(e) => setF({ ...v, account_number: e.target.value.replace(/[^\d ]/g, '') })} /></label>
-          <label>Account number again<input required inputMode="numeric" value={v.confirm} onPaste={(e) => e.preventDefault()} onChange={(e) => setF({ ...v, confirm: e.target.value.replace(/[^\d ]/g, '') })} />
-            {mismatch && <span className="small warn">The two numbers don't match.</span>}</label>
-          <label>IFSC<input required maxLength={11} value={v.ifsc} onChange={(e) => setF({ ...v, ifsc: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} placeholder="e.g. HDFC0001234" /></label>
-          <button disabled={act.busy || mismatch}>Save bank account</button>
-          <Err>{act.error}</Err>
-        </form>
-      )}
-    </div>
   )
 }

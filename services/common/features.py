@@ -42,6 +42,10 @@ FEATURES = [
     ("background_checks", "new", "Background checks for care work",
      "On: care tasks (elders, children, pets) go only to helpers with an ID check and a police check recorded and in date "
      "in Admin → Helper approvals. Off: your care clearance alone is enough, so take the claim off the website too."),
+    ("helper_kyc", "new", "ID, PAN and bank details from helpers",
+     "On: a helper sends an ID (Aadhaar with the first 8 digits covered), a PAN card and a bank account in the same name. "
+     "New helpers can be approved, and any helper can withdraw money, only after you checked them in Admin → Helper approvals. "
+     "Off: nothing is asked and nothing is held back."),
     ("visit_photos", "new", "Photos from visits", "The helper sends photos during a visit, when the customer agreed to it."),
     ("family_sharing", "new", "Family sharing", "A customer invites family to follow a parent's visits and read the reports."),
     ("visit_plans", "new", "Regular visits", "The same helper on the same days every week. Works while online payment is off: the customer pays after each visit."),

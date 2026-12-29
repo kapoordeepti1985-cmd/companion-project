@@ -7,6 +7,7 @@ import { phoneText, rupees, when } from '@shared/format.js'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
 import { indiaDay } from '@shared/format.js'
 import { Alerts, Photos, Wellbeing } from './Care.jsx'
+import { KycCheck } from './Kyc.jsx'
 import { CATEGORY_ICONS } from './icons.jsx'
 import { Status, VisitFor } from './Customer.jsx'
 import './helpers.css'
@@ -221,9 +222,9 @@ export function HelpersTab() {
   const badgeable = (cat?.services || []).filter((s) => s.needs_badge)
   return (
     <div className="stack">
-      <p className="small muted" style={{ margin: 0 }}>Before approving: the selfie check should be done, and call the helper to check a government ID (and college ID for students). Record each background check below with its date; don't write ID numbers in the notes, and the app stores no documents. Care tasks (elders, children, pets) need a passed ID check and police check, and then your care clearance. When a check runs out, the helper gets no more care tasks until you renew it.</p>
-      <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 220 }}>
-        <option value="pending">Waiting for approval</option><option value="approved">Approved</option><option value="paused">Paused</option><option value="rejected">Rejected</option><option value="all">Everyone</option>
+      <p className="small muted" style={{ margin: 0 }}>Before approving: the selfie check should be done, and check their ID, PAN and bank account below (approving these also records the ID check). Call the helper if something is unclear. Record each other background check with its date; don't write ID numbers in the notes. Care tasks (elders, children, pets) need a passed ID check and police check, and then your care clearance. When a check runs out, the helper gets no more care tasks until you renew it.</p>
+      <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 300 }}>
+        <option value="pending">Waiting for approval</option><option value="kyc">ID and bank details to check</option><option value="approved">Approved</option><option value="paused">Paused</option><option value="rejected">Rejected</option><option value="all">Everyone</option>
       </select>
       {err && <Err>{err}</Err>}
       {!rows ? <Loading /> : !rows.length ? <p className="muted">Nobody here.</p> : rows.map((h) => <HelperRow key={h.user_id} h={h} badgeable={badgeable} act={act} reload={reload} />)}
@@ -245,6 +246,7 @@ function HelperRow({ h, badgeable, act, reload }) {
       </div>
       <p className="small" style={{ margin: 0 }}>Skills: {(h.skills || []).join(', ').replaceAll('_', ' ')}</p>
       {h.about && <p className="small muted" style={{ margin: 0 }}>{h.about}</p>}
+      <KycCheck h={h} reload={reload} />
       <CheckList h={h} reload={reload} />
       {badgeable.length > 0 && (
         <div className="row small">Care clearance:{badgeable.filter((s) => (h.skills || []).includes(s.slug)).map((s) => (
@@ -253,7 +255,7 @@ function HelperRow({ h, badgeable, act, reload }) {
         ))}</div>
       )}
       <div className="row">
-        <button disabled={act.busy || !h.selfie_verified} title={h.selfie_verified ? '' : 'The selfie check must be done first'} onClick={() => decide('approved')}>{h.status === 'approved' ? 'Save badges' : 'Approve'}</button>
+        <button disabled={act.busy || !h.selfie_verified || (h.status !== 'approved' && h.kyc && h.kyc.status !== 'approved')} title={!h.selfie_verified ? 'The selfie check must be done first' : h.status !== 'approved' && h.kyc && h.kyc.status !== 'approved' ? 'Approve the ID, PAN and bank account first' : ''} onClick={() => decide('approved')}>{h.status === 'approved' ? 'Save badges' : 'Approve'}</button>
         {h.status !== 'paused' && h.status !== 'pending' && <button className="ghost" disabled={act.busy} onClick={() => decide('paused')}>Pause</button>}
         {h.status !== 'rejected' && <button className="ghost" disabled={act.busy} onClick={() => decide('rejected')}>Reject</button>}
       </div>

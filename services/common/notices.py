@@ -172,6 +172,8 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
         "task_disputed": ("A customer reported a problem", [f"The customer reported a problem with {title}. The payment is on hold; our team will contact you."], None, "warn", "Open the job", job_link),
         "task_cancelled_helper": ("A task was cancelled", [f"The customer cancelled {title}. If it was late, your share for keeping the time free is in your wallet."], None, "warn", "See your jobs", "/my-jobs"),
         "helper_approved": ("You're approved as a helper", ["Your helper profile is approved. Open the app to see tasks near you that match your skills."], None, "success", "See tasks near you", "/"),
+        "kyc_approved": ("Your ID and bank details are approved", ["We checked your ID, PAN and bank account. Money you earn can now be sent to your bank."], None, "success", "Open my helper profile", "/helper-profile"),
+        "kyc_rejected": ("Please send your ID details again", [f"We couldn't accept your ID and bank details: {payload.get('reason') or 'please check them'}", "We deleted the pictures. Please correct this and send them again from your helper profile."], None, "warn", "Send them again", "/helper-profile"),
         "helper_rejected": ("Your helper profile wasn't approved", ["Your helper profile wasn't approved. Write to us through the Contact page if you'd like to know more."], None, "warn", "Open the app", "/helper-profile"),
     })
     simple.update({   # the happy code

@@ -187,6 +187,12 @@ The helper sees them only after accepting; once the job is over, the person's de
 Each part has its own switch in **Admin → Features**. If you switch one off, take its promise off the parent-care page too
 (`careHome` in `web/companion/src/helpers/content.js`).
 
+* **ID, PAN and bank account of helpers** (`booking_service/kyc.py`, `common/kyc.py`, `helper_kyc`; switch: Admin → Features):
+  the helper sends the last 4 digits and a photo of the Aadhaar, the PAN with a photo, and a bank account; the three names
+  must match. UIDAI's rules don't let a private company store the Aadhaar number, so the page covers the first 8 digits
+  before the photo is sent; an admin refuses a photo that still shows them, which deletes it. Photos are encrypted files in
+  `MEDIA_DIR/kyc`. New helpers can't be approved, and nobody can withdraw, before an admin approved these in Admin →
+  Helper approvals; a new bank account is checked again.
 * **Background checks** (`booking_service/checks.py`, `helper_checks`): your team does the checks and records them in
   Admin → Helper approvals: ID, address, police, references, with the date, until when it counts and a private note. No ID
   numbers or documents are stored. Care services (every service with "Needs care clearance") go only to helpers with a passed

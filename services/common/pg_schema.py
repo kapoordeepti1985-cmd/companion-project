@@ -158,6 +158,8 @@ FOREIGN_KEYS = [
     ("care_people", ("customer_id",), *U, "CASCADE"),
     ("helper_checks", ("user_id",), *U, "CASCADE"),
     ("helper_checks", ("checked_by",), *U, "SET NULL"),
+    ("helper_kyc", ("user_id",), *U, "CASCADE"),
+    ("helper_kyc", ("decided_by",), *U, "SET NULL"),
     ("task_photos", ("task_id",), "tasks", ("task_id",), "CASCADE"),
     ("task_alerts", ("task_id",), "tasks", ("task_id",), "CASCADE"),
     ("care_circle", ("owner_id", "person_id"), "care_people", ("customer_id", "person_id"), "CASCADE"),
@@ -231,6 +233,7 @@ CHECKS = [
     ("task_assignments", "task_assignments_ck", "status IN ('assigned','started','finished','paid','left')"),
     ("task_reviews", "task_reviews_ck", "rating BETWEEN 1 AND 5"),
     ("helper_checks", "helper_checks_ck", "status IN ('passed','failed','pending') AND kind IN ('id','address','police','references')"),
+    ("helper_kyc", "helper_kyc_ck", "status IN ('submitted','approved','rejected') AND id_type IN ('aadhaar','voter_id','driving_licence','passport') AND length(id_last4) = 4"),
     ("care_plans", "care_plans_ck", "visit_paise > 0 AND status IN ('asked','active','paused','declined','ended')"),
     ("sites", "sites_ck", "dark_mode IN ('auto','off') AND radius BETWEEN 0 AND 40 AND site_key ~ '^[a-z][a-z0-9_]{1,30}$' "
                           "AND (schema_name IS NULL OR schema_name ~ '^site_[a-z0-9_]{2,40}$') "

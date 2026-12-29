@@ -1,6 +1,6 @@
 """Background checks on helpers. Our team does each check (a call, the ID in hand, a police certificate, a former
-employer) and records the result here: what was checked, when, and until when it counts. Documents and ID numbers are
-never stored. Care tasks (services that need a care clearance) go only to helpers whose required checks passed and are
+employer) and records the result here: what was checked, when, and until when it counts. The ID and PAN a
+helper sends are in kyc.py; approving them there records the ID check here. Care tasks (services that need a care clearance) go only to helpers whose required checks passed and are
 in date, while Admin → Features → "Background checks for care work" is on."""
 from __future__ import annotations
 

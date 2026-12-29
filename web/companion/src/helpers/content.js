@@ -138,7 +138,8 @@ export const becomeHelper = {
   steps: [
     ['Sign up as a helper', 'Use your email. It takes a minute.'],
     ['Choose your services', 'Tick the work you want to do. For each service you see what the customer pays, our fee and what you earn. Then add your pincode and take a selfie check.'],
-    ['A short call with our team', 'We check your ID and explain how tasks and safety work. Then you\'re approved.'],
+    ['Add your ID and bank details', 'Your Aadhaar (first 8 digits covered), PAN card and a bank account, all in the same name, so we can check who you are and pay you.'],
+    ['A short call with our team', 'We check your details and explain how tasks and safety work. Then you\'re approved.'],
     ['Accept requests near you', 'Customers pick you by your rating. Accept, start with the customer\'s code, finish with a short report.'],
   ],
   pay: 'Joining is free and there is no plan to buy. We take a small platform fee only when you complete a job. The customer pays when booking, and your share is locked in your wallet until you finish and enter their happy code. Then you withdraw it to your bank account whenever you like.',
@@ -156,7 +157,8 @@ export function helperLegal(legal, online) {
       ['Photos and notes from visits', 'If you ask for photos, the helper can send photos from the visit. After a care visit the helper can also note how the person was: mood, meal, medicines and anything you should know. Please ask the person you book for first. You, the family you share the visits with and our support team can see these; the helper can see the photos until the job is over. The notes are stored encrypted. You can delete a photo at any time, and all of them are erased when your account is deleted for good.'],
       ['Family sharing', 'When you invite a family member to follow a person\'s visits, they see the visits, the helper\'s name, phone and checks, the reports, notes and photos. They don\'t see prices, the address or your notes for the helper. You can stop sharing at any time.'],
       ['SOS', 'Pressing SOS sends an alert to the people on the visit, the family following it and our team, with your position if you allow it.'],
-      ['Background checks on helpers', 'For helpers, we record which checks our team did, the result, the date and how long it counts. We don\'t store ID documents or numbers. Customers see the checks a helper passed.'],
+      ['Background checks on helpers', 'For helpers, we record which checks our team did, the result, the date and how long it counts. Customers see the checks a helper passed.'],
+      ['ID, PAN and bank details of helpers', 'To check who a helper is and to pay them, we ask helpers who agree for the last 4 digits and a photo of their Aadhaar with the first 8 digits covered (or another government ID), their PAN with a photo, and a bank account in the same name. We never ask for or keep the full Aadhaar number. The photos, PAN and account number are stored encrypted. Only our team can open them, and each look is recorded. Bank details go to our payment partner to send the money. Photos we refuse are deleted at once, and everything is deleted when the account is deleted for good.'],
       ['Phone numbers and addresses in bookings', 'Once a helper accepts your booking, they see your address and phone number and you see theirs, so you can reach each other. Before that, helpers see only your area.'],
     ]),
     terms: online ? {

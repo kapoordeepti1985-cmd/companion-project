@@ -1320,6 +1320,23 @@ CREATE TABLE IF NOT EXISTS helper_checks (         -- background checks our team
   PRIMARY KEY (user_id, kind)
 );
 
+CREATE TABLE IF NOT EXISTS helper_kyc (            -- a helper's ID and PAN; pictures are encrypted files in MEDIA_DIR/kyc
+  user_id      uuid PRIMARY KEY,
+  status       text,      -- 'submitted' | 'approved' | 'rejected'
+  id_type      text,      -- 'aadhaar' | 'voter_id' | 'driving_licence' | 'passport'
+  id_name      text,
+  id_last4     text,      -- only the last 4: a private company may not store an Aadhaar number
+  pan_name     text,
+  pan_number   text,      -- encrypted
+  id_key       text,      -- picture files; blank once refused
+  pan_key      text,
+  reason       text,      -- what to correct, shown to the helper
+  agreed_at    timestamp, -- when the helper agreed that we keep these
+  updated_at   timestamp,
+  decided_by   uuid,
+  decided_at   timestamp
+);
+
 CREATE TABLE IF NOT EXISTS task_photos (           -- photos a helper sent from a visit; the files are in MEDIA_DIR/visits
   task_id     uuid,
   photo_id    uuid,
