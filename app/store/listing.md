@@ -1,10 +1,12 @@
 # Google Play store page
 
+The website address is in the name because other apps are called "MeraSaathi" (chat) and "Mera SATHi" (local services).
+
 While Saathi is only hiring helpers. Write only what is true today: no promised jobs or income. Google allows no "free", "best" or prices in the title, icon or banner.
 
 ## English (en-IN, default)
 
-**Name** (30): Mera Saathi: Work as a Helper
+**Name** (30): Mera-Saathi.com: Helper Work
 
 **Short text** (80): Find helper work near your home. Choose your services, price and areas.
 
@@ -45,7 +47,7 @@ Questions? info@mera-saathi.com
 
 ## Hindi (hi-IN)
 
-**Name**: मेरा साथी: हेल्पर बनें
+**Name**: Mera-Saathi.com: हेल्पर का काम
 
 **Short text**: घर के पास हेल्पर का काम पाएँ। अपनी सेवाएँ, कीमत और इलाके खुद चुनें।
 
