@@ -36,7 +36,7 @@ class Neighbour:
     def _write(self, message: str, level: str) -> None:
         tok = request_context.request_id.set(uuid.uuid4().hex)
         try:
-            errorlog.record("server", self.name, message, f"Noticed by {request_context.service_name}", level, "CHECK", "/health")
+            errorlog.record("server", self.name, message, f"Noticed by {request_context.service_name}", level, "CHECK", "/health", about=self.name)
         finally:
             request_context.request_id.reset(tok)
 
