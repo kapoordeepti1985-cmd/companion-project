@@ -240,7 +240,7 @@ def make_visits(p: dict) -> int:
                "state": p.get("state"), "person_id": p.get("person_id"), "visit_for": T._visit_box(person),
                "photos_ok": p.get("photos_ok"), "price_type": p["price_type"], "unit_price_paise": p["unit_price_paise"],
                "amount_paise": p["visit_paise"], "margin_percent": 0, "fee_paise": 0, "status": "open", "pay_mode": "direct",
-               "chosen_helper": p["helper_id"], "respond_by": min(t + dt.timedelta(hours=settings.booking_accept_hours), starts_at),
+               "chosen_helper": p["helper_id"], "respond_by": T._answer_by(t, starts_at),
                "created_at": t, "updated_at": t}
         if not s.insert("tasks", row, if_not_exists=True):
             continue   # another copy of the service was faster

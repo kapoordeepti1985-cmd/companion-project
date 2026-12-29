@@ -1152,7 +1152,9 @@ CREATE TABLE IF NOT EXISTS service_items (         -- what customers can book, a
   category          text,      -- 'home' | 'care' | 'pets' | 'events' | 'tech' | 'business'
   description       text,
   price_type        text,      -- 'fixed' (one price per task) | 'hourly'
-  price_paise       bigint,    -- the customer's price: per task, or per hour
+  price_paise       bigint,    -- the standard price: per task, or per hour
+  min_price_paise   bigint,    -- the lowest and highest price a helper can set; empty = half and double the standard price
+  max_price_paise   bigint,
   min_hours         int,       -- hourly services: the least that can be booked
   duration_minutes  int,       -- fixed services: about how long it takes
   needs_badge       boolean,   -- elder, child or pet care: only helpers the admin has cleared for it
@@ -1180,10 +1182,13 @@ CREATE TABLE IF NOT EXISTS helper_profiles (       -- a person who does tasks (r
   applied_at      timestamp,
   decided_by      uuid,
   decided_at      timestamp,
-  no_shows        int        -- jobs where the customer said this helper didn't come
+  no_shows        int,       -- jobs where the customer said this helper didn't come
+  photo_public    boolean,   -- the helper agreed to show their photo on the public "Browse helpers" page
+  photo_public_at timestamp, -- when they agreed, or stopped
+  photo_checked   text       -- the photo (storage key) our team looked at; another one isn't shown until checked
 );
 
-CREATE TABLE IF NOT EXISTS helper_prices (         -- not used any more: helpers' own prices, from before prices were set only in Admin
+CREATE TABLE IF NOT EXISTS helper_prices (         -- a helper's own price for a service (no row = the standard price)
   user_id       uuid,
   service_slug  text,
   price_paise   bigint,    -- per hour or per task, as the service's price_type says

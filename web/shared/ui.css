@@ -23,6 +23,7 @@ h1, h2, h3 { margin: 0 0 .5rem; }
 .top nav a { text-decoration: none; color: var(--text); padding: .4rem .7rem; border-radius: 999px; }
 .top nav a.active { background: var(--brand); color: var(--brand-ink); }
 .badge { background: var(--brand); color: var(--brand-ink); border-radius: 999px; padding: 0 .45rem; font-size: .75rem; margin-left: .25rem; }
+.top nav a.active .badge { background: var(--brand-ink); color: var(--brand); }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1rem; margin-bottom: 1rem; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; }
 .row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }

@@ -17,7 +17,7 @@ import { Checks, DAYS, partOn } from './Care.jsx'
 import { PhoneField, savePhone } from './Customer.jsx'
 import './helpers.css'
 
-function HelperRow({ h }) {
+function HelperRow({ h, price }) {
   return (
     <>
       {h.photo ? <img src={h.photo} alt="" className="hm-face" /> : <span className="hm-face" aria-hidden="true">{h.name[0]}</span>}
@@ -26,14 +26,15 @@ function HelperRow({ h }) {
         <span className="small muted">{h.rating ? <><span className="hm-stars">★ {h.rating}</span> ({h.ratings})</> : 'New'} · {h.tasks_done} jobs done</span>
         {h.checks?.length > 0 && <span className="tk-trust"><Checks list={h.checks} /></span>}
       </span>
+      {price && <b className="tk-pick-price">{rupees(h.price_paise)}{h.price_type === 'hourly' && <span className="small muted">/hour</span>}</b>}
     </>
   )
 }
 
 // The best rated helper near the pincode is picked by itself; "Change" shows the others.
-function PickHelper({ item, pincode, picked, wanted, onAuto, onPick, open, setOpen }) {
+function PickHelper({ item, pincode, again, picked, wanted, onAuto, onPick, open, setOpen }) {
   const ok = /^\d{6}$/.test(pincode)
-  const [found, err] = useLoad(() => (ok ? get(`/helpers/for/${item.slug}?pincode=${pincode}`).then((rows) => ({ pincode, rows })) : Promise.resolve(null)), [item.slug, pincode])
+  const [found, err] = useLoad(() => (ok ? get(`/helpers/for/${item.slug}?pincode=${pincode}`).then((rows) => ({ pincode, rows })) : Promise.resolve(null)), [item.slug, pincode, again])
   const rows = found?.pincode === pincode ? found.rows : null   // not the ones of the pincode typed before
   useEffect(() => {
     if (rows) onAuto(rows.length ? rows.find((h) => h.helper_id === wanted) || rows[0] : 'any')
@@ -44,9 +45,9 @@ function PickHelper({ item, pincode, picked, wanted, onAuto, onPick, open, setOp
   if (!rows.length) return <p className="bf-note">We'll find a helper for you and tell you as soon as one accepts. {payOnline() ? 'If nobody can come, you get the full amount back.' : 'If nobody can come, you pay nothing.'}</p>
   return (
     <fieldset className="tk-pick">
-      <legend>Your helper</legend>
+      <legend>{!open && picked?.rating && picked.helper_id === rows[0].helper_id ? 'Top rated helper near you' : 'Your helper'}</legend>
       {wanted && !rows.some((h) => h.helper_id === wanted) && <p className="small warn" style={{ margin: 0 }}>The helper you picked doesn't work near this pincode, so we chose another one.</p>}
-      {!open && picked?.helper_id && <div className="tk-pick-row on"><HelperRow h={picked} /></div>}
+      {!open && picked?.helper_id && <div className="tk-pick-row on"><HelperRow h={picked} price /></div>}
       {!open && rows.length > 1 && <button type="button" className="tk-link bf-change" onClick={() => setOpen(true)}>Choose another helper</button>}
       {open && rows.map((h) => (
         <label key={h.helper_id} className={picked?.helper_id === h.helper_id ? 'tk-pick-row on' : 'tk-pick-row'}>
@@ -208,6 +209,7 @@ export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confi
   const [more, setMore] = useState(false)
   const [liked, setLiked] = useState(wanted || null)   // the helper they chose themselves
   const [choosing, setChoosing] = useState(false)
+  const [again, setAgain] = useState(0)   // look the helpers up once more: a price or a free time has changed
   const [topUp, setTopUp] = useState(null)
   const pinOk = /^\d{6}$/.test(f.pincode)
   const [area] = useLoad(() => (pinOk ? get(`/service-area?pincode=${f.pincode}`) : Promise.resolve(null)), [f.pincode])
@@ -251,9 +253,10 @@ export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confi
   const hours = Math.max(f.hours || item.min_hours || 1, item.min_hours || 1)
   const helpers = item.for_business ? f.helpers : 1
   const choose = !item.for_business
+  const priced = choose && pick?.helper_id ? { ...item, price_paise: pick.price_paise } : item   // each helper has their own price
   const canRepeat = choose && !online && partOn('visit_plans')
   const repeat = canRepeat && weekly
-  const total = money(item, hours, helpers)
+  const total = money(priced, hours, helpers)
   const missing = online ? total - (wallet?.available_paise || 0) : 0
   const toPay = missing > 0 ? Math.max(missing, MIN_PAY) : 0
   const set = (k) => (e) => setF({ ...f, [k]: e.target ? e.target.value : e })
@@ -286,15 +289,15 @@ export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confi
       }
       if (repeat) {
         const { address, area, landmark, pincode, details, start } = f
-        await post('/tasks/plans', { service_slug: slug, helper_id: pick.helper_id, person_id: personId, weekdays: days, start, hours, starts_on: f.day, details, address, area, landmark, pincode, photos_ok: photosOk, unit_price_paise: item.price_paise })
+        await post('/tasks/plans', { service_slug: slug, helper_id: pick.helper_id, person_id: personId, weekdays: days, start, hours, starts_on: f.day, details, address, area, landmark, pincode, photos_ok: photosOk, unit_price_paise: priced.price_paise })
         done('/regular-visits')
         return
       }
-      const order = { ...f, photos_ok: photosOk, person_id: personId, hours, helpers, service_slug: slug, unit_price_paise: item.price_paise, helper_id: pick?.helper_id || null }
+      const order = { ...f, photos_ok: photosOk, person_id: personId, hours, helpers, service_slug: slug, unit_price_paise: priced.price_paise, helper_id: pick?.helper_id || null }
       try {
         await place(order)
       } catch (e) {   // 402: everything about the booking is fine, it only needs to be paid
-        if (e.status === 409 && pick?.helper_id) setChoosing(true)   // busy at that time: show the others
+        if (e.status === 409 && pick?.helper_id) { setAgain((n) => n + 1); if (!/price/.test(e.message)) setChoosing(true) }   // busy at that time: show the others
         if (!online || e.status !== 402) throw e
         const w = await get('/wallet/me')
         const due = Math.max(total - w.available_paise, MIN_PAY)
@@ -337,7 +340,7 @@ export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confi
         {!user && <label>Your email<input type="email" required maxLength={200} autoComplete="email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} placeholder="you@example.com" /></label>}
       </div>
       {notHere && <NotHere pincode={f.pincode} slug={slug} canAsk={!!user} />}
-      {choose && !notHere && <PickHelper item={item} pincode={f.pincode} picked={pick} wanted={liked} open={choosing} setOpen={setChoosing}
+      {choose && !notHere && <PickHelper again={again} item={item} pincode={f.pincode} picked={pick} wanted={liked} open={choosing} setOpen={setChoosing}
         onAuto={setPick} onPick={(h) => { setPick(h); setLiked(h.helper_id) }} />}
 
       <details className="bf-more" open={more} onToggle={(e) => setMore(e.currentTarget.open)}>
@@ -360,8 +363,8 @@ export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confi
 
       <div className="bp-foot">
         <Err>{act.error}</Err>
-        <span className="bf-total"><b>{rupees(total)}</b><small>{repeat ? 'for each visit' : item.price_type === 'hourly' ? `${rupees(item.price_paise)} × ${hours} h${helpers > 1 ? ` × ${helpers}` : ''}` : helpers > 1 ? `${rupees(item.price_paise)} × ${helpers}` : 'full price'}</small></span>
-        <button disabled={act.busy || notHere}>{act.busy ? 'Booking…' : notHere ? 'Not available here' : online && toPay ? `Pay ${rupees(toPay)} and book` : 'Confirm booking'}</button>
+        <span className="bf-total">{choose && !pick ? <small>{notHere ? '' : 'Enter your pincode to see your helper and the price'}</small> : <><b>{rupees(total)}</b><small>{repeat ? 'for each visit' : item.price_type === 'hourly' ? `${rupees(priced.price_paise)} × ${hours} h${helpers > 1 ? ` × ${helpers}` : ''}` : helpers > 1 ? `${rupees(priced.price_paise)} × ${helpers}` : 'full price'}</small></>}</span>
+        <button disabled={act.busy || notHere}>{act.busy ? 'Booking…' : notHere ? 'Not available here' : online && toPay ? `Pay ${choose && !pick ? '' : `${rupees(toPay)} `}and book` : 'Confirm booking'}</button>
       </div>
     </form>
     {/* outside the form: its buttons must not submit the booking */}

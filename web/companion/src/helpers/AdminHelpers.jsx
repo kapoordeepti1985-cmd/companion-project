@@ -8,6 +8,7 @@ import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
 import { indiaDay } from '@shared/format.js'
 import { Alerts, Photos, Wellbeing } from './Care.jsx'
 import { KycCheck } from './Kyc.jsx'
+import { PhotoCheck } from './Browse.jsx'
 import { CATEGORY_ICONS } from './icons.jsx'
 import { Status, VisitFor } from './Customer.jsx'
 import './helpers.css'
@@ -63,8 +64,15 @@ export function ServicesTab() {
   const save = (change) => act.run(async () => { await put('/admin/service-catalogue', change); reload() })
   const paise = (s) => (typed[s.slug] === undefined ? s.price_paise : Math.round(+typed[s.slug] * 100))
   const changed = Object.fromEntries(d.services.filter((s) => paise(s) !== s.price_paise).map((s) => [s.slug, paise(s)]))
-  const count = Object.keys(changed).length
-  const wrong = Object.values(changed).some((p) => !(p >= 1000 && p <= 10_000_000))
+  // the lowest and highest price a helper can set; until you type them, half and double the price
+  const limit = (s, k) => {
+    const t = typed[`${s.slug}.${k}`]
+    if (t !== undefined) return Math.round(+t * 100)
+    return s.limits_set ? s[`${k}_price_paise`] : k === 'min' ? Math.max(1000, Math.ceil(paise(s) / 200) * 100) : Math.min(10_000_000, paise(s) * 2)
+  }
+  const limits = Object.fromEntries(d.services.filter((s) => ['min', 'max'].some((k) => typed[`${s.slug}.${k}`] !== undefined)).map((s) => [s.slug, [limit(s, 'min'), limit(s, 'max')]]))
+  const count = new Set([...Object.keys(changed), ...Object.keys(limits)]).size
+  const wrong = d.services.some((s) => (changed[s.slug] !== undefined || limits[s.slug]) && !(paise(s) >= 1000 && paise(s) <= 10_000_000 && (s.for_business || (limit(s, 'min') >= 1000 && limit(s, 'min') <= paise(s) && limit(s, 'max') >= paise(s) && limit(s, 'max') <= 10_000_000))))
   // the list with one entry moved a place up (-1) or down (1)
   const moved = (list, n, by) => { const out = [...list]; [out[n], out[n + by]] = [out[n + by], out[n]]; return out }
   return (
@@ -82,7 +90,7 @@ export function ServicesTab() {
       <AreaCard />
       <div className="card">
         <div className="spread"><b>Services and prices</b><button className="small" onClick={() => setEdit({ ...BLANK, isNew: true })}>Add a service</button></div>
-        <p className="small muted">Prices are set only here. Every customer pays this price, whichever helper comes, and sees it when confirming the booking, not under the services. Helpers see the price, our margin and what they earn, and can&apos;t change it. A new price counts for new bookings; bookings already made keep theirs.</p>
+        <p className="small muted">The standard price is what every helper starts with. Helpers can set their own price between your lowest and highest price. Customers see the price once they have chosen a service and a helper, not under the services. The standard price is charged when no helper is near yet, and for business shifts. A new price counts for new bookings; bookings already made keep theirs.</p>
         <p className="small muted">The homepage slider, the Services menu and the services page show everything in the order you set here. Use ▲ and ▼ to move a category or a service. Hiding deletes nothing: a hidden one can't be booked, and bookings already made go on as normal.</p>
         <Err>{act.error}</Err>
       </div>
@@ -99,14 +107,14 @@ export function ServicesTab() {
             {!shown && <p className="small warn">The whole category is hidden from the website.</p>}
             {!list.length && <p className="small muted">No services yet, so the website doesn't show this category.</p>}
             {list.length > 0 && (
-              <table><thead><tr><th>Order</th><th>Service</th><th>Customer pays</th><th>Our margin</th><th>Helper gets</th><th>On the website</th><th /></tr></thead>
+              <table><thead><tr><th>Order</th><th>Service</th><th>Standard price</th><th>Lowest to highest</th><th>Helper gets</th><th>On the website</th><th /></tr></thead>
                 <tbody>{list.map((s, k) => (
                   <tr key={s.slug} className={s.active && shown ? undefined : 'tk-off'}>
                     <td><Move name={s.name} first={k === 0} last={k === list.length - 1} busy={act.busy} onMove={(by) => save({ service_order: moved(list.map((x) => x.slug), k, by) })} /></td>
                     <td><b>{s.name}</b>{s.needs_badge && <div className="small muted">care clearance needed</div>}{s.for_business && <div className="small muted">for businesses</div>}</td>
                     <td><span className="tk-price-in">₹<input type="number" min={10} max={100000} step={1} aria-label={`Price of ${s.name}`} value={typed[s.slug] ?? s.price_paise / 100} onChange={(e) => setTyped({ ...typed, [s.slug]: e.target.value })} /></span>
                       <span className="small muted">{s.price_type === 'hourly' ? `per hour, min ${s.min_hours || 1} h` : 'per task'}</span></td>
-                    <td className="small">{rupees(Math.round(paise(s) * d.margin_percent / 100))}</td>
+                    <td>{s.for_business ? <span className="small muted">same for everyone</span> : <span className="tk-price-in">₹{['min', 'max'].map((k) => <input key={k} type="number" min={10} max={100000} step={1} aria-label={`${k === 'min' ? 'Lowest' : 'Highest'} price of ${s.name}`} value={typed[`${s.slug}.${k}`] ?? limit(s, k) / 100} onChange={(e) => setTyped({ ...typed, [`${s.slug}.${k}`]: e.target.value })} />)}</span>}</td>
                     <td className="small">{rupees(paise(s) - Math.round(paise(s) * d.margin_percent / 100))}{s.price_type === 'hourly' ? '/h' : ''}</td>
                     <td><Shown name={s.name} on={!!s.active} busy={act.busy} onChange={(on) => save({ show_services: { [s.slug]: on } })} /></td>
                     <td><button className="ghost small" onClick={() => setEdit(s)}>Edit</button></td>
@@ -119,9 +127,9 @@ export function ServicesTab() {
       {count > 0 && (
         <div className="card tk-save" role="status">
           <b>{count} {count > 1 ? 'prices' : 'price'} changed</b>
-          <button disabled={act.busy || wrong} onClick={() => act.run(async () => { await put('/admin/service-catalogue', { prices: changed }); setTyped({}); reload() })}>Save prices</button>
+          <button disabled={act.busy || wrong} onClick={() => act.run(async () => { await put('/admin/service-catalogue', { prices: changed, price_limits: limits }); setTyped({}); reload() })}>Save prices</button>
           <button className="ghost" disabled={act.busy} onClick={() => setTyped({})}>Undo</button>
-          {wrong && <span className="small warn">A price must be between ₹10 and ₹1,00,000.</span>}
+          {wrong && <span className="small warn">Each price must be between its lowest and highest price, and all of them between ₹10 and ₹1,00,000.</span>}
           <Err>{act.error}</Err>
         </div>
       )}
@@ -224,7 +232,7 @@ export function HelpersTab() {
     <div className="stack">
       <p className="small muted" style={{ margin: 0 }}>Before approving: the selfie check should be done, and check their ID, PAN and bank account below (approving these also records the ID check). Call the helper if something is unclear. Record each other background check with its date; don't write ID numbers in the notes. Care tasks (elders, children, pets) need a passed ID check and police check, and then your care clearance. When a check runs out, the helper gets no more care tasks until you renew it.</p>
       <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 300 }}>
-        <option value="pending">Waiting for approval</option><option value="kyc">ID and bank details to check</option><option value="approved">Approved</option><option value="paused">Paused</option><option value="rejected">Rejected</option><option value="all">Everyone</option>
+        <option value="pending">Waiting for approval</option><option value="kyc">ID and bank details to check</option><option value="photo">Photos to look at</option><option value="approved">Approved</option><option value="paused">Paused</option><option value="rejected">Rejected</option><option value="all">Everyone</option>
       </select>
       {err && <Err>{err}</Err>}
       {!rows ? <Loading /> : !rows.length ? <p className="muted">Nobody here.</p> : rows.map((h) => <HelperRow key={h.user_id} h={h} badgeable={badgeable} act={act} reload={reload} />)}
@@ -246,6 +254,7 @@ function HelperRow({ h, badgeable, act, reload }) {
       </div>
       <p className="small" style={{ margin: 0 }}>Skills: {(h.skills || []).join(', ').replaceAll('_', ' ')}</p>
       {h.about && <p className="small muted" style={{ margin: 0 }}>{h.about}</p>}
+      <PhotoCheck h={h} reload={reload} />
       <KycCheck h={h} reload={reload} />
       <CheckList h={h} reload={reload} />
       {badgeable.length > 0 && (

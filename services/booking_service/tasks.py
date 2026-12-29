@@ -1,11 +1,11 @@
 """Helper marketplace (companion app): customers book everyday help (errands, elder company, pets, events, tech
 setup…) or, for a business, several helpers for a shift; verified helpers near them take the task.
 
-Every service has one price, set only in Admin → Services & prices: what every customer pays, whoever comes. (Helpers
-set their own until December 2026; those prices are still in helper_prices, but nothing uses them.)
+Every service has a standard price and a lowest and highest price, set in Admin → Services & prices. A helper starts at
+the standard price and can set their own within those limits (helper_prices). A booking keeps the price it was made with.
 A customer picks one helper near them, and that helper accepts or
 declines; no answer in BOOKING_ACCEPT_HOURS returns the money. When nobody near them offers the service, and for
-business shifts, the task goes to every matching helper instead.
+business shifts, the task goes to every matching helper at the standard price instead.
 
 Money, with online payment on:
   * the customer pays the whole price on the website when booking, and it is held (nobody has it yet)
@@ -65,7 +65,6 @@ MIN_PRICE, MAX_PRICE = 1_000, 10_000_000   # what a service can cost: ₹10 to �
 TOP_MIN_RATINGS = 3   # ratings needed to be shown as top rated, so one friend's 5 stars isn't enough
 MAX_DIRECT_OPEN = 5   # bookings a customer can have waiting or upcoming when nothing is paid in advance
 MAX_PEOPLE = 10       # people a customer can book for
-DAY_STARTS, DAY_ENDS = 8, 22   # helpers are not expected to answer at night
 LATE_MINUTES = 30     # after the start time without a start code: ask both sides what happened
 NO_SHOW_MINUTES = 15  # after the start time the customer can say that nobody came
 OVERDUE_HOURS = 2     # after the end time without a report: remind both sides
@@ -147,6 +146,8 @@ def _service(slug: str) -> dict:
 
 def _service_out(r: dict) -> dict:
     out = jsonable(r)
+    out["limits_set"] = bool(r.get("min_price_paise") or r.get("max_price_paise"))
+    out["min_price_paise"], out["max_price_paise"] = _limits(r)
     out["category_name"] = CATEGORIES.get(r.get("category"), r.get("category"))
     return out
 
@@ -158,7 +159,7 @@ def service_catalogue():
     features.require("service_catalogue")
     order, off = _layout()
     return {"categories": {c: CATEGORIES[c] for c in order if c not in off}, "services": [_service_out(r) for r in _services()],
-            "online_payment": features.on("online_payment"), "cancel_free_hours": settings.cancel_full_refund_hours, "late_refund_percent": settings.late_cancel_refund_percent, "accept_hours": settings.task_accept_hours,
+            "online_payment": features.on("online_payment"), "cancel_free_hours": settings.cancel_full_refund_hours, "late_refund_percent": settings.late_cancel_refund_percent, "accept_hours": settings.booking_accept_hours,
             "lead_hours": settings.booking_lead_hours, "max_days_ahead": settings.booking_max_days_ahead}
 
 
@@ -196,17 +197,10 @@ def _alerts(task_id) -> list[dict]:
 
 
 def _answer_by(start: dt.datetime, starts_at: dt.datetime) -> dt.datetime:
-    """Until when the helper a customer picked can answer: TASK_ACCEPT_HOURS, not counting the night, and never
-    after the job's start."""
-    left, at = dt.timedelta(hours=settings.task_accept_hours), start.astimezone(TZ)
-    while True:
-        opens, closes = (at.replace(hour=h, minute=0, second=0, microsecond=0) for h in (DAY_STARTS, DAY_ENDS))
-        at = max(at, opens)
-        if at < closes:
-            if at + left <= closes:
-                return min((at + left).astimezone(dt.timezone.utc), starts_at)
-            left -= closes - at
-        at = opens + dt.timedelta(days=1)
+    """Until when the helper a customer picked can answer: BOOKING_ACCEPT_HOURS (24). For a job that starts sooner the
+    request closes 2 hours before the start, or halfway to it, so that the customer has time to pick someone else."""
+    spare = min(dt.timedelta(hours=2), (starts_at - start) / 2)
+    return min(start + dt.timedelta(hours=settings.booking_accept_hours), starts_at - spare)
 
 
 def _by_text(t: dict) -> str:
@@ -237,6 +231,25 @@ def _assignments(task_id) -> list[dict]:
 
 def _helper(user_id) -> dict | None:
     return get_store().get("helper_profiles", {"user_id": user_id})
+
+
+def _limits(item: dict) -> tuple[int, int]:
+    """(lowest, highest) price a helper can set. Until the admin sets them: half and double the standard price."""
+    p = item["price_paise"]
+    if item.get("for_business"):   # a shift pays every helper the same
+        return p, p
+    lo, hi = item.get("min_price_paise") or -(-p // 200) * 100, item.get("max_price_paise") or p * 2
+    return max(MIN_PRICE, min(lo, p)), min(MAX_PRICE, max(hi, p))
+
+
+def _prices(user_id) -> dict:
+    return {r["service_slug"]: r["price_paise"] for r in get_store().select("helper_prices", {"user_id": user_id})}
+
+
+def _price_of(item: dict, own: dict) -> int:
+    """What a helper with these own prices charges: theirs, kept inside today's limits, or the standard price."""
+    lo, hi = _limits(item)
+    return max(lo, min(hi, own.get(item["slug"]) or item["price_paise"]))
 
 
 def _cleared(h: dict, item: dict) -> bool:
@@ -629,7 +642,7 @@ def price(item: dict, hours: int, helpers: int) -> tuple[int, int]:
 
 
 def _pick(item: dict, helper_id, pincode: str, customer_id) -> tuple[dict, dict]:
-    """(the service, the pincode), after checking that the helper can do it there."""
+    """(the service at this helper's price, the pincode), after checking that the helper can do it there."""
     pin = pincodes.lookup(pincode)
     if not pin:
         raise HTTPException(400, "We couldn't find that pincode")
@@ -638,7 +651,7 @@ def _pick(item: dict, helper_id, pincode: str, customer_id) -> tuple[dict, dict]
     if helper_id == customer_id or not _can_do(chosen, item) or \
             not _near(chosen, {"pincode": pincode, "city": pin.get("district") or pin.get("city")}):
         raise HTTPException(409, "This helper isn't available for this service at your pincode. Please pick another one.")
-    return item, pin
+    return {**item, "price_paise": _price_of(item, _prices(helper_id))}, pin
 
 
 def _visit_box(person: dict | None) -> str | None:
@@ -937,6 +950,7 @@ class CustomerRatingIn(BaseModel):
 
 class HelperIn(BaseModel):
     skills: list[str] = Field(min_length=1, max_length=30)
+    prices: dict[str, int] | None = None   # {service: paise}, their own prices; None = leave them as they are
     pincode: str = Field(pattern=r"^\d{6}$")
     college: str = Field("", max_length=120)
     about: str = Field("", max_length=600)
@@ -951,10 +965,12 @@ def _helper_app(user: CurrentUser = Depends(_companion_app)) -> CurrentUser:
 @router.get("/helpers/me")
 def my_helper_profile(user: CurrentUser = Depends(_helper_app)):
     h = _helper(user.user_id)
+    from . import browse
     prof = _names([user.user_id]).get(str(user.user_id), {})
-    return {"profile": jsonable(h) if h else None, "trust": _trust(h, prof),
-            "selfie_verified": bool(prof.get("is_verified")), "services": [_service_out(r) for r in _services()],
-            "prices": {},   # for a page opened before prices moved to Admin
+    items, own = _services(), _prices(user.user_id)
+    return {"photo_state": browse.photo_state(h) if h else "none", "profile": jsonable(h) if h else None, "trust": _trust(h, prof),
+            "selfie_verified": bool(prof.get("is_verified")), "services": [_service_out(r) for r in items],
+            "prices": {r["slug"]: _price_of(r, own) for r in items},   # what a customer who picks them pays today
             "margin_percent": margin_percent() if features.on("online_payment") else 0,   # what is taken today
             "fee_percent": margin_percent(),   # what we take once customers pay online
             "phone": _phone(user.user_id), "checks": checks.listing(user.user_id), "checks_missing": checks.missing(user.user_id)}
@@ -962,7 +978,8 @@ def my_helper_profile(user: CurrentUser = Depends(_helper_app)):
 
 @router.put("/helpers/me", dependencies=[Depends(features.needs("helper_signup"))])
 def save_helper_profile(body: HelperIn, user: CurrentUser = Depends(_helper_app)):
-    known = {r["slug"] for r in _services()}
+    items = {r["slug"]: r for r in _services()}
+    known = set(items)
     skills = {x for x in body.skills if x in known}
     h = _helper(user.user_id)
     if h:   # a service the admin has hidden isn't on the form: the helper still offers it when it comes back
@@ -972,6 +989,11 @@ def save_helper_profile(body: HelperIn, user: CurrentUser = Depends(_helper_app)
     pin = pincodes.lookup(body.pincode)
     if not pin:
         raise HTTPException(400, "We couldn't find that pincode")
+    prices = {k: v for k, v in (body.prices or {}).items() if k in skills & known and not items[k].get("for_business")}
+    for k, v in prices.items():
+        lo, hi = _limits(items[k])
+        if not lo <= v <= hi:
+            raise HTTPException(400, f"Your price for {items[k]['name']} must be between ₹{lo / 100:,.0f} and ₹{hi / 100:,.0f}")
     s = get_store()
     vals = {"skills": skills, "pincode": body.pincode, "city": pin.get("district") or pin.get("city"), "state": pin["state"],
             "college": body.college.strip() or None, "about": mask_contacts(body.about)[0] or None}
@@ -980,6 +1002,14 @@ def save_helper_profile(body: HelperIn, user: CurrentUser = Depends(_helper_app)
     else:
         s.insert("helper_profiles", {"user_id": user.user_id, "status": "pending", "badges": set(), "tasks_done": 0,
                                      "rating_sum": 0, "rating_count": 0, "applied_at": now(), **vals})
+    if body.prices is not None:   # new bookings only: a booking keeps the price it was made with
+        old = _prices(user.user_id)
+        for k in known:
+            if k in prices and prices[k] != items[k]["price_paise"]:
+                if old.get(k) != prices[k]:
+                    s.insert("helper_prices", {"user_id": user.user_id, "service_slug": k, "price_paise": prices[k], "updated_at": now()})
+            elif k in old:   # the same as the standard price: from now on it follows that one
+                s.delete("helper_prices", {"user_id": user.user_id, "service_slug": k})
     return my_helper_profile(user)
 
 
@@ -988,9 +1018,24 @@ def _near(h: dict, t: dict) -> bool:
     return test_site.on() or (bool(h.get("pincode")) and (t["pincode"][:3] == h["pincode"][:3] or (t.get("city") and t["city"] == h.get("city"))))
 
 
+def _said_no(user: CurrentUser | None, slug: str) -> set:
+    """Helpers who declined or didn't answer this customer's request for this service in the last 3 days."""
+    if not user or user.role != "seeker":
+        return set()
+    s, out = get_store(), set()
+    for r in s.select("tasks_by_customer", {"customer_id": user.user_id}, limit=30):
+        t = s.get("tasks", {"task_id": r["task_id"]})
+        if t and t.get("chosen_helper") and t["service_slug"] == slug and t["updated_at"] > now() - dt.timedelta(days=3) \
+                and (t["status"] == "expired" or t["status"] == "cancelled" and t.get("cancelled_by") == t["chosen_helper"]):
+            out.add(t["chosen_helper"])
+    return out
+
+
 @router.get("/helpers/for/{slug}")
 def helpers_for(slug: str, pincode: str, user: CurrentUser | None = Depends(visitor_or_user)):
-    """Public: helpers near a pincode who do this service. Best rated first. A visitor who
+    """Public: helpers near a pincode who do this service, with each one's own price. Best rated
+    first, except that helpers who just turned down
+    this customer's request, or didn't answer it, come last: the first one is picked by default. A visitor who
     isn't signed in sees no photo or college, and no test accounts on the live website (as in /helpers/top)."""
     if user:
         _companion_app(user)
@@ -1004,14 +1049,15 @@ def helpers_for(slug: str, pincode: str, user: CurrentUser | None = Depends(visi
         return []
     found = [h for h in get_store().scan("helper_profiles", limit=20000)
              if (not user or h["user_id"] != user.user_id) and _can_do(h, item) and _near(h, where)]
-    found = sorted(found, key=_rank, reverse=True)[:50]
+    no = _said_no(user, slug)
+    found = sorted(found, key=lambda h: (h["user_id"] not in no, _rank(h)), reverse=True)[:50]
     names = _names([h["user_id"] for h in found])
     if not user and settings.production:
         found = [h for h in found if not (names.get(str(h["user_id"])) or {}).get("is_fake")]
     hide = {} if user else {"photo": None, "college": None}
     return [{**_trust(h, names.get(str(h["user_id"]))), "name": _first_name(names.get(str(h["user_id"]))),
              "helper_id": str(h["user_id"]), "about": h.get("about"), "city": h.get("city"),
-             "price_paise": item["price_paise"], "price_type": item["price_type"], **hide}
+             "price_paise": _price_of(item, _prices(h["user_id"])), "price_type": item["price_type"], **hide}
             for h in found if str(h["user_id"]) in names]
 
 
@@ -1075,6 +1121,19 @@ def job_board(user: CurrentUser = Depends(_helper_app)):
         jobs.append(_task_out(t, user))
     jobs.sort(key=lambda j: (not j.get("for_me"), j["starts_at"]))
     return {"approved": True, "status": "approved", "jobs": jobs}
+
+
+@router.get("/tasks/jobs/waiting")
+def waiting_requests(user: CurrentUser = Depends(_helper_app)):
+    """How many customers wait for this helper's yes or no: the number on the menu."""
+    s, h = get_store(), _helper(user.user_id)
+    if not features.on("helper_jobs") or not h or h["status"] != "approved":
+        return {"requests": 0, "plans": 0}
+    plans = (s.get("care_plans", {"plan_id": r["plan_id"]}) for r in s.select("care_plans_by_user", {"user_id": user.user_id})) \
+        if features.on("visit_plans") else ()
+    return {"requests": sum(t["status"] == "open" and t.get("chosen_helper") == user.user_id and t["respond_by"] > now()
+                            for t in s.scan("tasks", limit=20000)),
+            "plans": sum(bool(p) and p["helper_id"] == user.user_id and p["status"] == "asked" and p["respond_by"] > now() for p in plans)}
 
 
 @router.get("/tasks/jobs/mine")
@@ -1411,7 +1470,7 @@ def sweep() -> dict:
                 t = _set_status(t, {"open"}, "expired", {} if _direct(t) else {"refund_paise": t["amount_paise"]})
                 _try_settle(t)
                 _notify(t["customer_id"], "task_declined" if t.get("chosen_helper") else "task_expired", {"task_id": str(t["task_id"]), "title": t["service_name"],
-                                                           "amount_paise": t["amount_paise"]})
+                                                           "amount_paise": t["amount_paise"], "no_answer": True})
                 n_exp += 1
             elif t["status"] in ("completed", "cancelled", "expired"):
                 if not t.get("settled_at") and t["updated_at"] + dt.timedelta(minutes=SETTLE_AGAIN_MINUTES) < now():
@@ -1567,13 +1626,19 @@ class ServiceIn(BaseModel):
     sort: int = 0
 
 
+def _check_limits(name: str, price_paise: int, lo: int | None, hi: int | None):
+    if (lo and price_paise < lo) or (hi and price_paise > hi):
+        raise HTTPException(400, f"{name}: the standard price must be between the lowest and the highest price")
+
+
 class CatalogueLayoutIn(BaseModel):
     """Only what changed is sent."""
     category_order: list[str] | None = Field(None, max_length=50)
     service_order: list[str] | None = Field(None, max_length=500)   # some services, e.g. those of one category, in their new order
     show_categories: dict[str, bool] = {}
     show_services: dict[str, bool] = {}
-    prices: dict[str, int] = {}   # {service: paise}
+    prices: dict[str, int] = {}   # {service: paise}, the standard price
+    price_limits: dict[str, tuple[int, int]] = {}   # {service: (lowest, highest)} a helper can set, in paise
 
 
 @router.put("/admin/service-catalogue")
@@ -1583,11 +1648,14 @@ def save_layout(body: CatalogueLayoutIn, request: Request, admin: CurrentUser = 
     rows = _services(all_=True)
     by_slug = {r["slug"]: r for r in rows}
     for given, known in ((body.category_order, CATEGORIES), (body.show_categories, CATEGORIES),
-                         (body.service_order, by_slug), (body.show_services, by_slug), (body.prices, by_slug)):
+                         (body.service_order, by_slug), (body.show_services, by_slug), (body.prices, by_slug), (body.price_limits, by_slug)):
         if given and (set(given) - set(known) or len(set(given)) != len(given)):
             raise HTTPException(400, "The list of services has changed. Please reload the page.")
-    if any(not MIN_PRICE <= v <= MAX_PRICE for v in body.prices.values()):
+    if any(not MIN_PRICE <= v <= MAX_PRICE for v in [*body.prices.values(), *(x for lim in body.price_limits.values() for x in lim)]):
         raise HTTPException(400, "A price must be between ₹10 and ₹1,00,000")
+    for slug in {*body.prices, *body.price_limits}:
+        r = by_slug[slug]
+        _check_limits(r["name"], body.prices.get(slug, r["price_paise"]), *body.price_limits.get(slug, (r.get("min_price_paise"), r.get("max_price_paise"))))
     audit.record(admin, "tasks.catalogue", "app", APP, body.model_dump(exclude_defaults=True), request)
     s = get_store()
     if body.category_order or body.show_categories:
@@ -1609,6 +1677,8 @@ def save_layout(body: CatalogueLayoutIn, request: Request, admin: CurrentUser = 
             change["active"] = body.show_services[slug]
         if body.prices.get(slug, r["price_paise"]) != r["price_paise"]:
             change["price_paise"] = body.prices[slug]
+        if slug in body.price_limits:
+            change["min_price_paise"], change["max_price_paise"] = body.price_limits[slug]
         if change:
             s.update("service_items", {"slug": slug}, {**change, "updated_at": now()})
     return admin_services(admin)
@@ -1620,6 +1690,8 @@ def save_service(slug: str, body: ServiceIn, request: Request, admin: CurrentUse
         raise HTTPException(400, "The short name uses small letters, digits and _ only")
     if body.category not in CATEGORIES:
         raise HTTPException(400, "Unknown category")
+    r = get_store().get("service_items", {"slug": slug}) or {}
+    _check_limits(body.name, body.price_paise, r.get("min_price_paise"), r.get("max_price_paise"))
     audit.record(admin, "tasks.service", "service", slug, body.model_dump(), request)
     get_store().insert("service_items", {"slug": slug, **body.model_dump(),
                                          "min_hours": body.min_hours if body.price_type == "hourly" else None,
@@ -1630,13 +1702,15 @@ def save_service(slug: str, body: ServiceIn, request: Request, admin: CurrentUse
 @router.get("/admin/helpers")
 def admin_helpers(status: str = "pending", admin: CurrentUser = Depends(require_admin)):
     """status "kyc": everyone whose ID, PAN and bank details wait for our check, also helpers approved long ago."""
-    from . import kyc
+    from . import browse, kyc
     ask = features.on("helper_kyc")
     states = {}
     rows = get_store().scan("helper_profiles", limit=20000)
     if status == "kyc":
         states = {h["user_id"]: kyc.state(h["user_id"]) for h in rows}
         rows = [h for h in rows if states[h["user_id"]]["status"] == "submitted" and not states[h["user_id"]]["missing"]]
+    elif status == "photo":   # they agreed to show a photo on the Browse helpers page and nobody looked at it yet
+        rows = [h for h in rows if h["status"] == "approved" and browse.photo_state(h) == "waiting"]
     elif status != "all":
         rows = [h for h in rows if h["status"] == status]
     names = _names([h["user_id"] for h in rows])
@@ -1644,7 +1718,7 @@ def admin_helpers(status: str = "pending", admin: CurrentUser = Depends(require_
     for h in rows:
         p = names.get(str(h["user_id"])) or {}
         out.append({**jsonable(h), "name": p.get("display_name"), "selfie_verified": bool(p.get("is_verified")),
-                    "trust": _trust(h, p), "checks": checks.listing(h["user_id"], notes=True), "checks_missing": checks.missing(h["user_id"]),
+                    "trust": _trust(h, p), "photo_state": browse.photo_state(h), "checks": checks.listing(h["user_id"], notes=True), "checks_missing": checks.missing(h["user_id"]),
                     "kyc": (states.get(h["user_id"]) or kyc.state(h["user_id"])) if ask else None})
     out.sort(key=lambda r: r.get("applied_at") or "", reverse=True)
     return out

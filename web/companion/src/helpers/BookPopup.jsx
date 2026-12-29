@@ -4,10 +4,10 @@
 // Any link to /book opens it, and any link to /book/<service> opens it at the second step.
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { post, setAuth } from '@shared/api.js'
+import { get, post, setAuth } from '@shared/api.js'
 import { EmailSignIn, useAuth } from '@shared/auth.jsx'
 import { payOnline } from '@shared/brand.js'
-import { Err, Loading, useAction } from '@shared/ui.jsx'
+import { Err, Loading, useAction, useLoad } from '@shared/ui.jsx'
 import BookForm from './BookForm.jsx'
 import { servicePhoto } from './content.js'
 import { useCatalogue } from './HelperSite.jsx'
@@ -29,7 +29,7 @@ export function BookPopupProvider({ on, title = 'Book a helper', children }) {
   useEffect(() => { store(choice) }, [choice])
   const open = (slug = null, helper = null, kind = null) => {
     from.current = document.activeElement
-    setChoice({ step: slug ? 'confirm' : 'service', slug, helper, kind })
+    setChoice({ step: slug ? 'confirm' : 'service', slug, helper, kind, from: slug ? null : helper })
   }
   const close = () => { setChoice(null); setTimeout(() => from.current?.isConnected && from.current.focus()) }
   const onClick = (e) => {
@@ -61,6 +61,11 @@ function Popup({ title, choice, setChoice, onClose }) {
   const { user } = useAuth()
   const [cat, err] = useCatalogue()
   const box = useRef(null)
+  // "Book now" on a helper who does several services (from): only their services to choose from
+  const [chosen] = useLoad(() => (choice.from ? get(`/helpers/card/${choice.from}`).catch(() => ({ services: [] })) : Promise.resolve(null)), [choice.from])
+  const mine = choice.from && chosen?.helper_id === choice.from ? chosen : null
+  const does = (slug) => !!mine?.services.some((s) => s.slug === slug)
+  const list = mine && cat ? { ...cat, services: cat.services.filter((s) => does(s.slug)) } : cat
   const set = (change) => setChoice((c) => (c ? { ...c, ...change } : c))
   const item = cat?.services.find((s) => s.slug === choice.slug)   // none when it was hidden in Admin since
   const step = choice.step === 'service' || !item ? 'service' : choice.confirm && user?.role !== 'seeker' ? 'login' : 'confirm'
@@ -77,9 +82,9 @@ function Popup({ title, choice, setChoice, onClose }) {
     return () => window.removeEventListener('keydown', k)
   })
 
-  const heading = { service: 'What do you need help with?', confirm: 'Confirm your booking', login: 'Check your email' }[step]
+  const heading = { service: mine ? `What can ${mine.name} help you with?` : 'What do you need help with?', confirm: 'Confirm your booking', login: 'Check your email' }[step]
   // another service keeps the address and the time, but not the helper or the number of hours
-  const pick = (slug) => set({ step: 'confirm', slug, ...(slug === choice.slug ? {} : { helper: null, form: choice.form && { ...choice.form, form: { ...choice.form.form, hours: 0 } } }) })
+  const pick = (slug) => set({ step: 'confirm', slug, ...(slug === choice.slug ? {} : { helper: does(slug) ? choice.from : null, form: choice.form && { ...choice.form, form: { ...choice.form.form, hours: 0 } } }) })
   const waiting = choice.slug && !cat && choice.step !== 'service'
   return (
     <div className="bp-back">
@@ -91,7 +96,11 @@ function Popup({ title, choice, setChoice, onClose }) {
         </div>
         <div className="bp-body">
           {err ? <Err>{err}</Err> : !cat ? <Loading /> : <>
-            {step === 'service' && <ServicePicker cat={cat} selected={choice.slug} start={choice.kind} onPick={pick} />}
+            {step === 'service' && (choice.from && !chosen ? <Loading /> : <>
+              {choice.from && !mine && <p className="bf-note">This helper isn't available any more. Choose a service and we find another one for you.</p>}
+              <ServicePicker key={mine ? 'mine' : 'all'} cat={list} selected={choice.slug} start={choice.kind} onPick={pick} />
+              {mine && <button type="button" className="tk-link bf-change" onClick={() => set({ from: null })}>See all services, with any helper</button>}
+            </>)}
             {step === 'login' && <Login choice={choice} set={set} />}
             {/* stays in place during the login, so nothing typed is lost */}
             {item && step !== 'service' && (

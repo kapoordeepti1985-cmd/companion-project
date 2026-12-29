@@ -1818,6 +1818,8 @@ CREATE TABLE IF NOT EXISTS service_items (
   description text,
   price_type text,
   price_paise bigint,
+  min_price_paise bigint,
+  max_price_paise bigint,
   min_hours integer,
   duration_minutes integer,
   needs_badge boolean,
@@ -1833,6 +1835,8 @@ ALTER TABLE service_items ADD COLUMN IF NOT EXISTS category text;
 ALTER TABLE service_items ADD COLUMN IF NOT EXISTS description text;
 ALTER TABLE service_items ADD COLUMN IF NOT EXISTS price_type text;
 ALTER TABLE service_items ADD COLUMN IF NOT EXISTS price_paise bigint;
+ALTER TABLE service_items ADD COLUMN IF NOT EXISTS min_price_paise bigint;
+ALTER TABLE service_items ADD COLUMN IF NOT EXISTS max_price_paise bigint;
 ALTER TABLE service_items ADD COLUMN IF NOT EXISTS min_hours integer;
 ALTER TABLE service_items ADD COLUMN IF NOT EXISTS duration_minutes integer;
 ALTER TABLE service_items ADD COLUMN IF NOT EXISTS needs_badge boolean;
@@ -1861,6 +1865,9 @@ CREATE TABLE IF NOT EXISTS helper_profiles (
   decided_by uuid,
   decided_at timestamptz,
   no_shows integer,
+  photo_public boolean,
+  photo_public_at timestamptz,
+  photo_checked text,
   _expires_at timestamptz,
   CONSTRAINT helper_profiles_pkey PRIMARY KEY (user_id)
 );
@@ -1881,6 +1888,9 @@ ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS applied_at timestamptz;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS decided_by uuid;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS decided_at timestamptz;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS no_shows integer;
+ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS photo_public boolean;
+ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS photo_public_at timestamptz;
+ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS photo_checked text;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS helper_prices (

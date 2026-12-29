@@ -146,6 +146,9 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
     }
     title = payload.get("title") or "your task"
     by = payload.get("by") or "the start time"
+    late = payload.get("no_answer")   # the time to answer ran out
+    no_title = "Your helper didn't answer" if late else "Your helper isn't free"
+    no = f"didn't answer your request for {title} in time" if late else f"can't do {title}"
     task_link = f"/my-tasks/{payload['task_id']}" if payload.get("task_id") else "/my-tasks"
     job_link = f"/my-jobs/{payload['task_id']}" if payload.get("task_id") else "/my-jobs"
     amt = (_rs(payload.get("amount_paise")), "") if payload.get("amount_paise") else None
@@ -156,7 +159,7 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
                            (amt[0], "paid and held") if amt else None, "info", "See your booking", task_link),
         "task_request": (f"New request: {title}", [f"A customer picked you for {title} and has already paid. Accept or decline by {by}; after that the request goes away. Your share stays locked in your wallet until the job is done and you enter the customer's happy code."],
                          (amt[0], "you earn") if amt else None, "info", "Accept or decline", "/"),
-        "task_declined": ("Your helper isn't free", [f"The helper you picked can't do {title}, so the full amount is back in your wallet. Please pick another helper."],
+        "task_declined": (no_title, [f"The helper you picked {no}, so the full amount is back in your wallet. Please pick another helper."],
                           (amt[0], "back in your wallet") if amt else None, "warn", "Pick another helper", "/"),
         "task_assigned": (f"{payload.get('name') or 'A helper'} took your task", [f"{payload.get('name') or 'A verified helper'} will do {title}. When they arrive, read out the 4-digit start code shown on your booking."],
                           None, "success", "See the start code", task_link),
@@ -231,7 +234,7 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
                                (rs, "to pay the helper after the job"), "info", "See your booking", task_link),
             "task_request": (f"New request: {title}", [f"A customer picked you for {title}. Accept or decline by {by}; after that the request goes away. The customer pays you directly after the job."],
                              (rs, "the customer pays you") if amt else None, "info", "Accept or decline", "/"),
-            "task_declined": ("Your helper isn't free", [f"The helper you picked can't do {title}. You haven't paid anything. Please pick another helper."],
+            "task_declined": (no_title, [f"The helper you picked {no}. You haven't paid anything. Please pick another helper."],
                               None, "warn", "Pick another helper", "/"),
             "task_helper_left": ("Your helper can't make it", [f"The helper who took {title} stepped back. Your booking is open again for other helpers."], None, "warn", "See your booking", task_link),
             "task_done": (f"Thank you! Your happy code for {title}", [f"Thank you for using our service. {payload.get('helper') or 'Your helper'} has finished {title} and left a short report on your booking.",

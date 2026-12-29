@@ -424,6 +424,12 @@ helpers, tasks, wallets, feature switches and website settings. Code: `services/
   business is pointed at its schema only (`SET search_path`), so a query can't reach another business's tables.
   All businesses share one set of database connections. A very big business can get its own database instead
   ("Its own database" when adding it).
+* **Footer** (`web/companion/src/helpers/Footer.jsx`): the email is the support email in Admin → Website settings, or
+  info@mera-saathi.com until one is saved there. Phone and WhatsApp show once saved there.
+* **Browse helpers** (`/browse-helpers`, `services/booking_service/browse.py`): every approved helper, best rated first, with
+  filters. No prices: these show in the booking popup, after a service and a helper are chosen. A helper's photo is public only
+  after they agreed (Helper profile) and you looked at it (Admin → Helper approvals → "Photos to look at"); a new photo is looked
+  at again. Switch the page off in Admin → Features.
 * **Test website**: tick "Test website" when adding one, to try a paid booking on the live server without touching real
   data. Payments are always pretend (any card number; ending 0002 is declined), Razorpay is never used, withdrawals are
   pretend, and it is hidden from search engines. Only admins can sign in, with their own email as the customer and
@@ -455,9 +461,9 @@ off is hidden and its API calls are refused). Code: `services/booking_service/ta
 * **Services & prices** (Admin): each service has a fixed price or an hourly rate (with a minimum), and can need a
   care clearance (elders, children, pets) or be a business shift. **Our margin %** (default 20) is the platform's
   share; helpers get the rest. A new margin applies to new bookings only.
-  Prices are set only here: every customer pays the same price, whichever helper comes. The website shows it when the customer
-  confirms, not under the services. Helpers see the price, our fee and what they earn when they choose their services, and
-  can't change it. (The old table `helper_prices` is kept, but nothing uses it.)
+  Each service has a standard price and a lowest and highest price (half and double until you set them). Helpers start at the
+  standard price and can set their own within the limits (`helper_prices`), any time, on their helper profile; bookings already
+  made keep their price. The website shows a price once the customer has a service and a helper, not under the services.
   ▲ and ▼ set the order of categories and services on the website, and a switch shows or hides each one; a hidden one
   can't be booked, and bookings already made are not touched.
 * **Money** (online payment on): the customer pays when booking and the price is held → a nearby approved helper with that
@@ -485,8 +491,9 @@ off is hidden and its API calls are refused). Code: `services/booking_service/ta
   get a notice when you add their pincode. The card also shows where people are waiting.
 * **Alerts to helpers**: when a job or business shift opens, or a helper steps back, every approved helper nearby who does that
   service and is free then gets a notice (in the app and by email, best rated first, 200 at most).
-* **Time to answer**: a helper picked by the customer has `TASK_ACCEPT_HOURS` (4) to accept. 10 pm to 8 am isn't counted.
-  Regular-visit plans and old companion bookings keep `BOOKING_ACCEPT_HOURS`.
+* **Time to answer**: a helper picked by the customer has `BOOKING_ACCEPT_HOURS` (24) to accept. A job that starts sooner closes 2 hours
+  before the start, or halfway to it. Then the request leaves the helper's list, the customer is told and any money comes back.
+  The best rated helper nearby is picked by default; one who just declined or didn't answer that customer comes last.
 * **No-shows and unfinished jobs**: 15 minutes after the start the customer can say a helper didn't come. That helper is off the
   job, it is counted on their row in Admin → Helper approvals, and a booking with nobody left is cancelled in full. A job not
   started after 30 minutes, or with no report 2 hours after its end, sends one reminder to both sides and shows under

@@ -11,16 +11,21 @@ let saved = null   // asked for once per visit, not again on every page
 
 const wide = () => window.matchMedia('(min-width: 1121px)').matches
 
-export default function ServicesMenu({ open, onPick }) {
+export function useMenu() {
   const [cat, setCat] = useState(saved)
-  const [on, setOn] = useState(null)   // the category whose services are showing
-  const timer = useRef(null)
   useEffect(() => {
     if (saved) return undefined
     let here = true
     get('/service-catalogue').then((c) => { saved = c; if (here) setCat(c) }).catch(() => {})   // the link below still works
     return () => { here = false }
   }, [])
+  return cat
+}
+
+export default function ServicesMenu({ open, onPick }) {
+  const cat = useMenu()
+  const [on, setOn] = useState(null)   // the category whose services are showing
+  const timer = useRef(null)
   useEffect(() => { if (!open) setOn(null); return () => clearTimeout(timer.current) }, [open])
   // a short wait, so that crossing another category on the way to the services doesn't switch to it
   const hover = (e, key) => {
