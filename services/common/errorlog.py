@@ -151,7 +151,7 @@ class _ToErrorLog(logging.Handler):
             return
         r.recorded = True
         try:
-            message, detail = r.getMessage(), None
+            message, detail = r.getMessage(), f'File "{r.pathname}", line {r.lineno}, in {r.funcName}'
             if r.exc_info and r.exc_info[0]:
                 message = f"{message}: {r.exc_info[0].__name__}: {r.exc_info[1]}"
                 detail = "".join(traceback.format_exception(*r.exc_info))

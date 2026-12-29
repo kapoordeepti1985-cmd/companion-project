@@ -11,6 +11,7 @@ export const proxy = {
   '^/client-errors': svc(8008),
   '^/admin/(verifications|photos)': svc(8002),
   '^/admin/(reports|contact|site-settings|audit|profile-clicks|site-visits|growth|features|sites|errors)': svc(8008),
+  '^/service-status': svc(8008),
   '^/site/': svc(8002),
   '^/(discovery|swipes|likes|matches)(/|$|\\?)': svc(8003),
   '^/(conversations|notifications|config|chat)(/|$|\\?)': svc(8004),
