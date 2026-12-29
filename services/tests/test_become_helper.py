@@ -1,7 +1,7 @@
 """A customer registers to work with us with the same email ("Work with us" while signed in)."""
 from tests.conftest import H, sign_up
 
-YES = {"pincode": "201301", "phone": "98765 43210"}
+YES = {"pincode": "201301", "phone": "98765 43299"}
 
 
 def test_customer_becomes_helper(clients):

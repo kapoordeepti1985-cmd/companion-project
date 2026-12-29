@@ -43,6 +43,7 @@ U = ("users", ("user_id",))
 FOREIGN_KEYS = [
     # accounts
     ("users_by_email", ("user_id",), *U, "CASCADE"),
+    ("users_by_phone", ("user_id",), *U, "CASCADE"),
     ("sessions", ("user_id",), *U, "CASCADE"),
     ("devices_by_user", ("user_id",), *U, "CASCADE"),
     ("profiles", ("user_id",), *U, "CASCADE"),

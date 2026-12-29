@@ -11,7 +11,7 @@ import logging
 from fastapi import Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from common import audit, crypto, features, internal, jobs, mailer, phones, pincodes, test_site
+from common import audit, crypto, features, internal, jobs, mailer, phones, pincodes, sites, test_site
 from common.config import settings
 from common.security import (REFRESH_COOKIE, CurrentUser, clear_auth_cookies, current_user, require_admin, set_auth_cookies, decode, hash_password, check_password, hash_secret, make_access_token,
                              make_signup_token, new_otp, new_refresh_token, require_internal)
@@ -40,6 +40,7 @@ def _send_notice_job(p: dict):
 
 @app.on_event("startup")
 def _start_jobs():
+    sites.each(_claim_known_phones)
     jobs.start_worker()
 log = logging.getLogger("auth")
 APPS = {"dating": {"member"}, "companion": {"seeker", "companion"}}
@@ -208,11 +209,18 @@ def _create(values: dict, display_name: str) -> dict:
     """A new account with its profile. 409 when the email already has one."""
     s = get_store()
     user_id, key = new_id(), {"app": values["app"], "email": values["email"]}
+    phone = crypto.decrypt(values.get("phone"))
     s.insert("users", {**values, "user_id": user_id, "email_verified_at": now(), "status": "active", "created_at": now(), "last_active_at": now()})
     # the email claim comes after the user row (foreign key); if someone else won the race, undo
     if not s.insert("users_by_email", {**key, "user_id": user_id}, if_not_exists=True):
         s.delete("users", {"user_id": user_id})
         raise HTTPException(409, "An account with this email already exists. Sign in instead.")
+    if phone:
+        try:
+            _claim_phone(values["app"], user_id, phone)
+        except HTTPException:
+            s.delete("users", {"user_id": user_id})   # takes the email claim with it
+            raise
     born = values.get("date_of_birth")
     s.insert("profiles", {
         "user_id": user_id, "app": values["app"], "display_name": display_name,
@@ -220,6 +228,48 @@ def _create(values: dict, display_name: str) -> dict:
         "is_verified": False, "updated_at": now(),
     })
     return s.get("users", {"user_id": user_id})
+
+
+# ---------------- one account per mobile number ----------------
+
+def _phone_key(app_name: str, phone: str) -> dict:
+    return {"app": app_name, "phone_hash": crypto.fingerprint(phone)}
+
+
+def _claim_phone(app_name: str, user_id: uuid.UUID, phone: str) -> None:
+    """Refused when another account has the number. The database lets only one of two at the same moment through."""
+    s, key = get_store(), _phone_key(app_name, phone)
+    if s.insert("users_by_phone", {**key, "user_id": user_id}, if_not_exists=True):
+        return
+    if (s.get("users_by_phone", key) or {}).get("user_id") != user_id:
+        raise HTTPException(409, "This mobile number already has an account. Sign in with the email of that account, or use another number.")
+
+
+def _free_phone(app_name: str, user_id: uuid.UUID, phone: str | None) -> None:
+    if phone:
+        s, key = get_store(), _phone_key(app_name, phone)
+        if (s.get("users_by_phone", key) or {}).get("user_id") == user_id:
+            s.delete("users_by_phone", key)
+
+
+def _save_with_phone(u: dict, phone: str | None, values: dict) -> None:
+    """Changes an account and its number. Keeping the number it already has is always fine."""
+    old = crypto.decrypt(u.get("phone"))
+    if phone and phone != old:
+        _claim_phone(u["app"], u["user_id"], phone)
+    get_store().update("users", {"user_id": u["user_id"]}, {**values, "phone": crypto.encrypt(phone)})
+    if phone != old:
+        _free_phone(u["app"], u["user_id"], old)
+
+
+def _claim_known_phones() -> None:
+    """At every start: numbers saved before this rule, or by the previous version during an update. Where a number is
+    on several accounts already, the oldest account holds it; the others are left as they are and marked in Admin."""
+    s = get_store()
+    for u in sorted((u for u in s.scan("users", limit=1_000_000) if u.get("phone") and u.get("status") != "deleted"), key=lambda u: u["created_at"]):
+        phone = crypto.decrypt(u["phone"])
+        if phone and phone.startswith("+"):
+            s.insert("users_by_phone", {**_phone_key(u["app"], phone), "user_id": u["user_id"]}, if_not_exists=True)
 
 
 def _use_code(app_name: str, email: str, code: str, ip: str) -> None:
@@ -398,7 +448,7 @@ class PhoneIn(BaseModel):
 def set_phone(body: PhoneIn, user: CurrentUser = Depends(current_user)):
     """Private. The other side of a booking sees it once a helper has taken the job."""
     s = get_store()
-    s.update("users", {"user_id": user.user_id}, {"phone": crypto.encrypt(phones.clean(body.phone))})
+    _save_with_phone(s.get("users", {"user_id": user.user_id}), phones.clean(body.phone), {})
     return _public_user(s.get("users", {"user_id": user.user_id}), user.admin)
 
 
@@ -435,7 +485,7 @@ def become_helper(body: BecomeHelperIn, request: Request, response: Response, us
     money = internal.get(settings.payment_url, f"/internal/account/{user.user_id}/money")
     if money["balance_paise"] > 0 or money["held_paise"] > 0:
         raise HTTPException(409, "Your wallet still has money for bookings. Use it first, or use another email to work with us.")
-    s.update("users", {"user_id": user.user_id}, {"role": "companion", "date_of_birth": born, "gender": gender, **place, "phone": crypto.encrypt(phone)})
+    _save_with_phone(u, phone, {"role": "companion", "date_of_birth": born, "gender": gender, **place})
     s.update("profiles", {"user_id": user.user_id}, {"gender": gender, "birth_year": born.year, "updated_at": now()})
     audit.record(user, "account.become_helper", "user", user.user_id, {}, request)
     return _issue(s.get("users", {"user_id": user.user_id}), response)
@@ -541,6 +591,7 @@ def erase_account(user_id: uuid.UUID) -> dict:
     if u["app"] == "companion":
         internal.post(settings.booking_url, f"/internal/account/{user_id}/erase")
     internal.post(settings.profile_url, f"/internal/profiles/{user_id}/erase")
+    _free_phone(u["app"], user_id, crypto.decrypt(u.get("phone")))
     s.update("users", {"user_id": user_id}, {"status": "deleted", "phone": None})
     s.delete("users_by_email", {"app": u["app"], "email": u["email"]})
     _sign_out_everywhere(user_id)
@@ -664,6 +715,8 @@ def _admin_row(u: dict, s) -> dict:
     prof = s.get("profiles", {"user_id": u["user_id"]}) or {}
     out["display_name"] = prof.get("display_name") or ""
     out["phone"] = crypto.decrypt(u.get("phone"))
+    holder = s.get("users_by_phone", _phone_key(u["app"], out["phone"])) if out["phone"] else None
+    out["phone_repeated"] = bool(holder) and holder["user_id"] != u["user_id"]   # from before the rule: also on an older account
     out.pop("address_line", None)
     out["age"] = age_on(u["date_of_birth"]) if u.get("date_of_birth") else None
     out["is_admin"] = u.get("email") in settings.admin_emails

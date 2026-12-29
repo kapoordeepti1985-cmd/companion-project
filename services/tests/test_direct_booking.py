@@ -6,7 +6,7 @@ import uuid
 import pytest
 
 from common.store import get_store
-from tests.conftest import H, sign_up
+from tests.conftest import H, phone_of, sign_up
 from tests.test_tasks import _admin, _helper, _wallet
 
 pytestmark = pytest.mark.default_features   # the real switches: online payment off, companion listing off
@@ -17,16 +17,16 @@ PAPA = {"name": "Ramesh", "relation": "Father", "phone": "98100 12345", "languag
         "emergency_name": "Dr Rao", "emergency_phone": "+1 415 555 0100", "address": "B-12, Sector 50, Noida", "pincode": "201301"}
 
 
-def _customer(clients, email, phone="9876543210"):
+def _customer(clients, email, phone=True):
     c = sign_up(clients, "companion", email, "seeker", email.split("@")[0].title())
     if phone:
-        assert clients["auth_service"].put("/auth/me/phone", headers=H(c), json={"phone": phone}).json()["phone"] == "+919876543210"
+        assert clients["auth_service"].put("/auth/me/phone", headers=H(c), json={"phone": phone_of(email)}).json()["phone"] == phone_of(email)
     return c
 
 
 def _care_helper(clients, email, admin):
     h = _helper(clients, email, ["elder_company"], admin, badges=["elder_company"])
-    clients["auth_service"].put("/auth/me/phone", headers=H(h), json={"phone": "9811111111"})
+    clients["auth_service"].put("/auth/me/phone", headers=H(h), json={"phone": phone_of(email)})
     return h
 
 
@@ -61,7 +61,7 @@ def _token(a, email):
 
 def test_short_sign_up_is_for_customers_only(clients):
     a, b = clients["auth_service"], clients["booking_service"]
-    base = {"signup_token": _token(a, "quick@test.in"), "role": "seeker", "display_name": "Quick", "phone": "9876543210"}
+    base = {"signup_token": _token(a, "quick@test.in"), "role": "seeker", "display_name": "Quick", "phone": phone_of("quick@test.in")}
     assert a.post("/auth/signup", json=base).status_code == 400                                             # 18+ not confirmed
     assert a.post("/auth/signup", json={**base, "adult": True, "phone": ""}).status_code == 400
     assert a.post("/auth/signup", json={**base, "adult": True, "role": "companion"}).status_code == 400      # helpers: every field
@@ -78,7 +78,7 @@ def test_password_sign_in(clients, monkeypatch):
 
     def login(email, password):
         return a.post("/auth/password/login", json={"app": "companion", "email": email, "password": password})
-    r = a.post("/auth/signup", json={"signup_token": _token(a, "pw@test.in"), "role": "seeker", "display_name": "Pw", "phone": "9876543210",
+    r = a.post("/auth/signup", json={"signup_token": _token(a, "pw@test.in"), "role": "seeker", "display_name": "Pw", "phone": phone_of("pw@test.in"),
                                      "adult": True, "password": "mango tree 9"})
     assert r.json()["user"]["has_password"] is True and "password_hash" not in r.text
     assert login("PW@test.in", "mango tree 9").status_code == 200
@@ -125,10 +125,10 @@ def test_book_for_a_parent_and_pay_the_helper_after_the_visit(clients):
     assert job["my_share_paise"] == 49800 and job["address"] is None and job["visit_for"] is None and "customer_phone" not in job
     took = b.post(f"/tasks/{t['task_id']}/take", headers=H(hp)).json()
     assert took["address"] == "B-12, Sector 50, Noida" and took["landmark"] == "Opposite the park"
-    assert took["visit_for"]["notes"] == "Uses a walking stick" and took["customer_phone"] == "+919876543210"
+    assert took["visit_for"]["notes"] == "Uses a walking stick" and took["customer_phone"] == phone_of("db-priya@test.in")
 
     mine = b.get(f"/tasks/{t['task_id']}", headers=H(cust)).json()
-    assert mine["helpers"][0]["phone"] == "+919811111111"
+    assert mine["helpers"][0]["phone"] == phone_of("db-sunil@test.in")
     _start_now(t["task_id"])
     assert b.post(f"/tasks/{t['task_id']}/start", headers=H(hp), json={"otp": mine["helpers"][0]["start_otp"]}).status_code == 200
     b.post(f"/tasks/{t['task_id']}/finish", headers=H(hp), json={"note": "A walk and the newspaper."})
@@ -216,7 +216,7 @@ def test_declined_expired_cancelled_and_closed_bookings_touch_no_money(clients):
     b.post(f"/tasks/{t}/take", headers=H(hp))
     b.post(f"/tasks/{t}/dispute", headers=H(cust), json={"reason": "Wrong address"})
     r = b.post(f"/admin/tasks/{t}/resolve", headers=H(a), json={"outcome": "refund_customer"})
-    assert r.status_code == 200 and r.json()["status"] == "cancelled" and r.json()["customer_phone"] == "+919876543210"
+    assert r.status_code == 200 and r.json()["status"] == "cancelled" and r.json()["customer_phone"] == phone_of("db-neha@test.in")
     assert _wallet(clients, hp)["balance_paise"] == 0
 
 

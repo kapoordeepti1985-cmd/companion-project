@@ -60,6 +60,16 @@ CREATE TABLE IF NOT EXISTS users_by_email (
 ALTER TABLE users_by_email ADD COLUMN IF NOT EXISTS user_id uuid;
 ALTER TABLE users_by_email ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
+CREATE TABLE IF NOT EXISTS users_by_phone (
+  app text NOT NULL,
+  phone_hash text NOT NULL,
+  user_id uuid,
+  _expires_at timestamptz,
+  CONSTRAINT users_by_phone_pkey PRIMARY KEY (app, phone_hash)
+);
+ALTER TABLE users_by_phone ADD COLUMN IF NOT EXISTS user_id uuid;
+ALTER TABLE users_by_phone ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
 CREATE TABLE IF NOT EXISTS otp_codes (
   app text NOT NULL,
   email text NOT NULL,
@@ -2334,6 +2344,8 @@ DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_perso
 -- foreign keys
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_users_by_email_user_id') THEN ALTER TABLE users_by_email ADD CONSTRAINT fk_users_by_email_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
 CREATE INDEX IF NOT EXISTS fk_users_by_email_user_id_idx ON users_by_email (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_users_by_phone_user_id') THEN ALTER TABLE users_by_phone ADD CONSTRAINT fk_users_by_phone_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_users_by_phone_user_id_idx ON users_by_phone (user_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_sessions_user_id') THEN ALTER TABLE sessions ADD CONSTRAINT fk_sessions_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
 CREATE INDEX IF NOT EXISTS fk_sessions_user_id_idx ON sessions (user_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_devices_by_user_user_id') THEN ALTER TABLE devices_by_user ADD CONSTRAINT fk_devices_by_user_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
