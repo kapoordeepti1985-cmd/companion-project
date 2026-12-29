@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import datetime as dt
+import secrets
+import threading
 import uuid
 
 import logging
@@ -142,8 +144,19 @@ def new_id() -> uuid.UUID:
     return uuid.uuid4()
 
 
+_id_lock = threading.Lock()
+_id_node = secrets.randbits(48) | (1 << 40)   # a random "computer number" for this process (the marked bit says it is random)
+_id_last = 0
+
+
 def time_id() -> uuid.UUID:
-    return uuid.uuid1()
+    """An id that sorts by the time it was made, always after the ones this process made before.
+    Not uuid.uuid1(): on some computers that hands each thread ids reserved earlier, so a later event could sort first."""
+    global _id_last
+    with _id_lock:
+        t = _id_last = max(time.time_ns() // 100 + 0x01B21DD213814000, _id_last + 1)   # 100 ns steps since 1582, as in uuid1
+    seq = secrets.randbits(14)
+    return uuid.UUID(fields=(t & 0xFFFFFFFF, (t >> 32) & 0xFFFF, (t >> 48) & 0x0FFF, seq >> 8, seq & 0xFF, _id_node), version=1)
 
 
 def jsonable(row: dict | None, drop: tuple = ()) -> dict | None:
