@@ -276,6 +276,12 @@ one id through all of them.
 * **`/service-status`**: public and read-only, for a regular check from outside. Says which services run, and for the last
   48 hours which types of errors there were, how often, and where in the code. Never the error text, who it happened to,
   or ids: anyone can open this address, and error texts can quote what a person typed.
+* **Alert emails** (`services/common/alerts.py`): an email to `ALERT_EMAIL` (empty: `CONTACT_EMAIL`, then `SMTP_FROM`) at once
+  when a service, the database or the web server is down or an error happens, and another one when it works again. The same
+  fault is one email: repeats are counted and mentioned after an hour, then every 6 hours; at most 10 emails an hour and 40 a
+  day. No personal details, codes, keys or ids: those stay in Admin → Error log. It uses neither the database nor the job
+  queue: errors go through a shared folder (`/data/alerts`), and auth, payment and ai can each send. It can't report that the
+  mail server refuses our emails (Admin → Error log does) or that the whole server is off (only a check from outside can).
 * **Service logs**: every request is one line with its request id, user, path, status and time; refused requests
   also log the reason; calls between services, AI model failures and background clean-ups are logged too.
   `docker compose -f deploy/docker-compose.yml logs -f chat` (or auth, profile, match, booking, payment, ai, web).

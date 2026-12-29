@@ -24,6 +24,7 @@ x-env: &env
   BOOKING_URL: http://booking:8005
   PAYMENT_URL: http://payment:8006
   AI_URL: http://ai:8007
+  WEB_URL: http://web/
   MEDIA_DIR: /data/media
   POSTGRES_HOST: postgres
   POSTGRES_USER: app
