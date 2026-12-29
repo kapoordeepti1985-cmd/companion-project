@@ -135,9 +135,9 @@ function Overview({ tabs, counts, open }) {
   )
 }
 
-const TOPICS = { general: 'General', account: 'Account', safety: 'Safety', payments: 'Payments', companions: 'Becoming a companion', press: 'Press', quote: 'Staff quote (business)', callback: 'Call-back (parent care)' }
+const TOPICS = { general: 'General', account: 'Account', safety: 'Safety', payments: 'Payments', companions: 'Becoming a companion', press: 'Press', booking: 'Wants to book (not open yet)', quote: 'Staff quote (business)', callback: 'Call-back (parent care)', new_service: 'New service to add' }
 
-// Messages sent from the website's Contact page.
+// Messages sent from the website's Contact page, and services that helpers would like us to add.
 function Messages() {
   const [rows, err, reload] = useLoad(() => get('/admin/contact'))
   const act = useAction()
@@ -577,24 +577,50 @@ function AuditLog() {
   )
 }
 
-// Server errors (with stack traces) and crashes in people's browsers, last 30 days.
+// Which services are running, and how many errors each had today.
+function ServiceStatus({ onPick }) {
+  const [rows, err, reload] = useLoad(() => get('/admin/errors/services'), [])
+  return (
+    <div style={{ marginBottom: '1rem' }}>
+      <Err>{err}</Err>
+      <div className="row" style={{ flexWrap: 'wrap', gap: '.5rem' }}>
+        {(rows || []).map((r) => (
+          <button key={r.service} type="button" className="ghost small" onClick={() => onPick(r.service)} title="Show this service's errors">
+            <span aria-hidden="true" style={{ color: r.up ? '#1a8f4c' : '#c62828' }}>●</span> <b>{r.service.replace('-service', '')}</b>{' '}
+            {r.up ? 'running' : 'NOT RUNNING'} · {r.errors_24h} error{r.errors_24h === 1 ? '' : 's'} in 24 h
+          </button>
+        ))}
+        {rows && <button type="button" className="ghost small" onClick={reload}>Check again</button>}
+      </div>
+    </div>
+  )
+}
+
+// Errors on the server (requests, background work, one service not reaching another) and in people's browsers, last 30 days.
 function ErrorLog() {
   const [f, setF] = useState({ days: 3, source: '', q: '' })
-  const [rows, err, reload] = useLoad(() => post('/admin/errors/search', f), [f.days, f.source])
+  const [text, setText] = useState('')
+  const [trace, setTrace] = useState('')   // a request id: only what happened in that one request, first thing first
+  const [found, err] = useLoad(() => post('/admin/errors/search', trace ? { days: 30, source: '', q: trace } : f), [f, trace])
+  const rows = trace && found ? [...found].reverse() : found
   const [open, setOpen] = useState(null)
+  const search = (q) => { setText(q); setTrace(''); setF({ ...f, q }) }
   return (
     <div>
-      <p className="muted small">Errors on the server and in people's browsers (blank or broken pages). Each has a request id: search the service logs with it (<code>docker compose -f deploy/docker-compose.yml logs SERVICE | findstr ID</code>).</p>
-      <form className="row" onSubmit={(e) => { e.preventDefault(); reload() }} style={{ marginBottom: '1rem', flexWrap: 'wrap' }}>
-        <select value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })}>
+      <p className="muted small">What failed, where and why: on the server, in background work, and in people's browsers. Click a line for the details. If a customer gives you a reference, search for it here.</p>
+      <ServiceStatus onPick={search} />
+      <form className="row" onSubmit={(e) => { e.preventDefault(); search(text.trim()) }} style={{ marginBottom: '1rem', flexWrap: 'wrap' }}>
+        <select value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })} aria-label="Server or browser">
           <option value="">Server and browser</option><option value="server">Server only</option><option value="browser">Browser only</option>
         </select>
-        <select value={f.days} onChange={(e) => setF({ ...f, days: Number(e.target.value) })}>
+        <select value={f.days} onChange={(e) => setF({ ...f, days: Number(e.target.value) })} aria-label="Days">
           {[1, 3, 7, 30].map((d) => <option key={d} value={d}>Last {d} day{d > 1 ? 's' : ''}</option>)}
         </select>
-        <input value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Search message, page, request id" style={{ flex: 1, minWidth: 180 }} />
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search message, page, service or reference" style={{ flex: 1, minWidth: 180 }} />
         <button>Search</button>
       </form>
+      {trace && <p className="row" style={{ flexWrap: 'wrap' }}><b>One request from start to end ({trace.slice(0, 12)}). The first line is usually the cause.</b>
+        <button type="button" className="ghost small" onClick={() => setTrace('')}>Back to all errors</button></p>}
       <Err>{err}</Err>
       {!rows ? <Loading /> : !rows.length ? <p className="muted">No errors. 🎉</p> : (
         <div style={{ overflowX: 'auto' }}>
@@ -612,7 +638,8 @@ function ErrorLog() {
                   </>)}
                 </td>
                 <td className="small">{r.method} {r.path}{r.status ? ` → ${r.status}` : ''}</td>
-                <td className="small"><code>{(r.request_id || '').slice(0, 12)}</code></td>
+                <td className="small"><code>{(r.request_id || '').slice(0, 12)}</code>
+                  {!trace && (r.request_id || '').length > 7 && <div><button type="button" className="ghost small" onClick={(e) => { e.stopPropagation(); setTrace(r.request_id) }}>Whole request</button></div>}</td>
               </tr>
             ))}</tbody>
           </table>

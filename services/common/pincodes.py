@@ -31,3 +31,32 @@ def lookup(pin: str) -> dict | None:
         return None
     st = [d["states"][i] for i in row[0]]
     return {"pincode": pin, "state": st[0], "states": st, "district": row[1][0] if row[1] else "", "districts": row[1]}
+
+
+@functools.lru_cache(maxsize=1)
+def _by_district() -> dict:
+    d, out = _data(), {}
+    for pin, row in d["pincodes"].items():
+        if row[1]:   # the first one, as in lookup()
+            out.setdefault((d["states"][row[0][0]], row[1][0]), []).append(pin)
+    return out
+
+
+def of_district(state: str, district: str) -> list[str]:
+    """Every pincode of a district."""
+    return _by_district().get((state, district), [])
+
+
+def shorten(pins) -> list[str]:
+    """The same pincodes with as few entries as possible: the first 3 to 5 digits stand for all pincodes that start with
+    them, used only where every one of those is in the list."""
+    want, out = set(pins), []
+    for size in (3, 4, 5):
+        whole: dict = {}
+        for p in _data()["pincodes"]:
+            whole[p[:size]] = whole.get(p[:size], True) and p in want
+        for start in sorted({p[:size] for p in want}):
+            if whole.get(start):
+                out.append(start)
+                want -= {p for p in want if p.startswith(start)}
+    return sorted(out + list(want))

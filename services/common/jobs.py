@@ -13,9 +13,10 @@ import os
 import socket
 import threading
 import time
+import traceback
 import uuid
 
-from . import crypto, request_context
+from . import crypto, errorlog, request_context
 from .config import settings
 from .store import get_store
 from .web import now
@@ -72,6 +73,10 @@ def process_batch(limit: int = BATCH) -> int:
         except Exception as e:  # retry with back-off: 10s, 40s, 90s, 160s, then give up
             failed = j["attempts"] >= MAX_ATTEMPTS
             log.warning("job %s %s failed (try %s): %s", j["job_id"], j["kind"], j["attempts"], type(e).__name__)
+            if failed or j["attempts"] == 1:   # the first time (so it is seen at once) and when it is given up
+                errorlog.record("server", request_context.service_name,
+                                f"Background job {j['kind']} failed{f' {MAX_ATTEMPTS} times and was given up' if failed else ', it will be tried again'}: "
+                                f"{type(e).__name__}: {e}", traceback.format_exc(), "error" if failed else "warning", "JOB", j["kind"])
             s.update("jobs", {"job_id": j["job_id"]}, {
                 "status": "failed" if failed else "queued", "last_error": f"{type(e).__name__}: {e}"[:300],
                 "run_after": now() + _seconds(10 * j["attempts"] ** 2), "payload": None if failed else j["payload"]})

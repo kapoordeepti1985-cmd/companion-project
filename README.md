@@ -115,6 +115,16 @@ python ../scripts/smoke_e2e.py              # see below
 
 `smoke_e2e.py` signs up test people and runs both apps' main flows through the dev servers. Run it on a fresh local database with `PAYMENT_PROVIDER=mock` and `ADMIN_EMAILS=admin@example.com`, with all services and both dev servers running.
 
+## Hiring helpers first, then opening booking by area
+
+The main website starts with **hiring helpers only** (`features.HIRING`): every page speaks to helpers
+(`web/companion/src/helpers/Hiring.jsx`, words in `hiring.js`) and the API refuses every new booking. The customer pages are
+hidden, not deleted. **Admin → Helpers by area** (`services/booking_service/launch.py`) shows the approved helpers of each
+district and service, and opens booking in the districts you tick: their pincodes become "Where we work", the customer
+website comes back, and the people and helpers there are told by email. The same page closes booking again. Added websites
+and test websites start without hiring. A helper gets requests around the home pincode and in up to 10 other areas
+(`helper_profiles.work_pincodes`). The customer website as it was before: branch `backup-customer-website-2026-12-29`.
+
 ## Admin → Growth
 
 `services/profile_service/growth.py` counts visitors, new customers and helpers, bookings and people served from the real
@@ -253,13 +263,39 @@ chat, and the Booking button in it opens their latest booking. Chats from older 
 merged automatically when the chat service starts (`python -m chat_service.merge_pairs` does it by hand; run it
 once on a live server). The bell at the top shows new replies and updates, also live while the page is open.
 
+## Services that stand on their own
+
+Seven services, each its own container on its own port (8001 to 8007). When one stops, the others go on; its own pages say
+"This part of our website isn't answering right now". A crashed service is back in seconds, one that hangs is restarted after
+about two minutes (`services/common/healthcheck.py`). Each service watches the next one and writes in the error log when it
+stops and when it is back (`services/common/watch.py`). A service that is down is not asked again and again by the others
+(`services/common/internal.py`). All seven share one database and one server: those two are not doubled.
+
 ## Logs and the error log
 
-* **Admin → Error log**: server errors (with the full stack trace) and crashes in people's browsers (a blank or
-  broken page), last 30 days, searchable. A crashed page shows "Something went wrong" with Reload instead of a blank screen.
+The seven services talk to each other over REST (HTTP and JSON, `services/common/internal.py`), and every request keeps
+one id through all of them.
+
+* **Admin → Error log**, last 30 days, searchable. On top: is each service running, and its errors in 24 hours. Below:
+  failed requests (with the stack trace), a service that could not reach another one (which, and why), background work
+  that failed (emails, clean-ups, payouts), and crashes in people's browsers. "Whole request" shows one request through all
+  services, first thing first. The reference a customer sees in an error message can be searched here.
+  Anything a service logs with `log.error` or `log.exception` gets here by itself (`services/common/errorlog.py`).
+  The same background error is kept at most once a minute; errors from while the database was away are saved when it is back.
+  Emails and long numbers (phone, Aadhaar, account) are taken out of the error texts. A crashed page shows "Something went wrong" with Reload instead of a blank screen.
+* **`/service-status`**: public and read-only, for a regular check from outside. Says which services run, and for the last
+  48 hours which types of errors there were, how often, and where in the code. Never the error text, who it happened to,
+  or ids: anyone can open this address, and error texts can quote what a person typed.
+* **Alert emails** (`services/common/alerts.py`): an email to `ALERT_EMAIL` (empty: `CONTACT_EMAIL`, then `SMTP_FROM`) at once
+  when a service, the database or the web server is down or an error happens, and another one when it works again. The same
+  fault is one email: repeats are counted and mentioned after an hour, then every 6 hours; at most 10 emails an hour and 40 a
+  day. No personal details, codes, keys or ids: those stay in Admin → Error log. It uses neither the database nor the job
+  queue: errors go through a shared folder (`/data/alerts`), and auth, payment and ai can each send. It can't report that the
+  mail server refuses our emails (Admin → Error log does) or that the whole server is off (only a check from outside can).
 * **Service logs**: every request is one line with its request id, user, path, status and time; refused requests
   also log the reason; calls between services, AI model failures and background clean-ups are logged too.
   `docker compose -f deploy/docker-compose.yml logs -f chat` (or auth, profile, match, booking, payment, ai, web).
+  Each copy keeps its last 30 MB; an update replaces the copies and their logs, the admin error log stays.
   Find one request everywhere: `docker compose -f deploy/docker-compose.yml logs | findstr REQUEST_ID`.
 * More detail: `LOG_LEVEL=DEBUG` in `.env` (default `INFO`). Logs never contain message text, emails or passwords.
 
@@ -473,7 +509,8 @@ off is hidden and its API calls are refused). Code: `services/booking_service/ta
   share; helpers get the rest. A new margin applies to new bookings only.
   Each service has a standard price and a lowest and highest price (half and double until you set them). Helpers start at the
   standard price and can set their own within the limits (`helper_prices`), any time, on their helper profile; bookings already
-  made keep their price. The website shows a price once the customer has a service and a helper, not under the services.
+  made keep their price. A helper can also tick "Other" and name a service we don't have (`helper_profiles.other_service`): it
+  comes to `CONTACT_EMAIL` and Admin → Messages (`common/inbox.py`), and is offered only once you add it. The website shows a price once the customer has a service and a helper, not under the services.
   ▲ and ▼ set the order of categories and services on the website, and a switch shows or hides each one; a hidden one
   can't be booked, and bookings already made are not touched.
 * **Money** (online payment on): the customer pays when booking and the price is held → a nearby approved helper with that

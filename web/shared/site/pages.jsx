@@ -458,7 +458,8 @@ function About({ site }) {
 function Contact({ site }) {
   const c = site.contact
   useMeta(`Contact ${site.brand}`, c.lead)
-  const [form, setForm] = useState({ name: '', email: '', topic: c.topics[0][0], message: '', website: '' })
+  const asked = useSearchParams()[0].get('topic')   // /contact?topic=safety
+  const [form, setForm] = useState({ name: '', email: '', topic: c.topics.some(([v]) => v === asked) ? asked : c.topics[0][0], message: '', website: '' })
   const [sent, setSent] = useState(false)
   const { busy, error, run } = useAction()
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })

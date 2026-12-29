@@ -119,7 +119,7 @@ def _startup():
     try:
         seed_personas()
     except Exception:  # the database may still be starting; the next request will add them
-        pass
+        logging.getLogger("ai").warning("the AI characters will be added later", exc_info=True)
 
 
 def _ensure_seeded():

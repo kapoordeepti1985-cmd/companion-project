@@ -71,9 +71,10 @@ def test_asking_who_is_signed_in_does_not_use_up_the_sign_in_limit():
     """Every page load asks; the strict limit is for codes and passwords."""
     import pathlib
     conf = (pathlib.Path(__file__).parents[2] / "deploy" / "api_locations.conf").read_text()
-    lines = [x for x in conf.splitlines() if x.startswith("location") and "auth_up" in x and "/auth/" in x]
-    who = next(x for x in lines if re.search(r"\(me\|refresh\)\$", x))
-    assert "zone=api" in who and "zone=auth" in next(x for x in lines if x.startswith("location /auth/ "))
+    lines = [x for x in conf.splitlines() if x.startswith("location") and "/auth/" in x]
+    for path in ("/auth/me", "/auth/refresh"):
+        assert "zone=api" in next(x for x in lines if x.startswith(f"location = {path} "))
+    assert "zone=auth" in next(x for x in lines if x.startswith("location /auth/ "))
 
 
 # ---------------- one account per email, one account per mobile number ----------------

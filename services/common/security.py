@@ -5,6 +5,7 @@ import dataclasses
 import datetime as dt
 import hashlib
 import hmac
+import logging
 import secrets
 import uuid
 from dataclasses import dataclass
@@ -109,7 +110,8 @@ def _blocked(user_id: uuid.UUID) -> bool:
     from common.store import get_store
     try:
         row = get_store().get("users", {"user_id": user_id})
-    except Exception:
+    except Exception as e:
+        logging.getLogger("security").warning("could not check if account %s is blocked: %s", user_id, type(e).__name__)
         return hit[0] if hit else False
     blocked = bool(row) and row.get("status") in BLOCKED_STATUSES
     _status_cache[user_id] = (blocked, time.monotonic())

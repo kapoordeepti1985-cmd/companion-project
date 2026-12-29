@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import logging
 from contextlib import contextmanager
 import threading
 import time
@@ -153,7 +154,7 @@ class PostgresStore(BaseStore):
                 for td in self.schema.values():
                     c.execute(sql.SQL("DELETE FROM {} WHERE {} < now()").format(self._id(td.name), self._id(EXPIRES)))
         except Exception:
-            pass
+            logging.getLogger("store").warning("clearing expired rows failed", exc_info=True)
         finally:
             self._purge_lock.release()
 

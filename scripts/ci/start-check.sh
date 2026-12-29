@@ -29,10 +29,14 @@ SIGNUPS_ARE_TEST=false
 SEED_SAMPLE_COMPANIONS=false
 AI_PROVIDER=off
 ENV
-dc() { docker compose --env-file .env -f deploy/docker-compose.yml -f deploy/server/docker-compose.server.yml "$@"; }
-trap 'code=$?; [ $code = 0 ] || dc logs --tail 60; dc down -v -t 2 >/dev/null 2>&1; rm -f .env; exit $code' EXIT
+# Other ports than the live server's 80 and 443: on GitHub's machines something sometimes holds 443 already.
+PORTS=$(mktemp --suffix=.yml)
+printf 'services:\n  caddy:\n    ports: !override ["18080:80", "18443:443"]\n' > "$PORTS"
+SITE=https://localhost:18443
+dc() { docker compose --env-file .env -f deploy/docker-compose.yml -f deploy/server/docker-compose.server.yml -f "$PORTS" "$@"; }
+trap 'code=$?; [ $code = 0 ] || dc logs --tail 60; dc down -v -t 2 >/dev/null 2>&1; rm -f .env "$PORTS"; exit $code' EXIT
 dc up -d --no-build --wait --wait-timeout 240
-get() { curl -fsSk --retry 10 --retry-delay 1 --retry-all-errors --max-time 10 -H 'X-Requested-With: fetch' "https://localhost$1"; }
+get() { curl -fsSk --retry 10 --retry-delay 1 --retry-all-errors --max-time 10 -H 'X-Requested-With: fetch' "$SITE$1"; }
 get / | grep -q '<div id="root">' || { echo "The homepage is not right"; exit 1; }
 js=$(get / | grep -o '/assets/[^"]*\.js' | head -1)
 [ "$(get "$js" | wc -c)" -gt 100000 ] || { echo "The website's program is missing"; exit 1; }
@@ -41,7 +45,7 @@ for p in /cities /service-catalogue /site/states /membership-plans; do   # publi
   echo "$p: ${body:0:80}"
 done
 for p in /auth/me /likes /conversations /ai/status; do   # the other four: they answer, and ask a stranger to sign in
-  code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 -H 'X-Requested-With: fetch' "https://localhost$p")
+  code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 -H 'X-Requested-With: fetch' "$SITE$p")
   [ "$code" = 401 ] || { echo "$p should ask a stranger to sign in (401), but answered $code"; exit 1; }
 done
 echo "The website starts and answers."

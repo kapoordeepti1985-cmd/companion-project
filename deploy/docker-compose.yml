@@ -14,7 +14,7 @@
 # * Each copy runs WORKERS processes; each process lets MAX_INFLIGHT requests run at once and queues the rest
 #   (QUEUE_WAIT_SECONDS). Past that it answers 503 + Retry-After and the page retries by itself.
 # * Slow work (emails) goes to the background job queue in PostgreSQL.
-# * A copy that stops answering its health check is restarted automatically.
+# * A copy that stops, or stops answering its health check, is restarted automatically.
 
 x-env: &env
   AUTH_URL: http://auth:8001
@@ -24,6 +24,7 @@ x-env: &env
   BOOKING_URL: http://booking:8005
   PAYMENT_URL: http://payment:8006
   AI_URL: http://ai:8007
+  WEB_URL: http://web/
   MEDIA_DIR: /data/media
   POSTGRES_HOST: postgres
   POSTGRES_USER: app
@@ -37,14 +38,18 @@ x-service: &service
   volumes:
     - media:/data     # profile photos and selfies (owned by the non-root app user)
   restart: unless-stopped
+  logging: &logs             # keep the last 30 MB per copy, so logs can never fill the server's disk
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
   depends_on:
     postgres: { condition: service_healthy }
   networks: [backend]
   deploy:
     replicas: 2            # copies of each service; nginx spreads requests across them
     restart_policy: { condition: any }
-  healthcheck:             # a copy that stops answering is marked unhealthy and restarted
-    test: ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/health' % os.environ['PORT'], timeout=3)"]
+  init: true               # lets the health check stop a service that hangs
+  healthcheck:             # a copy that stops answering for about two minutes is restarted (services/common/healthcheck.py)
+    test: ["CMD", "python", "-I", "common/healthcheck.py"]
     interval: 10s
     timeout: 5s
     retries: 3
@@ -101,15 +106,10 @@ services:
     environment:                     # the site addresses nginx answers to (on a server: your domains)
       COMPANION_HOST: "${COMPANION_HOST:-companion.example.com}"
       DATING_HOST: "${DATING_HOST:-dating.example.com}"
-    depends_on:
-      auth: { condition: service_healthy }
-      profile: { condition: service_healthy }
-      match: { condition: service_healthy }
-      chat: { condition: service_healthy }
-      booking: { condition: service_healthy }
-      payment: { condition: service_healthy }
-      ai: { condition: service_healthy }
+    # started, not healthy: one service that can't start must not keep the whole website closed
+    depends_on: [auth, profile, match, chat, booking, payment, ai]
     networks: [edge, backend]
+    logging: *logs
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]
 

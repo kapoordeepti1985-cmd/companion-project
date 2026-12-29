@@ -17,7 +17,7 @@ os.environ.update({
     "JWT_SECRET": secrets.token_urlsafe(48), "INTERNAL_TOKEN": secrets.token_urlsafe(48),
     "MAIL_MODE": "console", "DEV_EXPOSE_OTP": "1", "ADMIN_EMAILS": "admin@test.in", "PAYMENT_PROVIDER": "mock",
     "UPI_ID": "owner@okbank", "TOKENS_IN_BODY": "1", "UPI_PAYEE_NAME": "Owner", "COMMISSION_PERCENT": "20",
-    "SIGNUPS_ARE_TEST": "true", "JOBS_WORKER": "0", "SEED_SAMPLE_COMPANIONS": "0", "AI_PROVIDER": "mock", "CHAT_BILLING_LOOP": "0", "BOOKING_EXPIRY_LOOP": "0",
+    "SIGNUPS_ARE_TEST": "true", "JOBS_WORKER": "0", "SEED_SAMPLE_COMPANIONS": "0", "AI_PROVIDER": "mock", "CHAT_BILLING_LOOP": "0", "BOOKING_EXPIRY_LOOP": "0", "SERVICE_WATCH": "0", "ALERT_EMAILS": "0",
 })
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -128,8 +128,9 @@ def _all_features_on(request, monkeypatch):
     They run with every part on; tests marked `default_features` see the real defaults."""
     from common import features
     features.clear_cache()
-    # tests written before helpers had to send an ID and bank details run without it; test_kyc.py switches it on
+    # tests written before helpers had to send an ID and bank details run without it; test_kyc.py switches it on.
+    # The live website starts with hiring helpers only (nobody can book); test_launch.py covers that
     now_on = features.DEFAULT if "default_features" in request.keywords else {k: True for k in features.KEYS}
-    monkeypatch.setattr(features, "DEFAULT", {**now_on, "helper_kyc": False})
+    monkeypatch.setattr(features, "DEFAULT", {**now_on, "helper_kyc": False, features.HIRING: False})
     yield
     features.clear_cache()

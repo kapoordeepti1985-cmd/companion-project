@@ -15,6 +15,7 @@ from common import audit, crypto, features, internal, jobs, mailer, phones, pinc
 from common.config import settings
 from common.security import (REFRESH_COOKIE, CurrentUser, clear_auth_cookies, current_user, require_admin, set_auth_cookies, decode, hash_password, check_password, hash_secret, make_access_token,
                              make_signup_token, new_otp, new_refresh_token, require_internal)
+from common.me_api import public_user as _public_user
 from common.store import get_store
 from common.web import age_on, client_ip, create_app, jsonable, new_id, now
 
@@ -118,15 +119,6 @@ def _issue(user: dict, response: Response) -> dict:
     out = {"user": _public_user(user, admin)}
     if settings.tokens_in_body:  # tests and non-browser clients only; browsers use the cookies
         out.update(access_token=access, refresh_token=refresh)
-    return out
-
-
-def _public_user(u: dict, admin: bool = False) -> dict:
-    out = jsonable(u, drop=("password_hash",))
-    out["has_password"] = bool(u.get("password_hash"))
-    out["address_line"] = crypto.decrypt(u.get("address_line"))
-    out["phone"] = crypto.decrypt(u.get("phone"))
-    out["admin"] = admin
     return out
 
 
@@ -404,14 +396,6 @@ def logout(request: Request, response: Response, body: RefreshIn | None = None):
     return {"ok": True}
 
 
-@app.get("/auth/me")
-def me(user: CurrentUser = Depends(current_user)):
-    u = get_store().get("users", {"user_id": user.user_id})
-    if not u:
-        raise HTTPException(404, "Account not found")
-    return _public_user(u, user.admin)
-
-
 def _signups_are_test(app_name: str) -> bool:
     """SIGNUPS_ARE_TEST in .env: true before launch (new sign-ups are test accounts), false when live."""
     return settings.signups_are_test
@@ -681,8 +665,8 @@ def _send_account_job(p: dict):
 
 
 CONTACT_TOPICS = {"general": "General question", "safety": "Safety", "account": "Account", "payments": "Payments",
-                  "companions": "Becoming a companion", "press": "Press", "quote": "Staff quote (business)",
-                  "callback": "Call-back (parent care)"}
+                  "companions": "Becoming a companion", "press": "Press", "booking": "Wants to book a helper", "quote": "Staff quote (business)",
+                  "callback": "Call-back (parent care)", "new_service": "New service to add"}
 REPLY_TO_RE = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
 
 
@@ -701,10 +685,15 @@ def _send_contact_job(p: dict):
     facts = [("Name", name), ("Email", m["email"]), ("Phone", m.get("phone") or ""), ("About", topic), ("Sent", _when(m["created_at"]))]
     note = (f"Reply to this email to answer {name}." if can_reply else "Their email address looks wrong, so a reply may not reach them.") \
         + " The message is also in Admin, under Messages."
-    subject = f"{'[Test website] ' if test_site.on() else ''}{topic}: message from {name} · {brand}"
-    why = f"This was sent with the contact form on the {brand} website."
-    html = layout(brand=brand, site_url=url, title=f"New message from {name}", greeting=m["message"], paragraphs=[], facts=facts,
-                  cta=("Open in Admin", url + "/admin#messages"), note=note, why=why,
+    subject, title = f"{topic}: message from {name} · {brand}", f"New message from {name}"
+    why, button = f"This was sent with the contact form on the {brand} website.", ("Open in Admin", url + "/admin#messages")
+    if m["topic"] == "new_service":   # a helper picked "Other": the message is the service they named
+        subject, title = f"{topic}: {' '.join(m['message'].split())} · {brand}", "A helper suggests a new service"
+        note += " To offer this service, add it in Admin, under Services & prices. The helper can then tick it."
+        why, button = f"{name} chose \"Other\" in their helper registration on the {brand} website.", ("Add it in Admin", url + "/admin#services")
+    subject = f"{'[Test website] ' if test_site.on() else ''}{subject}"
+    html = layout(brand=brand, site_url=url, title=title, greeting=m["message"], paragraphs=[], facts=facts,
+                  cta=button, note=note, why=why,
                   tone="danger" if m["topic"] == "safety" else "info", preheader=m["message"][:120])
     text = "\n".join([m["message"], "", *(f"{k}: {v}" for k, v in facts if v), "", note, "", why]) + "\n"
     mailer.send(settings.contact_email, subject, text, html, reply_to=m["email"] if can_reply else None)
