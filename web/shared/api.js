@@ -32,6 +32,10 @@ function detail(body, status) {
   return `Request failed (${status})`
 }
 
+// A service that is down can't write its own error: the page reports it (shared/errors.js sets this).
+let onNoAnswer = () => {}
+export function whenNoAnswer(f) { onNoAnswer = f }
+
 let refreshing = null
 async function refresh() {
   if (!refreshing) {
@@ -69,7 +73,10 @@ export async function api(method, path, body, opts = {}) {
       const busy = [429, 502, 503, 504].includes(e.status)
       const lost = opts.again && e instanceof TypeError   // no answer at all: the server is restarting or the phone lost signal
       const safe = method === 'GET' || e.notProcessed || opts.again
-      if (!(busy || lost) || !safe || attempt >= 3) throw e
+      if (!(busy || lost) || !safe || attempt >= 3) {
+        if (e.noAnswer) onNoAnswer(e, `${method} ${path.split('?')[0]}`)
+        throw e
+      }
       const wait = (e.retryAfter ? e.retryAfter * 1000 : 800 * 2 ** attempt) + Math.random() * 400
       await sleep(wait)
     }
@@ -101,6 +108,7 @@ async function apiOnce(method, path, body, { form = false, raw = false, retry = 
     const err = new Error(detail(data, r.status) + (r.status >= 500 && rid && !String(data?.detail || '').includes('Reference') ? ` (Reference: ${rid.slice(0, 12)})` : ''))
     err.status = r.status
     err.requestId = rid
+    err.noAnswer = r.headers.get('X-No-Answer') === '1'   // the web server got no answer from the service behind it
     err.notProcessed = r.headers.get('X-Not-Processed') === '1'
     err.retryAfter = Number(r.headers.get('Retry-After')) || 0
     throw err

@@ -422,5 +422,6 @@ def payout_reversed(ref: str, payout_id: str, reason: str) -> bool:
     out = next((r for r in rows if r.get("kind") == "payout"), None)
     if not out:
         return False
+    log.error("wallet payout %s failed, the money is back in the wallet: %s", ref, reason)
     apply(out["user_id"], -out["amount_paise"], 0, "payout_reversed", ref, f"Payout failed ({reason[:60]}): money put back")
     return True

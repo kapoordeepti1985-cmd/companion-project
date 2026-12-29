@@ -659,7 +659,7 @@ def payout_failed(reference_id: str, payout_id: str, reason: str) -> bool:
         s.delete("payouts_by_status", {"status": "released", "booking_id": bid})
         s.insert("payouts_by_status", {"status": "held", "booking_id": bid, "companion_id": p["companion_id"],
                                        "amount_paise": p["amount_paise"], "release_after": p["release_after"]})
-        log.warning("payout %s for booking %s failed: %s", payout_id, bid, reason)
+        log.error("payout %s for booking %s failed: %s", payout_id, bid, reason)
         _notify(p["companion_id"], "payout_failed", {"booking_id": str(bid), "amount_paise": p["amount_paise"], "reason": reason[:200]})
         return True
     if reference_id.startswith("w:"):

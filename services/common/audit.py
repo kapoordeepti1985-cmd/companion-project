@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 from . import request_context
 from .store import get_store
@@ -17,4 +18,4 @@ def record(admin, action: str, target_type: str, target_id, detail: dict | None 
             "ip": client_ip(request) if request is not None else None, "request_id": request_context.request_id.get(),
             "created_at": now()})
     except Exception:  # the audit log must never block the admin action itself
-        pass
+        logging.getLogger("audit").exception("could not write %s to the audit log", action)

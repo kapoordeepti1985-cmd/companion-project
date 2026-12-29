@@ -245,11 +245,20 @@ once on a live server). The bell at the top shows new replies and updates, also 
 
 ## Logs and the error log
 
-* **Admin → Error log**: server errors (with the full stack trace) and crashes in people's browsers (a blank or
-  broken page), last 30 days, searchable. A crashed page shows "Something went wrong" with Reload instead of a blank screen.
+The seven services talk to each other over REST (HTTP and JSON, `services/common/internal.py`), and every request keeps
+one id through all of them.
+
+* **Admin → Error log**, last 30 days, searchable. On top: is each service running, and its errors in 24 hours. Below:
+  failed requests (with the stack trace), a service that could not reach another one (which, and why), background work
+  that failed (emails, clean-ups, payouts), and crashes in people's browsers. "Whole request" shows one request through all
+  services, first thing first. The reference a customer sees in an error message can be searched here.
+  Anything a service logs with `log.error` or `log.exception` gets here by itself (`services/common/errorlog.py`).
+  The same background error is kept at most once a minute; errors from while the database was away are saved when it is back.
+  Emails and long numbers (phone, Aadhaar, account) are taken out of the error texts. A crashed page shows "Something went wrong" with Reload instead of a blank screen.
 * **Service logs**: every request is one line with its request id, user, path, status and time; refused requests
   also log the reason; calls between services, AI model failures and background clean-ups are logged too.
   `docker compose -f deploy/docker-compose.yml logs -f chat` (or auth, profile, match, booking, payment, ai, web).
+  Each copy keeps its last 30 MB; an update replaces the copies and their logs, the admin error log stays.
   Find one request everywhere: `docker compose -f deploy/docker-compose.yml logs | findstr REQUEST_ID`.
 * More detail: `LOG_LEVEL=DEBUG` in `.env` (default `INFO`). Logs never contain message text, emails or passwords.
 

@@ -11,9 +11,9 @@ from tests.test_api_lockdown import PORTS
 ROOT = Path(__file__).resolve().parents[2]
 SERVICE_UPSTREAM = {"auth_service": "auth_up", "profile_service": "profile_up", "match_service": "match_up",
                     "chat_service": "chat_up", "booking_service": "booking_up", "payment_service": "payment_up",
-                    "ai_service": "ai_up"}
+                    "ai_service": "ai_up", "errors": "errors_up"}
 SERVICE_PORT = {"auth_service": 8001, "profile_service": 8002, "match_service": 8003, "chat_service": 8004,
-                "booking_service": 8005, "payment_service": 8006, "ai_service": 8007}
+                "booking_service": 8005, "payment_service": 8006, "ai_service": 8007, "errors": 8002}
 
 
 def _browser_routes():
@@ -21,7 +21,8 @@ def _browser_routes():
         app = importlib.import_module(f"{name}.main").app
         for r in app.routes:
             if isinstance(r, APIRoute) and not r.path.startswith("/internal/") and r.path != "/health":
-                yield name, re.sub(r"\{[^}]+\}", "0b0c0d0e-0000-4000-8000-000000000000", r.path)
+                name_ = "errors" if r.endpoint.__module__ == "common.error_api" else name   # two services answer these
+                yield name_, re.sub(r"\{[^}]+\}", "0b0c0d0e-0000-4000-8000-000000000000", r.path)
 
 
 def _nginx_rules():

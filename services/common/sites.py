@@ -118,13 +118,18 @@ def use(site_key: str):
 def each(fn, *a, **kw):
     """Run fn once for every website, each on its own database (background work)."""
     import logging
+    import uuid
     out = {}
     for k in keys():
+        # each round gets an id of its own, as a request does: what it logs and the services it calls carry it
+        tok = request_context.request_id.set(uuid.uuid4().hex) if request_context.request_id.get() == "-" else None
         with use(k):
             try:
                 out[k] = fn(*a, **kw)
             except Exception:
                 logging.getLogger("sites").exception("%s failed for website %s", getattr(fn, "__name__", fn), k)
+        if tok:
+            request_context.request_id.reset(tok)
     return out
 
 
