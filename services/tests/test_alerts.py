@@ -70,7 +70,9 @@ def test_one_error_is_one_email_and_repeats_wait(clients, box):
         box.round(s, 61)
     assert len(box.mails) == 1
     box.later(3600)
-    errorlog.record("server", "booking-service", "KeyError: 'price'", None, "error", "POST", "/tasks", 500, later=True)
+    for _ in range(2):
+        errorlog.record("server", "booking-service", "KeyError: 'price'", None, "error", "POST", "/tasks", 500, later=True)
+        box.later(61)
     box.round(s)
     assert len(box.mails) == 2 and "since the last email" in box.mails[1][2]
     errorlog.record("server", "chat-service", "a warning", level="warning")

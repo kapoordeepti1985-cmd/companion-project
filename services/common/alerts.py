@@ -348,10 +348,10 @@ def compose(down: dict, back: dict, faults: dict, t: float, still: list[str]) ->
         paragraphs.append(f"{n} works again since {when(d['back'])}. It was away for {_for(d['back'] - d['first'])}.")
     shown = sorted(faults.values(), key=lambda f: -f["last"])
     for f in shown[:10]:
-        times = f"{f['count']} times" if f["count"] > 1 else "once"
+        times = f"At least {f['count']} times{' since the last email' if f['times'] else ''}, last" if f["count"] > 1 else "Last"
         facts.append((f["service"], "\n".join(x for x in (
             f["text"], f"On: {f['path']}" if f["path"] else "", f"In: {f['where']}" if f["where"] else "",
-            f"Happened {times}{' since the last email' if f['times'] else ''}, last on {when(f['last'])}",
+            f"{times} on {when(f['last'])}",
             f"Website: {f['site']}" if f["site"] != "main" else "", f"Reference: {f['ref']}" if f["ref"] else "") if x)))
     if faults:
         first = shown[0]
@@ -362,9 +362,10 @@ def compose(down: dict, back: dict, faults: dict, t: float, still: list[str]) ->
     if still and not down:
         paragraphs.append(f"Still down: {', '.join(still)}.")
     title = "; ".join(heads)[:150]
-    note = "The same error is mentioned again after an hour at the earliest. Personal details are left out here; Admin, Error log has everything."
     why = "Sent by the website itself because a service failed or came back."
     bad = bool(down or faults)
+    note = ("The same error is mentioned again after an hour at the earliest. " if bad else "") \
+        + "Personal details are left out here; Admin, Error log has everything."
     html = layout(brand="Saathi", site_url=url, title=title, greeting=paragraphs[0], paragraphs=paragraphs[1:], facts=facts,
                   cta=("Open the error log", url + "/admin#errors"), tone="danger" if bad else "success", note=note, why=why)
     text = "\n\n".join([*paragraphs, *(f"{k}\n{v}" for k, v in facts), f"Error log: {url}/admin#errors", note]) + "\n"
