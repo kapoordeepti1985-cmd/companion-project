@@ -363,7 +363,7 @@ Every booking requires the person booking to confirm a public place and platonic
 - During a booking there is an SOS button: it shows 112 and the women's helpline 181, and alerts the admin with the location if shared.
 - Admin > Reports lets you dismiss, warn, suspend or ban.
 - People must be 18 or older at sign-up.
-- "Book a helper" opens a popup (`web/companion/src/helpers/BookPopup.jsx`): category, service, day and time, address and helper. A visitor fills in everything without signing in and is asked to log in only when they confirm; new customers give a name (the mobile number comes from the booking). Helpers still sign up with every field.
+- "Book a helper" opens a popup (`web/companion/src/helpers/BookPopup.jsx`) with two screens: choose the service (`ServicePicker.jsx`, also the homepage), then confirm (`BookForm.jsx`: time, address, phone, name and email together; the best rated helper near the pincode is picked by itself). A visitor types only the code from the email (or a password) after pressing Confirm, then pays if online payment is on. Helpers still sign up with every field.
 - Sign-in is by emailed code or, for people who set one, a password (Profile > Password). Admin accounts use a code only.
 
 The Admin page appears only for emails in `ADMIN_EMAILS`.
