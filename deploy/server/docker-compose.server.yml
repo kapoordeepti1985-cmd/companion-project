@@ -8,7 +8,8 @@
 # start_period: all services starting together on a 1 GB server take a minute or more; don't call them unhealthy before that.
 x-one: &one
   deploy: { replicas: 1, restart_policy: { condition: any } }
-  healthcheck: { start_period: 240s }
+  healthcheck: { start_period: 240s, start_interval: 2s }
+  image: saathi-services:live   # GitHub makes it after the tests pass; auto-update.sh fetches it
 
 services:
   auth:    { <<: *one, environment: { WORKERS: "1" } }
@@ -22,6 +23,7 @@ services:
   chat:    { <<: *one }
 
   web:
+    image: saathi-web:live
     ports: !reset []
 
   caddy:

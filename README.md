@@ -386,11 +386,26 @@ Add HTTPS (for example with certbot) before going live. Photos and selfies are s
 * **Website address**: point the DNS to the server, then `bash deploy/server/set-domain.sh mera-saathi.com`. Older addresses
   keep working. Domains and their certificates: `MAIN_DOMAINS` in `.env`, `deploy/server/Caddyfile`.
 * **Automatic updates**: `bash deploy/server/enable-auto-update.sh` once. Every 5 minutes the server looks for a new
-  commit on the `provider-pricing` branch, backs up the database to `~/backups` (last 7 kept), builds, restarts and
-  checks the website. If the check fails it goes back to the previous version and waits for the next commit. Undoing
-  covers the code, not database changes. Whoever can push to that branch can change the live website.
+  commit on the `provider-pricing` branch, see the next section.
 * **After a restart** of the server everything starts again by itself (about 2 minutes on a 1 GB server).
 * **See or start an update**: `journalctl -u saathi-update -n 100`, `sudo systemctl start saathi-update`.
+
+### From a change to the live website
+
+1. **Work and test on a branch** (never directly on `provider-pricing`). Every push to any branch runs
+   `.github/workflows/test-and-release.yml` on GitHub: all tests on PostgreSQL, then the real website is built, started
+   the way the server starts it, and opened. Results: the repository's **Actions** tab.
+2. **The owner looks at the change and says yes.**
+3. **Push it to `provider-pricing`.** GitHub tests it once more. Only a commit that passed gets its images on `ghcr.io`,
+   tagged with the commit (`scripts/ci/images.sh`).
+4. **The server takes it by itself** (`deploy/server/auto-update.sh`): it ignores a commit without images, backs up the
+   database to `~/backups` (last 7 kept), then replaces the running copies one by one, a new one starting before the old
+   one stops, so the website stays open (only live chat reconnects, a few seconds). Then it checks the website, and goes
+   back to the previous version if anything fails. Undoing covers the code, not database changes, so a database change
+   must also work with the previous version.
+
+Whoever can push to `provider-pricing` can change the live website. The images are for normal (x86) servers; for an ARM
+server (Oracle Ampere) add that platform to `scripts/ci/images.sh` first.
 
 ## Several businesses (Admin → Settings → Websites)
 

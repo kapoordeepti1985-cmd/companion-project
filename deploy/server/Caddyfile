@@ -10,7 +10,9 @@
 # the main address (COMPANION_HOST in .env)
 {$COMPANION_HOST} {
 	encode zstd gzip
-	reverse_proxy web:80
+	reverse_proxy web:80 {
+		lb_try_duration 15s   # while the pages are being replaced, visitors wait a moment instead of seeing an error
+	}
 }
 
 # www goes to the plain domain, so people stay signed in on one address
@@ -28,7 +30,9 @@ https:// {
 		on_demand
 	}
 	encode zstd gzip
-	reverse_proxy web:80
+	reverse_proxy web:80 {
+		lb_try_duration 15s   # while the pages are being replaced, visitors wait a moment instead of seeing an error
+	}
 }
 
 http:// {

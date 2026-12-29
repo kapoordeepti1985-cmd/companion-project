@@ -11,5 +11,6 @@ USER app
 WORKDIR /app/services
 ENV PYTHONUNBUFFERED=1
 # SERVICE is e.g. auth_service; PORT is its port
+# exec: uvicorn gets the stop signal itself, finishes open requests and stops at once
 # WORKERS = processes per service (each handles many requests at once with its own thread pool and DB pool)
-CMD ["sh", "-c", "uvicorn ${SERVICE}.main:app --host 0.0.0.0 --port ${PORT} --workers ${WORKERS:-1} --proxy-headers --forwarded-allow-ips='*' --no-server-header --timeout-keep-alive 30"]
+CMD ["sh", "-c", "exec uvicorn ${SERVICE}.main:app --host 0.0.0.0 --port ${PORT} --workers ${WORKERS:-1} --proxy-headers --forwarded-allow-ips='*' --no-server-header --timeout-keep-alive 30"]
