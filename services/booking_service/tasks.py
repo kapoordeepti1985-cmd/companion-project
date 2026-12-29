@@ -613,6 +613,7 @@ class TaskIn(BaseModel):
     photos_ok: bool = False                              # the customer (and the person visited) agreed to photos
     helper_id: uuid.UUID | None = None                   # the helper the customer picked
     unit_price_paise: int | None = Field(None, ge=0)     # the price they were shown, to catch a change in between
+    request_id: uuid.UUID | None = None                  # made by the page: the same booking sent twice is made once
 
 
 def price(item: dict, hours: int, helpers: int) -> tuple[int, int]:
@@ -648,6 +649,12 @@ def _visit_box(person: dict | None) -> str | None:
 def book_task(body: TaskIn, user: CurrentUser = Depends(_companion_app)):
     if user.role != "seeker":
         raise HTTPException(403, "Sign in as a customer to book. Helpers take tasks from their job board.")
+    task_id = uuid.uuid5(user.user_id, str(body.request_id)) if body.request_id else new_id()
+    if body.request_id:
+        before = get_store().get("tasks", {"task_id": task_id})
+        if before:   # the page sends a booking again when the first answer was lost or the server was busy
+            _announce(before)
+            return _task_out(before, user)
     item = _service(body.service_slug)
     shift = bool(item.get("for_business"))
     if shift:
@@ -679,7 +686,6 @@ def book_task(body: TaskIn, user: CurrentUser = Depends(_companion_app)):
         raise HTTPException(409, f"The price just changed to ₹{item['price_paise'] / 100:,.0f}. Please check it and book again.")
     hours = body.hours if item["price_type"] == "hourly" else 0
     amount, fee = price(item, hours, body.helpers)
-    task_id = new_id()
     visit_for = None
     if body.person_id:
         if shift:
@@ -717,16 +723,24 @@ def book_task(body: TaskIn, user: CurrentUser = Depends(_companion_app)):
            "respond_by": _answer_by(t, starts_at) if chosen else None,
            "created_at": t, "updated_at": t}
     s = get_store()
-    s.insert("tasks", row)
-    s.insert("tasks_by_customer", {"customer_id": user.user_id, "created_at": t, "task_id": task_id})
-    _notify(user.user_id, "task_requested" if chosen else "task_booked",
-            {"task_id": str(task_id), "title": item["name"], "amount_paise": amount, "by": _by_text(row)})
-    if not chosen:
-        _tell_later(s.get("tasks", {"task_id": task_id}), item)
-    if chosen:
-        _notify(body.helper_id, "task_request", {"task_id": str(task_id), "title": item["name"],
-                                                 "amount_paise": _slot_share(row), "by": _by_text(row)})
+    s.insert("tasks", row, if_not_exists=True)   # exists: the same booking, sent again while the first try was still running
+    _announce(row)
     return _task_out(s.get("tasks", {"task_id": task_id}), user)
+
+
+def _announce(t: dict) -> None:
+    """Puts a new booking on the customer's list and tells everyone. Does nothing the second time."""
+    s, task_id, chosen = get_store(), t["task_id"], t.get("chosen_helper")
+    if not s.insert("tasks_by_customer", {"customer_id": t["customer_id"], "created_at": t["created_at"], "task_id": task_id},
+                    if_not_exists=True):
+        return
+    _notify(t["customer_id"], "task_requested" if chosen else "task_booked",
+            {"task_id": str(task_id), "title": t["service_name"], "amount_paise": t["amount_paise"], "by": _by_text(t)})
+    if chosen:
+        _notify(chosen, "task_request", {"task_id": str(task_id), "title": t["service_name"],
+                                         "amount_paise": _slot_share(t), "by": _by_text(t)})
+    else:
+        _tell_later(s.get("tasks", {"task_id": task_id}))
 
 
 def _waiting(user_id) -> int:

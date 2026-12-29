@@ -30,7 +30,7 @@ export function PhoneField({ value, onChange, hint, label = 'Your mobile number'
 }
 
 export async function savePhone(phone) {
-  const u = await put('/auth/me/phone', { phone })
+  const u = await put('/auth/me/phone', { phone }, { again: true })
   const a = getAuth()
   if (a) setAuth({ ...a, user: { ...a.user, ...u } })
 }

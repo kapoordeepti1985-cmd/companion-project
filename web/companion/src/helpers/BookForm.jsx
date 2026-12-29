@@ -1,7 +1,7 @@
 // "Confirm your booking": everything that is still needed after picking a service, on one screen. The day, time, address,
 // phone and helper are filled in when we know them; what most people don't need is under "More options".
 // Shown in the "Book a helper" popup (BookPopup.jsx).
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { del, get, post, put } from '@shared/api.js'
 import { Choices, useAuth } from '@shared/auth.jsx'
@@ -119,6 +119,8 @@ function NotHere({ pincode, slug, canAsk }) {
   )
 }
 
+// a random number for one booking (randomUUID is missing in old phones)
+const newId = () => crypto.randomUUID?.() || '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16))
 const MIN_PAY = 5000   // the smallest online payment, same as MIN_RECHARGE on the server
 
 const START_TIMES = []
@@ -184,6 +186,7 @@ function Stepper({ label, value, min, max, unit, onChange }) {
 // draft, onDraft: what has been typed so far, so that it survives a page reload
 // onSignIn: a visitor pressed "Confirm": they log in now; then `confirm` is set and the booking goes ahead by itself
 export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confirm, onConfirm, onBooked }) {
+  const sent = useRef({})   // the number of the booking being sent, see place()
   const nav = useNavigate()
   const done = (to) => { onBooked(); nav(to) }
   const [cat, err] = useLoad(() => get('/service-catalogue'))
@@ -302,7 +305,14 @@ export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confi
       }
     })
   }
-  const place = async (order) => { const t = await post('/tasks', order); done(`/my-tasks/${t.task_id}`) }
+  // The same booking keeps the same number, so sending it again (a busy server, a second tap) never books twice.
+  // Not with online payment: there the money is set aside first, and that step can't be repeated safely yet.
+  const place = async (order) => {
+    const key = JSON.stringify(order)
+    if (sent.current.key !== key) sent.current = { key, id: newId() }
+    const t = await (online ? post('/tasks', order) : post('/tasks', { ...order, request_id: sent.current.id }, { again: true }))
+    done(`/my-tasks/${t.task_id}`)
+  }
   const pay = async (paise) => {
     const o = await post('/wallet/recharge', { amount_paise: paise })
     const res = await payWithRazorpay({ ...o.razorpay, name: site.brand, description: item.name })

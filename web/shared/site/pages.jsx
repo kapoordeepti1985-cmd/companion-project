@@ -430,6 +430,14 @@ function About({ site }) {
     <>
       <PageHead eyebrow={`About ${site.brand}`} title={a.title} lead={a.lead} photo={a.photo} />
       <section className="lp-sec lp-pt0"><div className="lp-wrap lp-narrow lp-prose"><Prose sections={a.story} /></div></section>
+      {a.picture && (
+        <section className="lp-sec lp-pt0"><div className="lp-wrap">
+          <picture>
+            <source media="(max-width: 640px)" srcSet={a.picture.phone} width="800" height="2152" />
+            <img src={a.picture.wide} alt={a.picture.alt} width="2200" height="1310" loading="lazy" style={{ display: 'block', width: '100%', height: 'auto' }} />
+          </picture>
+        </div></section>
+      )}
       <section className="lp-sec lp-alt">
         <div className="lp-wrap"><h2 className="lp-h2">What we believe</h2><Cards items={a.values} /></div>
       </section>

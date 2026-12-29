@@ -60,14 +60,16 @@ export function setAdminApp(name) { try { name ? sessionStorage.setItem(ADMIN_AP
 
 export async function api(method, path, body, opts = {}) {
   // When the servers are very busy they answer 503 (or 429/502/504) instead of falling over.
-  // Reading again is always safe; a change is re-sent only if the server says it never started it.
+  // Reading again is always safe; a change is re-sent only if the server says it never started it, or if the caller
+  // says that sending it twice does no harm (opts.again): then also when the connection broke.
   for (let attempt = 0; ; attempt++) {
     try {
       return await apiOnce(method, path, body, opts)
     } catch (e) {
       const busy = [429, 502, 503, 504].includes(e.status)
-      const safe = method === 'GET' || e.notProcessed
-      if (!busy || !safe || attempt >= 3) throw e
+      const lost = opts.again && e instanceof TypeError   // no answer at all: the server is restarting or the phone lost signal
+      const safe = method === 'GET' || e.notProcessed || opts.again
+      if (!(busy || lost) || !safe || attempt >= 3) throw e
       const wait = (e.retryAfter ? e.retryAfter * 1000 : 800 * 2 ** attempt) + Math.random() * 400
       await sleep(wait)
     }
@@ -107,8 +109,8 @@ async function apiOnce(method, path, body, { form = false, raw = false, retry = 
 }
 
 export const get = (p) => api('GET', p)
-export const post = (p, b = {}) => api('POST', p, b)
-export const put = (p, b = {}) => api('PUT', p, b)
+export const post = (p, b = {}, opts) => api('POST', p, b, opts)
+export const put = (p, b = {}, opts) => api('PUT', p, b, opts)
 export const del = (p) => api('DELETE', p)
 export const upload = (p, fields) => {
   const fd = new FormData()
