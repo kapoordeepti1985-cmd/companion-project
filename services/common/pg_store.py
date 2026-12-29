@@ -58,7 +58,9 @@ class PostgresStore(BaseStore):
         self._owns_pool = shared_pool is None
         raw = shared_pool or ConnectionPool(dsn, min_size=min_size, max_size=max_size, open=True,
                                             timeout=settings.db_pool_timeout,
-                                            kwargs={"autocommit": True, "row_factory": dict_row},
+                                            # no prepared statements: after an update adds a column, a running copy's prepared
+                                            # "SELECT *" would fail ("cached plan must not change result type")
+                                            kwargs={"autocommit": True, "row_factory": dict_row, "prepare_threshold": None},
                                             configure=lambda c: c.execute("SET TIME ZONE 'UTC'"))
         self.raw_pool = raw
         self.schema_name = schema_name

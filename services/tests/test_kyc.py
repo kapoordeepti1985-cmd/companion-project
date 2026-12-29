@@ -134,8 +134,19 @@ def test_refused_pictures_are_deleted_and_account_erased(clients):
     assert mine["status"] == "rejected" and "full Aadhaar" in mine["reason"]
     assert _send(clients, h).json()["status"] == "submitted" and len(_files(uid)) == 2
     assert _send(clients, h).status_code == 200 and len(_files(uid)) == 2                          # replaced, not piled up
-    from booking_service import tasks
-    tasks.erase_people(uuid.UUID(uid))
+    # the same as Admin → Deletion requests: papers, selfie, home and work areas and their own words go
+    p, key = clients["profile_service"], {"user_id": uuid.UUID(uid)}
+    assert p.post("/verification/selfie", headers=H(h), data={"challenge": "smile"}, files={"file": ("s.jpg", _jpg(), "image/jpeg")}).status_code == 200
+    selfie = lambda: get_store().select("verifications_by_user", key)[0]   # noqa: E731
+    path = os.path.join(settings.media_dir, selfie()["evidence_key"])
+    assert os.path.exists(path)
+    assert clients["auth_service"].request("DELETE", "/auth/me", headers=H(h), json={"confirm": "DELETE"}).status_code == 200
+    assert clients["auth_service"].post(f"/admin/deletion-requests/{uid}/delete", headers=H(a)).json() == {"deleted": True}
+    assert not os.path.exists(path) and selfie()["evidence_key"] is None
+    left = get_store().get("helper_profiles", key)
+    assert left["status"] == "paused" and not any(left.get(k) for k in ("pincode", "city", "work_pincodes", "about", "other_service"))
+    assert get_store().get("users", key)["phone"] is None and get_store().get("users", key)["pincode"] is None
+    assert b.get("/admin/helpers?status=all", headers=H(a)).status_code == 200
     assert _files(uid) == [] and get_store().get("helper_kyc", {"user_id": uuid.UUID(uid)}) is None
 
 

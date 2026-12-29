@@ -576,7 +576,7 @@ def erase_account(user_id: uuid.UUID) -> dict:
         internal.post(settings.booking_url, f"/internal/account/{user_id}/erase")
     internal.post(settings.profile_url, f"/internal/profiles/{user_id}/erase")
     _free_phone(u["app"], user_id, crypto.decrypt(u.get("phone")))
-    s.update("users", {"user_id": user_id}, {"status": "deleted", "phone": None})
+    s.update("users", {"user_id": user_id}, {"status": "deleted", "phone": None, "address_line": None, "pincode": None})
     s.delete("users_by_email", {"app": u["app"], "email": u["email"]})
     _sign_out_everywhere(user_id)
     return u

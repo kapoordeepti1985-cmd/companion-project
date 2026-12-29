@@ -1,3 +1,4 @@
+import LangPicker from './i18n/LangPicker.jsx'
 import SupportButton from './SupportButton.jsx'
 import TextSize from './TextSize.jsx'
 import { BrandLogo } from './site/Logo.jsx'
@@ -76,7 +77,7 @@ export default function Shell({ title, links = [], counts, side, sideOut, extra,
                 <Link key={c.conversation_id} to={`/chats/${c.conversation_id}`} className="bell-item new">
                   <span className="bell-ico" aria-hidden="true">💬</span>
                   <span><b>{c.other_name || 'Someone'}</b> replied{c.unread_count > 1 && ` (${c.unread_count} new)`}
-                    <span className="muted small bell-preview">{c.preview}</span></span>
+                    <span className="muted small bell-preview" translate="no">{c.preview}</span></span>
                 </Link>
               ))}
               {notes.slice(0, 15).map((n) => {
@@ -92,6 +93,7 @@ export default function Shell({ title, links = [], counts, side, sideOut, extra,
             </div>
           )}
         </div>
+        <LangPicker />
         <TextSize />
         <button className="ghost small top-out" onClick={logout}>Sign out</button>
       </header>

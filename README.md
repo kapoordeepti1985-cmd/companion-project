@@ -125,6 +125,19 @@ website comes back, and the people and helpers there are told by email. The same
 and test websites start without hiring. A helper gets requests around the home pincode and in up to 10 other areas
 (`helper_profiles.work_pincodes`). The customer website as it was before: branch `backup-customer-website-2026-12-29`.
 
+## Hindi and English
+
+The helper website and a helper's own pages have a language drop-down (English / हिन्दी). The choice is kept on the device
+(`saathi.lang`); a link with `?lang=hi` opens Hindi directly. Admin, the customer pages, the legal pages and the emails are
+English only.
+
+- The code stays in English. `web/shared/i18n/` swaps a text for its Hindi one when the page is drawn: `hi-site.js` (public
+  pages) and `hi-app.js` (sign-in, registration, a helper's pages, error messages). `{}` stands for any text, `{#}` for a number.
+- **When you change an English text, change its line there too**, else the page shows that sentence in English.
+  `window.i18nMissing` in the browser console lists what has no Hindi yet.
+- The Hindi name of a service is set in Admin → Services & prices (table `service_names`).
+- Mark what people typed themselves (messages, names) with `translate="no"`.
+
 ## Admin → Growth
 
 `services/profile_service/growth.py` counts visitors, new customers and helpers, bookings and people served from the real
@@ -558,7 +571,7 @@ off is hidden and its API calls are refused). Code: `services/booking_service/ta
 The cheapest way: the whole Docker setup on one small server, with Caddy in front for HTTPS
 (`deploy/server/`). Works on ARM (Oracle Ampere) and normal (x86) servers.
 
-1. Point your address at the server's public IP (a domain, or a free DuckDNS name like `saathi-tarun.duckdns.org`).
+1. Point your address at the server's public IP (a domain, or a free DuckDNS name like `my-saathi.duckdns.org`).
 2. Open ports 80 and 443 in the cloud's firewall (Oracle: VCN → Security List → Ingress rules).
 3. On the server: `git clone` this repo, `cd` into it, `bash deploy/server/setup.sh`. The first run asks for
    the address, the admin email and a Gmail App password, writes `.env` with fresh secrets, opens the server's

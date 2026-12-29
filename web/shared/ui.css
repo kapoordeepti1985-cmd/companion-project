@@ -320,7 +320,7 @@ input[readonly] { background: #f7f6fa; color: var(--muted); }
 .pf-hero-body { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; padding: 0 1.4rem 1.3rem; flex-wrap: wrap; }
 .pf-id { display: flex; align-items: flex-end; gap: 1rem; min-width: 0; flex: 1; }
 .pf-avatar-ring { margin-top: -52px; border-radius: 50%; border: 4px solid var(--card); background: var(--card); box-shadow: 0 6px 20px rgba(0,0,0,.12); flex: none; display: inline-flex; }
-.pf-avatar-ring .avatar { display: block; }
+.pf-avatar-ring img.avatar { display: block; }
 .pf-meta { padding-bottom: .15rem; min-width: 0; }
 .pf-name { margin: 0; font-size: 1.5rem; line-height: 1.2; display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
 .pf-verified { display: inline-flex; align-items: center; gap: .2rem; font-size: .72rem; font-weight: 700; color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); padding: .18rem .55rem; border-radius: 999px; }
@@ -434,3 +434,9 @@ input[readonly] { background: #f7f6fa; color: var(--muted); }
   .with-side .top-out { display: inline-block; }
   .with-side .support-fab, .with-side .shell-toast { bottom: calc(4.9rem + env(safe-area-inset-bottom)) !important; }
 }
+
+/* the language drop-down in the header; Hindi letters need no tight spacing and a little more height */
+.lang-pick { width: auto; min-height: 0; margin: 0; padding: .4rem .5rem; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--text); font-size: .88rem; font-weight: 600; cursor: pointer; }
+html:lang(hi) :is(h1, h2, h3, b, .lp-logo) { letter-spacing: 0; }
+html:lang(hi) :is(h1, h2) { line-height: 1.3; }
+@media (max-width: 640px) { .lp-nav .lang-pick { padding: .4rem .3rem; font-size: .8rem; } }
