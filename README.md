@@ -115,6 +115,12 @@ python ../scripts/smoke_e2e.py              # see below
 
 `smoke_e2e.py` signs up test people and runs both apps' main flows through the dev servers. Run it on a fresh local database with `PAYMENT_PROVIDER=mock` and `ADMIN_EMAILS=admin@example.com`, with all services and both dev servers running.
 
+## Admin → Growth
+
+`services/profile_service/growth.py` counts visitors, new customers and helpers, bookings and people served from the real
+tables each time the page opens (nothing is stored twice), by day, week or month in `APP_TZ`. Test accounts, admins, deleted
+accounts and robots are left out. A visitor is one browser at one internet address; no extra cookie is used.
+
 ## Database: PostgreSQL
 
 Docker runs PostgreSQL 16 for you (`postgres` service, data in the `pgdata` volume). Every table in
