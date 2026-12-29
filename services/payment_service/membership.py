@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from common import audit, crypto, features, pincodes, request_context, sites
+from common import audit, crypto, features, pincodes, request_context, sites, test_site
 from common.config import settings
 from common.security import CurrentUser, current_user, require_admin, require_internal
 from common.store import get_store
@@ -61,6 +61,8 @@ def pay_settings(app: str = APP) -> dict:
 
 
 def razorpay_live(app: str = APP) -> tuple[bool, str]:
+    if test_site.on():
+        return False, "test"   # a test website never uses Razorpay
     st = pay_settings(app)
     mode = st.get("razorpay_mode") or "test"
     return bool(st.get("razorpay_enabled")) and razorpay.configured(mode), mode
@@ -68,7 +70,9 @@ def razorpay_live(app: str = APP) -> tuple[bool, str]:
 
 def test_payments_on(app: str = APP) -> bool:
     """Test payments: a plan activates without real money. On by default while setting up;
-    always off while Razorpay is switched on in live mode."""
+    always off while Razorpay is switched on in live mode. A test website (common/test_site.py) has nothing else."""
+    if test_site.on():
+        return True
     st = pay_settings(app)
     on, mode = razorpay_live(app)
     if on and mode == "live":

@@ -198,4 +198,4 @@ def admin_out(r: dict) -> dict:
                       "dark_mode": "auto", "custom_css": ""}
     return {**out, "site_key": r["site_key"], "label": r.get("label") or r["site_key"],
             "domains": sorted(r.get("domains") or []), "db_name": r.get("db_name"), "schema_name": r.get("schema_name"), "layout": r.get("layout"), "active": r.get("active") is not False,
-            "created_at": r["created_at"].isoformat() if r.get("created_at") else None}
+            "test_site": bool(r.get("test_site")), "created_at": r["created_at"].isoformat() if r.get("created_at") else None}

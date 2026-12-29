@@ -418,6 +418,11 @@ helpers, tasks, wallets, feature switches and website settings. Code: `services/
   business is pointed at its schema only (`SET search_path`), so a query can't reach another business's tables.
   All businesses share one set of database connections. A very big business can get its own database instead
   ("Its own database" when adding it).
+* **Test website**: tick "Test website" when adding one, to try a paid booking on the live server without touching real
+  data. Payments are always pretend (any card number; ending 0002 is declined), Razorpay is never used, withdrawals are
+  pretend, and it is hidden from search engines. Only admins can sign in, with their own email as the customer and
+  `name+helper@…` as the ready, approved helper. A job can start before its time. It can't become a real website
+  (`services/common/test_site.py`).
 * **Look**: colours, fonts, corner rounding, dark mode and extra CSS per website (extra CSS can't load anything
   from other sites). The logo and buttons follow the colours.
 * **Managing a website**: the "Managing" box at the top of Admin picks the website every admin page works on

@@ -41,7 +41,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from common import audit, crypto, features, internal, phones, pincodes
+from common import audit, crypto, features, internal, phones, pincodes, test_site
 from common.config import settings
 from common.security import CurrentUser, current_user, require_admin, visitor_or_user
 from common.request_context import site as current_site
@@ -955,8 +955,8 @@ def save_helper_profile(body: HelperIn, user: CurrentUser = Depends(_helper_app)
 
 
 def _near(h: dict, t: dict) -> bool:
-    """Same district, or the same first three digits of the pincode (the same sorting district)."""
-    return bool(h.get("pincode")) and (t["pincode"][:3] == h["pincode"][:3] or (t.get("city") and t["city"] == h.get("city")))
+    """Same district, or the same first three digits of the pincode (the same sorting district). On a test website the test helper goes anywhere."""
+    return test_site.on() or (bool(h.get("pincode")) and (t["pincode"][:3] == h["pincode"][:3] or (t.get("city") and t["city"] == h.get("city"))))
 
 
 @router.get("/helpers/for/{slug}")
@@ -1192,7 +1192,7 @@ def start(task_id: uuid.UUID, body: OtpIn, user: CurrentUser = Depends(_helper_a
     t = _get(task_id)
     if t["status"] not in ("open", "assigned", "in_progress"):
         raise HTTPException(409, f"This task is {t['status']}")
-    if now() < t["starts_at"] - dt.timedelta(minutes=60):
+    if now() < t["starts_at"] - dt.timedelta(minutes=60) and not test_site.on():   # a test needn't wait for the day
         raise HTTPException(400, "You can start from an hour before the booked time")
     if features.on("task_otp") and not secrets.compare_digest(body.otp, a["start_otp"]):
         tries = (a.get("otp_tries") or 0) + 1

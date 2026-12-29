@@ -1303,6 +1303,7 @@ CREATE TABLE IF NOT EXISTS sites (                 -- Admin → Websites: each b
   custom_css    text,               -- extra CSS written by the admin (checked before saving)
   layout        text,               -- the design: 'helpers' (TimBuckDo-style) | 'care' (parent care) | 'companion' (old companion site); blank = Admin → Features decides
   active        boolean,
+  test_site     boolean,            -- a private website to try things on: pretend payments, only admins sign in (common/test_site.py)
   created_at    timestamp,
   updated_by    uuid,
   updated_at    timestamp

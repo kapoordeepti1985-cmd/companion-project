@@ -2083,6 +2083,7 @@ CREATE TABLE IF NOT EXISTS sites (
   custom_css text,
   layout text,
   active boolean,
+  test_site boolean,
   created_at timestamptz,
   updated_by uuid,
   updated_at timestamptz,
@@ -2101,6 +2102,7 @@ ALTER TABLE sites ADD COLUMN IF NOT EXISTS dark_mode text;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS custom_css text;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS layout text;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS active boolean;
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS test_site boolean;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS created_at timestamptz;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS updated_by uuid;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS updated_at timestamptz;
