@@ -7,7 +7,7 @@ const web = new URL('../../web/companion/public/', import.meta.url).pathname
 const data = (f, t) => `data:image/${t};base64,${readFileSync(f).toString('base64')}`
 const SHOTS = {
   en: [['1-home', 'Helper work near your home'], ['2-services', 'Choose the work you like'], ['3-join', 'Join in a few steps'], ['3-contact', 'Real people answer you']],
-  hi: [['1-home', 'घर के पास हेल्पर का काम'], ['2-services', 'अपनी पसंद का काम चुनें'], ['3-join', 'कुछ ही कदमों में जुड़ें'], ['3-contact', 'सवाल? हमसे पूछें']],
+  hi: [['hi-home', 'घर के पास हेल्पर का काम'], ['hi-services', 'अपनी पसंद का काम चुनें'], ['hi-join', 'कुछ ही कदमों में जुड़ें'], ['hi-contact', 'सवाल? हमसे पूछें']],
 }
 const FONT = `font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, sans-serif`
 mkdirSync(out, { recursive: true })
@@ -23,7 +23,7 @@ for (const [lang, shots] of Object.entries(SHOTS)) for (const [i, [name, title]]
   if (!existsSync(f)) { console.log('missing', f); continue }
   await shoot(`<body style="margin:0;height:1920px;overflow:hidden;background:linear-gradient(170deg,#0b5fd0,#0b1550);${FONT};text-align:center">
     <h1 style="color:#fff;font-size:76px;line-height:1.15;font-weight:800;margin:90px 70px 60px;min-height:176px;display:grid;place-items:center">${title}</h1>
-    <img src="${data(f, 'png')}" style="width:820px;border-radius:56px;border:14px solid #0a1233;box-shadow:0 40px 90px rgba(0,0,0,.5)"></body>`, 1080, 1920, `${lang}-${i + 1}-${name.slice(2)}.png`)
+    <img src="${data(f, 'png')}" style="width:820px;border-radius:56px;border:14px solid #0a1233;box-shadow:0 40px 90px rgba(0,0,0,.5)"></body>`, 1080, 1920, `${lang}-${i + 1}-${name.replace(/^(\d|hi)-/, '')}.png`)
 }
 const banner = (a, c) => `<body style="margin:0;width:1024px;height:500px;overflow:hidden;background:#fff;${FONT};position:relative">
   <img src="${data(`${web}hero-care.webp`, 'webp')}" style="position:absolute;right:0;top:0;width:560px;height:500px;object-fit:cover;object-position:50% 20%">

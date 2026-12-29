@@ -95,6 +95,7 @@ try {
   await sleep(4000)
   shot('1-home')
   await tap('/our-services')
+  await until('no page is wider than the phone', `document.documentElement.scrollWidth <= innerWidth && (document.querySelector('.lp-nav')?.scrollWidth ?? 0) <= innerWidth`)
   await until('the Services button works', `location.pathname === '/our-services'`)
   await sleep(4000)
   shot('2-services')
@@ -110,6 +111,17 @@ try {
       shot(`3-${name.toLowerCase()}`)
     }
     if (platform === 'android') { back(); await until('back goes from Contact to Join', `location.pathname === '/become-a-helper'`) }
+    // the same pages in Hindi, for the Hindi store page
+    for (const [href, name] of [['/', 'home'], ['/our-services', 'services'], ['/become-a-helper', 'join'], ['/contact', 'contact']]) {
+      await page(`setTimeout(() => location.assign('${href}?lang=hi'), 300), true`)
+      await sleep(1500)
+      await until(`${name} in Hindi`, `location.pathname === '${href}' && !!document.querySelector('.app-tabs') && /[\u0900-\u097f]/.test(document.querySelector('.app-tabs').innerText)`)
+      await sleep(4000)
+      shot(`hi-${name}`)
+    }
+    await page(`setTimeout(() => location.assign('/?lang=en'), 300), true`)
+    await sleep(1500)
+    await until('back to English', `location.pathname === '/' && /Home/.test(document.querySelector('.app-tabs')?.innerText)`)
   }
   if (booking) await tap('/book')
   if (booking) await until('the Book button opens the booking', `!!document.querySelector('.bp-back')`)
