@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { appName, getAuth, logout, onAuth, post, put, setAuth } from './api.js'
-import { brandSettings } from './brand.js'
+import { brandSettings, hiring } from './brand.js'
 import * as ws from './ws.js'
 import { Err, useAction } from './ui.jsx'
 import { PincodeFields } from './pincode.jsx'
@@ -198,7 +198,7 @@ export function AfterSignIn() {
   const [params] = useSearchParams()
   const { user } = useAuth()
   // someone new who came to work with us: on to the helper details
-  const toWork = params.get('role') === 'companion' && user?.role === 'seeker' && !user.phone && brandSettings().features?.helper_signup
+  const toWork = (params.get('role') === 'companion' || hiring()) && user?.role === 'seeker' && !user.admin && !user.phone && brandSettings().features?.helper_signup
   const next = params.get('next') || (toWork ? '/helper-profile' : '/')
   const safe = next.startsWith('/') && !next.startsWith('//') ? next : '/'
   return <Navigate to={safe} replace />

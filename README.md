@@ -115,6 +115,16 @@ python ../scripts/smoke_e2e.py              # see below
 
 `smoke_e2e.py` signs up test people and runs both apps' main flows through the dev servers. Run it on a fresh local database with `PAYMENT_PROVIDER=mock` and `ADMIN_EMAILS=admin@example.com`, with all services and both dev servers running.
 
+## Hiring helpers first, then opening booking by area
+
+The main website starts with **hiring helpers only** (`features.HIRING`): every page speaks to helpers
+(`web/companion/src/helpers/Hiring.jsx`, words in `hiring.js`) and the API refuses every new booking. The customer pages are
+hidden, not deleted. **Admin → Helpers by area** (`services/booking_service/launch.py`) shows the approved helpers of each
+district and service, and opens booking in the districts you tick: their pincodes become "Where we work", the customer
+website comes back, and the people and helpers there are told by email. The same page closes booking again. Added websites
+and test websites start without hiring. A helper gets requests around the home pincode and in up to 10 other areas
+(`helper_profiles.work_pincodes`). The customer website as it was before: branch `backup-customer-website-2026-12-29`.
+
 ## Admin → Growth
 
 `services/profile_service/growth.py` counts visitors, new customers and helpers, bookings and people served from the real
@@ -499,7 +509,8 @@ off is hidden and its API calls are refused). Code: `services/booking_service/ta
   share; helpers get the rest. A new margin applies to new bookings only.
   Each service has a standard price and a lowest and highest price (half and double until you set them). Helpers start at the
   standard price and can set their own within the limits (`helper_prices`), any time, on their helper profile; bookings already
-  made keep their price. The website shows a price once the customer has a service and a helper, not under the services.
+  made keep their price. A helper can also tick "Other" and name a service we don't have (`helper_profiles.other_service`): it
+  comes to `CONTACT_EMAIL` and Admin → Messages (`common/inbox.py`), and is offered only once you add it. The website shows a price once the customer has a service and a helper, not under the services.
   ▲ and ▼ set the order of categories and services on the website, and a switch shows or hides each one; a hidden one
   can't be booked, and bookings already made are not touched.
 * **Money** (online payment on): the customer pays when booking and the price is held → a nearby approved helper with that

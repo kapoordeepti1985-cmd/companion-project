@@ -777,7 +777,7 @@ CREATE TABLE IF NOT EXISTS contact_messages (
   app         text,
   name        text,
   email       text,
-  topic       text,           -- 'general' | 'safety' | 'account' | 'payments' | 'companions' | 'press' | 'quote' | 'callback'
+  topic       text,           -- 'general' | 'safety' | 'account' | 'payments' | 'companions' | 'press' | 'quote' | 'callback' | 'new_service'
   phone       text,           -- quote and call-back requests
   message     text,
   status      text,           -- 'open' | 'closed'
@@ -1180,8 +1180,10 @@ CREATE TABLE IF NOT EXISTS helper_profiles (       -- a person who does tasks (r
   pincode         text,
   city            text,
   state           text,
+  work_pincodes   set<text>, -- other areas they can work in, next to the one around their own pincode
   college         text,      -- students: college and course; others blank
   about           text,
+  other_service   text,      -- a service they can do that isn't in our list, in their own words; an admin adds it or not
   phone_verified  boolean,
   tasks_done      int,
   rating_sum      int,

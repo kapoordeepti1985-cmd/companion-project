@@ -6,10 +6,12 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { get } from '@shared/api.js'
 import { EmailSignIn, useAuth } from '@shared/auth.jsx'
-import { Err, Loading, useAction, useLoad } from '@shared/ui.jsx'
+import { hiring } from '@shared/brand.js'
+import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
 import BookForm from './BookForm.jsx'
 import { servicePhoto } from './content.js'
 import { useCatalogue } from './HelperSite.jsx'
+import { NotOpenYet } from './Hiring.jsx'
 import ServicePicker from './ServicePicker.jsx'
 import './book.css'
 
@@ -24,7 +26,7 @@ export const useBook = () => useContext(PopupCtx)
 
 export function BookPopupProvider({ on, title = 'Book a helper', children }) {
   const { user } = useAuth()
-  const [choice, setChoice] = useState(() => (on ? load() : null))   // null: closed
+  const [choice, setChoice] = useState(() => (on && !hiring() ? load() : null))   // null: closed
   const from = useRef(null)
   useEffect(() => { store(choice) }, [choice])
   const open = (slug = null, helper = null, kind = null, form = undefined) => {   // form: what is filled in already
@@ -44,7 +46,8 @@ export function BookPopupProvider({ on, title = 'Book a helper', children }) {
   return (
     <PopupCtx.Provider value={open}>
       <div style={{ display: 'contents' }} onClickCapture={onClick} inert={!!choice}>{children}</div>
-      {choice && <Popup title={title} choice={choice} setChoice={setChoice} onClose={close} />}
+      {choice && hiring() && <Modal title="Booking opens soon" onClose={close}><NotOpenYet onClose={close} /></Modal>}
+      {choice && !hiring() && <Popup title={title} choice={choice} setChoice={setChoice} onClose={close} />}
     </PopupCtx.Provider>
   )
 }

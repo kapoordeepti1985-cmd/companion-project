@@ -1,7 +1,7 @@
 {
-  "name": "Saathi — Book a helper",
+  "name": "Saathi — Local helpers",
   "short_name": "Saathi",
-  "description": "Verified local helpers for errands, elders, pets, events and tech.",
+  "description": "Saathi brings together local helpers and people nearby who need a hand.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

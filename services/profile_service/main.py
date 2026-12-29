@@ -14,7 +14,7 @@ from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from common import audit, catalogue, errorlog, geo, internal, jobs, pincodes, sample_data, test_site
+from common import audit, catalogue, errorlog, geo, inbox, internal, jobs, pincodes, sample_data, test_site
 from common.config import settings
 from common.security import CurrentUser, current_user, current_user_for_files, require_admin, require_internal
 from common.store import get_store
@@ -783,6 +783,7 @@ def internal_report(body: InternalReport):
 
 CONTACT_TOPICS = {"general", "safety", "account", "payments", "companions", "press",
                   "quote",       # a business asking for staff (Design: helpers → For business)
+                  "booking",     # someone who wants to book, while we are still hiring helpers
                   "callback"}    # a family asking us to call about care for their parents (Design: care)
 NEEDS_PHONE = {"quote", "callback"}
 CONTACT_PER_HOUR = 5
@@ -826,13 +827,7 @@ def contact(body: ContactIn, request: Request):
             raise HTTPException(429, "Too many messages. Please try again in an hour.")
     for sender in (f"ip:{_sender_ip(request)}", f"email:{email}"):
         s.insert("contact_rate", {"sender": sender, "created_at": t}, ttl=86400)
-    mid = new_id()
-    s.insert("contact_messages", {"message_id": mid, "app": body.app, "name": body.name.strip(), "email": email,
-                                  "topic": body.topic, "phone": phone or None, "message": body.message.strip(), "status": "open",
-                                  "created_at": t})
-    s.insert("contact_by_status", {"status": "open", "day": t.date(), "created_at": t, "message_id": mid,
-                                   "app": body.app, "topic": body.topic})
-    jobs.enqueue("email.contact", {"message_id": str(mid)})   # the auth service emails it to us (this one has no internet)
+    inbox.add(body.app, body.topic, body.name.strip(), email, body.message.strip(), phone or None)
     return {"sent": True}
 
 

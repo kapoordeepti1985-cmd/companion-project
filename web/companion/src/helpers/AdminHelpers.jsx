@@ -2,7 +2,7 @@
 // helper approvals (with care badges), and every task (refund or pay out a reported problem).
 import { useState } from 'react'
 import { get, post, put } from '@shared/api.js'
-import { payOnline } from '@shared/brand.js'
+import { hiring, payOnline } from '@shared/brand.js'
 import { phoneText, rupees, when } from '@shared/format.js'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
 import { indiaDay } from '@shared/format.js'
@@ -171,7 +171,8 @@ function AreaCard() {
   return (
     <div className="card stack">
       <b>Where we work</b>
-      {!now && <p className="small warn" style={{ margin: 0 }}>No list yet: customers can book everywhere, also where you have no helpers.</p>}
+      {hiring() && <p className="small warn" style={{ margin: 0 }}>Booking is closed everywhere while you are hiring helpers. Open it in Admin → Helpers by area; that fills in this list.</p>}
+      {!now && !hiring() && <p className="small warn" style={{ margin: 0 }}>No list yet: customers can book everywhere, also where you have no helpers.</p>}
       <label>Pincodes, or their first 3 to 5 digits, with a space between<textarea rows={2} maxLength={4000} value={text ?? now} onChange={(e) => setText(e.target.value)} placeholder="201301 201304 2013" /></label>
       <p className="small muted" style={{ margin: 0 }}>201301 is one pincode; 2013 is every pincode that starts with 2013. Bookings already made are not touched.</p>
       <div><button disabled={act.busy || text === null || text.trim() === now} onClick={save}>Save area</button></div>
@@ -249,10 +250,11 @@ function HelperRow({ h, badgeable, act, reload }) {
       <div className="spread"><b>{h.name || 'Helper'}</b><span className="small muted">Applied {when(h.applied_at)} · {h.status}</span></div>
       <div className="tk-trust">
         <span>{h.selfie_verified ? '✅ Selfie verified' : '⚠️ Selfie not done'}</span>
-        <span>📍 {h.city} {h.pincode}</span>{h.college && <span>🎓 {h.college}</span>}
+        <span>📍 {h.city} {h.pincode}</span>{h.regions?.filter((r) => r.pincode !== h.pincode).map((r) => <span key={r.pincode}>Also works in {r.district} {r.pincode}</span>)}{h.college && <span>🎓 {h.college}</span>}
         <span>{h.tasks_done || 0} tasks · ⭐ {h.trust?.rating ?? '–'}</span>{h.no_shows > 0 && <span>⚠️ Didn't come: {h.no_shows}</span>}
       </div>
-      <p className="small" style={{ margin: 0 }}>Skills: {(h.skills || []).join(', ').replaceAll('_', ' ')}</p>
+      <p className="small" style={{ margin: 0 }}>Skills: {(h.skills || []).join(', ').replaceAll('_', ' ') || 'none from our list'}</p>
+      {h.other_service && <p className="small warn" style={{ margin: 0 }}>Other service they can do: <b>{h.other_service}</b>. To offer it, add it in Services &amp; prices; then the helper can tick it.{!(h.skills || []).length && ' They picked none of our services, so they get no jobs until then.'}</p>}
       {h.about && <p className="small muted" style={{ margin: 0 }}>{h.about}</p>}
       <PhotoCheck h={h} reload={reload} />
       <KycCheck h={h} reload={reload} />

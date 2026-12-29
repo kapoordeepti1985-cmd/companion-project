@@ -42,7 +42,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from common import audit, crypto, features, internal, kyc as common_kyc, phones, pincodes, test_site
+from common import audit, crypto, features, inbox, internal, kyc as common_kyc, phones, pincodes, test_site
 from common.config import settings
 from common.security import CurrentUser, current_user, require_admin, visitor_or_user
 from common.request_context import site as current_site
@@ -63,6 +63,8 @@ SETTLE_AGAIN_MINUTES = 2   # a payment or refund that failed is tried again afte
 MIN_PRICE, MAX_PRICE = 1_000, 10_000_000   # what a service can cost: ₹10 to ₹1,00,000
 TOP_MIN_RATINGS = 3   # ratings needed to be shown as top rated, so one friend's 5 stars isn't enough
 MAX_DIRECT_OPEN = 5   # bookings a customer can have waiting or upcoming when nothing is paid in advance
+MAX_REGIONS = 10       # other areas a helper can work in, next to their own
+SUGGESTIONS_PER_HOUR = 5   # services not in our list that one helper can name
 MAX_PEOPLE = 10       # people a customer can book for
 LATE_MINUTES = 30     # after the start time without a start code: ask both sides what happened
 NO_SHOW_MINUTES = 15  # after the start time the customer can say that nobody came
@@ -159,7 +161,7 @@ def service_catalogue():
     features.require("service_catalogue")
     order, off = _layout()
     return {"categories": {c: CATEGORIES[c] for c in order if c not in off}, "services": [_service_out(r) for r in _services()],
-            "online_payment": features.on("online_payment"), "cancel_free_hours": settings.cancel_full_refund_hours, "late_refund_percent": settings.late_cancel_refund_percent, "accept_hours": settings.booking_accept_hours,
+            "online_payment": features.on("online_payment"), "fee_percent": margin_percent(), "cancel_free_hours": settings.cancel_full_refund_hours, "late_refund_percent": settings.late_cancel_refund_percent, "accept_hours": settings.booking_accept_hours,
             "lead_hours": settings.booking_lead_hours, "max_days_ahead": settings.booking_max_days_ahead}
 
 
@@ -373,12 +375,16 @@ def _areas() -> list[str]:
 
 
 def served(pincode: str) -> bool:
-    """No list = everywhere."""
+    """No list = everywhere. While we are only hiring helpers: nowhere."""
+    if features.on(features.HIRING):
+        return False
     areas = _areas()
     return not areas or any(pincode.startswith(a) for a in areas)
 
 
 def _check_served(pincode: str) -> None:
+    if features.on(features.HIRING):
+        raise HTTPException(409, "Booking hasn't opened yet. We are adding helpers first, area by area.")
     if not served(pincode):
         raise HTTPException(409, "We don't work at this pincode yet. Leave a request and we'll tell you when we do.")
 
@@ -1013,9 +1019,11 @@ class CustomerRatingIn(BaseModel):
 # ---------------- helpers: profile, job board, take, start, finish ----------------
 
 class HelperIn(BaseModel):
-    skills: list[str] = Field(min_length=1, max_length=30)
+    skills: list[str] = Field(max_length=30)
+    other_service: str | None = Field(None, max_length=80)   # "Other": a service that isn't in our list; "" = none, None = leave it
     prices: dict[str, int] | None = None   # {service: paise}, their own prices; None = leave them as they are
     pincode: str = Field(pattern=r"^\d{6}$")
+    work_pincodes: list[str] | None = Field(None, max_length=MAX_REGIONS)   # other areas they can work in; None = leave them
     college: str = Field("", max_length=120)
     about: str = Field("", max_length=600)
 
@@ -1032,7 +1040,7 @@ def my_helper_profile(user: CurrentUser = Depends(_helper_app)):
     from . import browse
     prof = _names([user.user_id]).get(str(user.user_id), {})
     items, own = _services(), _prices(user.user_id)
-    return {"photo_state": browse.photo_state(h) if h else "none", "profile": jsonable(h) if h else None, "trust": _trust(h, prof),
+    return {"photo_state": browse.photo_state(h) if h else "none", "profile": jsonable(h) if h else None, "regions": _regions(h), "trust": _trust(h, prof),
             "selfie_verified": bool(prof.get("is_verified")), "services": [_service_out(r) for r in items],
             "prices": {r["slug"]: _price_of(r, own) for r in items},   # what a customer who picks them pays today
             "margin_percent": margin_percent() if features.on("online_payment") else 0,   # what is taken today
@@ -1048,7 +1056,11 @@ def save_helper_profile(body: HelperIn, user: CurrentUser = Depends(_helper_app)
     h = _helper(user.user_id)
     if h:   # a service the admin has hidden isn't on the form: the helper still offers it when it comes back
         skills |= {x for x in h.get("skills") or () if x not in known}
-    if not skills:
+    had = (h or {}).get("other_service") or ""
+    other = had if body.other_service is None else " ".join(body.other_service.split())
+    if other and sum(c.isalpha() for c in other) < 2:
+        raise HTTPException(400, "Type the name of the other service")
+    if not skills and not other:
         raise HTTPException(400, "Pick at least one service you can do")
     pin = pincodes.lookup(body.pincode)
     if not pin:
@@ -1059,8 +1071,19 @@ def save_helper_profile(body: HelperIn, user: CurrentUser = Depends(_helper_app)
         if not lo <= v <= hi:
             raise HTTPException(400, f"Your price for {items[k]['name']} must be between ₹{lo / 100:,.0f} and ₹{hi / 100:,.0f}")
     s = get_store()
-    vals = {"skills": skills, "pincode": body.pincode, "city": pin.get("district") or pin.get("city"), "state": pin["state"],
+    suggested = other if other.lower() != had.lower() else ""   # new to us: tell our team
+    if suggested:
+        sender = f"service:{user.user_id}"
+        if len(s.select("contact_rate", {"sender": sender}, ranges=[("created_at", ">", now() - dt.timedelta(hours=1))])) >= SUGGESTIONS_PER_HOUR:
+            raise HTTPException(429, "You changed the other service many times. Please try again in an hour.")
+        s.insert("contact_rate", {"sender": sender, "created_at": now()}, ttl=86400)
+    vals = {"skills": skills, "other_service": other or None, "pincode": body.pincode, "city": pin.get("district") or pin.get("city"), "state": pin["state"],
             "college": body.college.strip() or None, "about": mask_contacts(body.about)[0] or None}
+    if body.work_pincodes is not None:
+        wrong = [p for p in body.work_pincodes if not pincodes.lookup(p)]
+        if wrong:
+            raise HTTPException(400, f"We couldn't find the pincode {wrong[0][:12]}")
+        vals["work_pincodes"] = set(body.work_pincodes) - {body.pincode}
     if h:
         s.update("helper_profiles", {"user_id": user.user_id}, vals)
     else:
@@ -1074,12 +1097,30 @@ def save_helper_profile(body: HelperIn, user: CurrentUser = Depends(_helper_app)
                     s.insert("helper_prices", {"user_id": user.user_id, "service_slug": k, "price_paise": prices[k], "updated_at": now()})
             elif k in old:   # the same as the standard price: from now on it follows that one
                 s.delete("helper_prices", {"user_id": user.user_id, "service_slug": k})
+    if suggested:
+        name = (_names([user.user_id]).get(str(user.user_id)) or {}).get("display_name")
+        inbox.add(user.app, "new_service", name or "A helper", user.email, suggested)
     return my_helper_profile(user)
 
 
+def _regions(h: dict | None) -> list[dict]:
+    """Where a helper can work: around their own pincode first, then the other areas they added."""
+    h = h or {}
+    pins = [h["pincode"]] if h.get("pincode") else []
+    return [{"pincode": p, "district": pin["district"], "state": pin["state"]}
+            for p in pins + sorted(h.get("work_pincodes") or ()) if (pin := pincodes.lookup(p))]
+
+
 def _near(h: dict, t: dict) -> bool:
-    """Same district, or the same first three digits of the pincode (the same sorting district). On a test website the test helper goes anywhere."""
-    return test_site.on() or (bool(h.get("pincode")) and (t["pincode"][:3] == h["pincode"][:3] or (t.get("city") and t["city"] == h.get("city"))))
+    """In one of the helper's areas: the same district, or the same first three digits of the pincode (the same sorting
+    district). On a test website the test helper goes anywhere."""
+    if test_site.on():
+        return True
+    if not h.get("pincode"):
+        return False
+    if any(t["pincode"][:3] == p[:3] for p in (h["pincode"], *(h.get("work_pincodes") or ()))):
+        return True
+    return bool(t.get("city")) and (t["city"] == h.get("city") or any(t["city"] == r["district"] for r in _regions(h)[1:]))
 
 
 def _said_no(user: CurrentUser | None, slug: str) -> set:
@@ -1146,7 +1187,7 @@ _top_cache: dict = {}
 def top_helpers():
     """Public, for the front page: the best rated helpers. First name and city only, and no photo; test accounts
     are left out on the live website, so nobody is shown who isn't real."""
-    if not features.on("task_booking") or not features.on("trust_score"):
+    if not features.on("task_booking") or not features.on("trust_score") or features.on(features.HIRING):
         return []
     key = current_site.get()
     hit = _top_cache.get(key)
@@ -1698,13 +1739,23 @@ def set_areas(body: AreasIn, request: Request, admin: CurrentUser = Depends(requ
     if bad:
         raise HTTPException(400, f"Not a pincode, or its first 3 to 5 digits: {', '.join(bad[:5])}")
     audit.record(admin, "tasks.areas", "app", APP, {"pincodes": areas}, request)
+    save_areas(areas, admin)
+    return admin_areas(admin)
+
+
+def save_areas(areas: list[str], admin: CurrentUser) -> None:
     s = get_store()
     s.update("task_settings", {"app": APP}, {"served_pincodes": " ".join(areas) or None, "updated_by": admin.user_id, "updated_at": now()})
+    tell_waiting()
+
+
+def tell_waiting() -> None:
+    """People who asked for a pincode that is served now get a message, once."""
+    s = get_store()
     for r in s.scan("area_requests", limit=20000):
         if served(r["pincode"]):
             _notify(r["user_id"], "area_open", {"pincode": r["pincode"]})
             s.delete("area_requests", {"pincode": r["pincode"], "user_id": r["user_id"]})
-    return admin_areas(admin)
 
 
 @router.put("/admin/task-settings")
@@ -1829,7 +1880,7 @@ def admin_helpers(status: str = "pending", admin: CurrentUser = Depends(require_
     for h in rows:
         p = names.get(str(h["user_id"])) or {}
         out.append({**jsonable(h), "name": p.get("display_name"), "selfie_verified": bool(p.get("is_verified")),
-                    "trust": _trust(h, p), "photo_state": browse.photo_state(h), "checks": checks.listing(h["user_id"], notes=True), "checks_missing": checks.missing(h["user_id"]),
+                    "trust": _trust(h, p), "regions": _regions(h), "photo_state": browse.photo_state(h), "checks": checks.listing(h["user_id"], notes=True), "checks_missing": checks.missing(h["user_id"]),
                     "kyc": (states.get(h["user_id"]) or kyc.state(h["user_id"])) if ask else None})
     out.sort(key=lambda r: r.get("applied_at") or "", reverse=True)
     return out
@@ -1861,7 +1912,7 @@ def decide_helper(user_id: uuid.UUID, body: DecideIn, request: Request, admin: C
                                                        "admin_note": body.note or None, "decided_by": admin.user_id,
                                                        "decided_at": now()})
     if body.status in ("approved", "rejected") and body.status != h["status"]:
-        _notify(user_id, f"helper_{body.status}", {})
+        _notify(user_id, f"helper_{body.status}", {"hiring": features.on(features.HIRING)})
     return jsonable(_helper(user_id))
 
 
