@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 
 from cryptography.fernet import Fernet, InvalidToken
 
@@ -23,6 +24,12 @@ def _f() -> Fernet:
         secret = settings.data_encryption_key or ("derived:" + settings.jwt_secret)
         _fernet = Fernet(base64.urlsafe_b64encode(hashlib.sha256(secret.encode()).digest()))
     return _fernet
+
+
+def fingerprint(text: str) -> str:
+    """The same text always gives the same value, which can't be turned back without the key: for finding repeats."""
+    secret = settings.data_encryption_key or ("derived:" + settings.jwt_secret)
+    return hmac.new(secret.encode(), b"fingerprint:" + text.encode(), hashlib.sha256).hexdigest()
 
 
 def encrypt(text: str | None) -> str | None:

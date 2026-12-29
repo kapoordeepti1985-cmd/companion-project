@@ -29,7 +29,7 @@ def send_code(app: str, email: str, code: str) -> None:
     send(email, subject, body, html)
 
 
-def send(email: str, subject: str, body: str, html: str | None = None) -> None:
+def send(email: str, subject: str, body: str, html: str | None = None, reply_to: str | None = None) -> None:
     """Console mode prints the email (testing); SMTP mode sends it as HTML with a plain-text copy."""
     if settings.mail_mode != "smtp":
         print(f"[mail:console] to={email} subject={subject!r}", flush=True)
@@ -38,6 +38,8 @@ def send(email: str, subject: str, body: str, html: str | None = None) -> None:
     msg["From"] = settings.smtp_from or settings.smtp_user
     msg["To"] = email
     msg["Subject"] = subject
+    if reply_to:
+        msg["Reply-To"] = reply_to
     msg.set_content(body)
     if html:
         msg.add_alternative(html, subtype="html")   # mail apps show the HTML; the text copy is the fallback

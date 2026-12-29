@@ -164,3 +164,20 @@ def test_people_stay_signed_in_while_the_sign_in_service_is_down(clients):
     assert p.get("/auth/me", headers=H(user)).json() == a.get("/auth/me", headers=H(user)).json()   # profile-service answers the same
     assert "password_hash" not in p.get("/auth/me", headers=H(user)).json()
     assert p.get("/auth/me").status_code == 401
+
+
+def test_database_restart_is_a_try_again_answer(clients, monkeypatch):
+    import psycopg
+    admin = sign_up(clients, "companion", "admin@test.in", "seeker", "Admin")
+    prof = clients["profile_service"]
+    tok = sign_up(clients, "companion", "errs@test.in", "seeker", "Errs")
+    import profile_service.main as pm
+    real = pm.get_store
+
+    def gone():
+        raise psycopg.errors.AdminShutdown("terminating connection due to administrator command")
+    monkeypatch.setattr(pm, "get_store", gone)
+    r = prof.get("/profiles/me", headers=H(tok))
+    assert r.status_code == 503 and r.headers["retry-after"]   # the page waits and asks again by itself
+    monkeypatch.setattr(pm, "get_store", real)
+    assert any(x["path"] == "/profiles/me" for x in _rows(clients, admin, "The database did not answer"))

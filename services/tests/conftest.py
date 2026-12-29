@@ -103,6 +103,12 @@ def sign_up(clients, app_name, email, role, name, dob="1995-05-05", gender="fema
     return r.json()
 
 
+def phone_of(email):
+    """A mobile number of their own for everyone: two accounts can't have the same one."""
+    import hashlib
+    return f"+919{int(hashlib.sha256(email.encode()).hexdigest(), 16) % 10**9:09d}"
+
+
 def H(tokens):
     return {"Authorization": f"Bearer {tokens['access_token']}"}
 

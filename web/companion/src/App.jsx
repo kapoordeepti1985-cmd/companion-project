@@ -37,6 +37,7 @@ import { SitesTab, SiteSwitcher } from './helpers/AdminSites.jsx'
 import { TestSiteBar } from './helpers/TestSiteBar.jsx'
 import { Icon } from './helpers/icons.jsx'
 import AppTabs from './helpers/AppTabs.jsx'
+import HomeScreenHint from './helpers/HomeScreenHint.jsx'
 import ServicesMenu from './helpers/ServicesMenu.jsx'
 import { CareHome, CarePlansPage } from './helpers/CareSite.jsx'
 
@@ -109,6 +110,7 @@ export default function App() {
 
 // Public website pages work signed in or out; everything else is the app.
 function Site() {
+  const { pathname } = useLocation()
   useEffect(() => {
     try {
       if (sessionStorage.getItem('saathi.visited')) return
@@ -131,6 +133,7 @@ function Site() {
   const page = (El) => <SiteLayout site={w}><El site={w} /></SiteLayout>
   return (
     <BookPopupProvider on={marketplace()} title={layout() === 'care' ? w.registerLabel : 'Book a helper'}>
+    {marketplace() && pathname === '/' && <HomeScreenHint brand={w.brand} />}
     <Routes>
       {siteRoutes(w)}
       {marketplace() && [

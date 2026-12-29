@@ -20,9 +20,12 @@ export function onAuth(f) { listeners.add(f); return () => listeners.delete(f) }
 export async function initAuth() {
   try { localStorage.removeItem(`${APP}.auth`) } catch { /* old versions kept tokens here */ }
   try {
-    const user = await api('GET', '/auth/me')
-    current = { user }
-  } catch { current = null }
+    current = { user: await api('GET', '/auth/me') }
+  } catch (e) {
+    current = null
+    // The short sign-in (30 minutes) has run out, or nobody is signed in: the long one (30 days) decides.
+    if (e.status === 401) await refresh().catch(() => {})
+  }
 }
 
 function detail(body, status) {
@@ -38,15 +41,20 @@ export function whenNoAnswer(f) { onNoAnswer = f }
 
 let refreshing = null
 async function refresh() {
-  if (!refreshing) {
-    refreshing = fetch('/auth/refresh', { method: 'POST', headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' })
-      .then(async (r) => {
-        if (!r.ok) { if (current) setAuth(null); return false }
-        setAuth(await r.json())
-        return true
-      }).finally(() => { refreshing = null })
-  }
+  if (!refreshing) refreshing = oneTabAtATime(renew).finally(() => { refreshing = null })
   return refreshing
+}
+
+// Each renewal replaces the long sign-in: with two tabs renewing at once, the slower one would sign the person out.
+function oneTabAtATime(f) {
+  return navigator.locks ? navigator.locks.request('auth-refresh', f) : f()
+}
+
+async function renew() {
+  const r = await fetch('/auth/refresh', { method: 'POST', headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' })
+  if (r.ok) { setAuth(await r.json()); return true }
+  if (current && (r.status === 401 || r.status === 403)) setAuth(null)   // a busy server doesn't sign anyone out
+  return false
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))

@@ -507,7 +507,7 @@ function Users({ Extra }) {
                 {data.users.map((u) => (
                   <tr key={u.user_id}>
                     <td><b>{u.display_name || '—'}</b>{u.is_admin && <span className="tag">admin</span>}</td>
-                    <td>{u.email}</td>
+                    <td>{u.email}{u.phone_repeated && <span className="tag" title="An older account has the same mobile number">same mobile number as another account</span>}</td>
                     <td>
                       <button type="button" className={u.is_fake ? 'data-tag fake' : 'data-tag real'} title="Click to change" disabled={act.busy}
                         onClick={() => doIt(`Mark ${name(u)} as ${u.is_fake ? 'a REAL person' : 'a TEST account'}?`, () => post(`/admin/users/${u.user_id}/fake`, { is_fake: !u.is_fake }))}>

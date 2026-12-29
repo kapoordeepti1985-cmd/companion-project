@@ -64,7 +64,7 @@ const stop = () => new Promise((ok) => { server.close(ok); server.closeAllConnec
 
 // ---- the phone
 const APP = platform === 'ios' ? 'com.merasaathi.app' : 'com.merasaathi.app.test'
-const sh = (cmd, ...a) => execFileSync(cmd, a, { maxBuffer: 1e8 })
+const sh = (cmd, ...a) => execFileSync(cmd, a, { maxBuffer: 1e8, timeout: 180000 })   // a phone that crashed never answers
 const adb = (...a) => sh('adb', ...a)
 const sim = (...a) => sh('xcrun', 'simctl', ...a)
 const open = () => (platform === 'ios' ? sim('launch', '--terminate-running-process', 'booted', APP)

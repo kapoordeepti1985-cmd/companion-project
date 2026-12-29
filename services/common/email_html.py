@@ -27,11 +27,12 @@ def _p(text: str) -> str:
 def layout(*, brand: str, site_url: str, title: str, greeting: str, paragraphs: list[str],
            facts: list[tuple[str, str]] | None = None, highlight: tuple[str, str] | None = None,
            code: str | None = None, cta: tuple[str, str] | None = None, tone: str = "info",
-           note: str | None = None, preheader: str = "") -> str:
+           note: str | None = None, preheader: str = "", why: str = "") -> str:
     """Builds the whole HTML document.
     facts: rows for the details table, e.g. [("When", "Sat 27 Dec, 6:00 PM")].
     highlight: (big text, small label) shown in a coloured box, e.g. ("₹2,500", "held from your wallet").
-    code: a sign-in code shown large. cta: (button text, url). note: small grey text under the button."""
+    code: a sign-in code shown large. cta: (button text, url). note: small grey text under the button.
+    why: the line at the bottom that says why this email came."""
     accent, soft, strong = TONES.get(tone, TONES["info"])
     parts = [_p(greeting)] + [_p(x) for x in paragraphs if x]
     if code:
@@ -78,6 +79,6 @@ def layout(*, brand: str, site_url: str, title: str, greeting: str, paragraphs: 
 {body}
 </td></tr>
 <tr><td style="padding:18px 8px;{FONT}font-size:12px;line-height:1.6;color:#94a3b8;text-align:center;">
-You get this email because of activity on your {escape(brand)} account.<br>
+{escape(why or f"You get this email because of activity on your {brand} account.")}<br>
 <a href="{home}" style="color:#94a3b8;">{escape(site_url)}</a></td></tr>
 </table></td></tr></table></body></html>"""

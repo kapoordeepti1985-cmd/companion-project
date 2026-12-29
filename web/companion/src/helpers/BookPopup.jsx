@@ -124,10 +124,20 @@ function Popup({ title, choice, setChoice, onClose }) {
 // email they gave on the booking.
 function Login({ choice, set }) {
   const { user, logout } = useAuth()
-  const [token, setToken] = useState(null)
   const { busy, error, run } = useAction()
   const { name, email } = choice.form.contact
-  const signup = (signup_token) => run(async () => setAuth(await post('/auth/signup', { signup_token, role: 'seeker', adult: true, display_name: name, phone: choice.form.phone })))
+  // a code that was right stays good when they go back to change something else, such as the mobile number
+  const token = choice.proof?.email === email ? choice.proof.token : null
+  const signup = (signup_token) => run(async () => {
+    try {
+      setAuth(await post('/auth/signup', { signup_token, role: 'seeker', adult: true, display_name: name, phone: choice.form.phone }))
+    } catch (e) {
+      if (e.status === 401) { set({ proof: null, email: null }); throw new Error('That took a while. Please ask for a new code.') }
+      throw e
+    }
+  })
+  const started = useRef(false)
+  useEffect(() => { if (token && !started.current) { started.current = true; signup(token) } }, [token])   // eslint-disable-line react-hooks/exhaustive-deps
   if (user) {   // signed in, but as a helper
     return (
       <div className="stack">
@@ -139,9 +149,11 @@ function Login({ choice, set }) {
   }
   return (
     <div className="bp-login">
-      {!token && <EmailSignIn start={email} sentTo={choice.email} onSent={(to) => set({ email: to })} onNew={(t) => { setToken(t); signup(t) }} />}
+      {!token && <EmailSignIn start={email} sentTo={choice.email} onSent={(to) => set({ email: to })} onNew={(t, to) => set({ proof: { token: t, email: to } })} />}
+      {token && error && <Err>{error}</Err>}
       {token && (busy ? <Loading what="Confirming your booking" /> : <button type="button" onClick={() => signup(token)}>{payOnline() ? 'Continue to pay' : 'Confirm my booking'}</button>)}
-      <Err>{error}</Err>
+      {token && !busy && error && <button type="button" className="ghost" style={{ marginTop: '.7rem' }} onClick={() => set({ confirm: false })}>Change my mobile number or email</button>}
+      {!token && <Err>{error}</Err>}
     </div>
   )
 }

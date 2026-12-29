@@ -80,3 +80,51 @@ def test_companion_signup_needs_every_field(clients):
     assert a.post("/auth/signup", json={**base, "pincode": "999999", "prefers": "women"}).status_code == 400
     r = a.post("/auth/signup", json={**base, "pincode": "201301", "prefers": "women"})
     assert r.status_code == 200 and r.json()["user"]["state"] == "Uttar Pradesh"
+
+
+def test_contact_message_is_emailed_to_us(clients, monkeypatch):
+    from common import jobs, mailer
+    from common.store import get_store
+    sent = []
+
+    class FakeSMTP:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def starttls(self): pass
+        def login(self, *a): pass
+        def send_message(self, msg): sent.append(msg)
+
+    def ours():
+        while jobs.process_batch():
+            pass
+        got = [m for m in sent if m["To"] == "info@site.in"]
+        sent.clear()
+        return got
+
+    with get_store().pool.connection() as c:     # other tests' contact messages count against the same address
+        c.execute("DELETE FROM contact_rate")
+    ours()   # empty the queue first
+    monkeypatch.setattr(mailer.settings, "contact_email", "info@site.in")
+    monkeypatch.setattr(mailer.settings, "mail_mode", "smtp")
+    monkeypatch.setattr(mailer.settings, "smtp_from", "info@site.in")
+    monkeypatch.setattr(mailer.smtplib, "SMTP", FakeSMTP)
+    p = clients["profile_service"]
+    msg = {"app": "companion", "name": "Meena\r\nBcc: x@y.in", "email": "Meena@Example.in", "topic": "callback",
+           "phone": "+91 98765 43210", "message": "Please call me about <b>care</b> for my mother."}
+    assert p.post("/site/contact", json=msg).status_code == 200
+    [m] = ours()
+    assert m["Reply-To"] == "meena@example.in" and m["From"] == "info@site.in" and m["Bcc"] is None
+    assert "Call-back (parent care)" in m["Subject"] and "Meena" in m["Subject"]
+    text, html = m.get_body(("plain",)).get_content(), m.get_body(("html",)).get_content()
+    assert "care</b> for my mother" in text and "+919876543210" in text and "meena@example.in" in text
+    assert "<b>care</b>" not in html and "&lt;b&gt;care" in html      # what people type is never run as HTML
+
+    # an address that could carry a second one is never used as the reply address; the message still arrives
+    assert p.post("/site/contact", json={**msg, "email": "a@b.in, c@d.in"}).status_code == 200
+    [m] = ours()
+    assert m["Reply-To"] is None and "a@b.in, c@d.in" in m.get_body(("plain",)).get_content()
+
+    # a bot's message is not emailed
+    assert p.post("/site/contact", json={**msg, "email": "bot2@x.in", "website": "http://spam"}).status_code == 200
+    assert ours() == []

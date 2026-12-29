@@ -43,6 +43,14 @@ CREATE TABLE IF NOT EXISTS users_by_email (
   PRIMARY KEY ((app, email))
 );
 
+-- one account per mobile number; the number itself is only a keyed fingerprint here (users.phone is encrypted)
+CREATE TABLE IF NOT EXISTS users_by_phone (
+  app         text,
+  phone_hash  text,
+  user_id     uuid,
+  PRIMARY KEY ((app, phone_hash))
+);
+
 CREATE TABLE IF NOT EXISTS otp_codes (
   app         text,
   email       text,
