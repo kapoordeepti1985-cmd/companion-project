@@ -19,9 +19,8 @@ Money, with online payment on:
     helpers get their share of the rest
   * every way a booking can end goes through _settle, which can be repeated safely; the sweep finishes one that failed
 While Admin → Features → "Online payment for bookings" is off (the default), none of that money moves: the customer
-pays the helper directly after the job, there is no margin, and cancelling costs nothing. The happy code works there
-too, but the customer can also just confirm, and it confirms by itself PAYOUT_HOLD_HOURS after the helper finished. Each task remembers how it
-was booked (tasks.pay_mode), so switching it on or off never changes bookings already made.
+pays the helper directly after the job, there is no margin, and cancelling costs nothing. The happy code completes the
+job there too, and nothing else does (except our team, in Admin). Each task remembers how it was booked (tasks.pay_mode), so switching it on or off never changes bookings already made.
 
 A customer can book for someone else (a parent, say): care_people keeps that person's details, and the booking keeps
 its own copy (tasks.visit_for). The helper sees them, and the customer's phone, only after taking the task.
@@ -917,12 +916,12 @@ def complete(t: dict, by: uuid.UUID | None) -> dict:
 
 @router.post("/tasks/{task_id}/confirm")
 def confirm(task_id: uuid.UUID, user: CurrentUser = Depends(_companion_app)):
+    """Pages opened before the happy code became the only way still have a button for this: say what to do instead."""
     t = _get(task_id)
     if user.user_id != t["customer_id"]:
         raise HTTPException(403, "Only the customer confirms the task")
-    if not _direct(t):
-        raise HTTPException(409, "Give your helper the happy code on this booking. That completes the job and pays them.")
-    return _task_out(complete(t, user.user_id), user)
+    raise HTTPException(409, "Pay your helper, then give them the happy code on this booking. That completes the job." if _direct(t) else
+                        "Give your helper the happy code on this booking. That completes the job and pays them.")
 
 
 @router.post("/tasks/{task_id}/dispute")
@@ -1487,7 +1486,7 @@ def _send_happy_code(t: dict, helper_id) -> None:
     if t["status"] == "in_progress":   # not after a reported problem: the payment is on hold then
         _notify(t["customer_id"], "task_done", {"task_id": str(t["task_id"]), "title": t["service_name"], "code": code,
                                                 "helper": _first_name(_names([helper_id]).get(str(helper_id))),
-                                                "hours": settings.payout_hold_hours})
+                                                "amount_paise": t["amount_paise"]})
 
 
 @router.post("/tasks/{task_id}/finish")
@@ -1557,9 +1556,8 @@ def _finish_if_all_done(t: dict) -> dict:
 # ---------------- automatic: expire untaken tasks, confirm finished ones ----------------
 
 def sweep() -> dict:
-    """Tasks nobody took by the start time are cancelled with a full refund. Finished tasks the customer didn't confirm
-    are confirmed PAYOUT_HOLD_HOURS after the helper finished when they are paid directly; paid online, they wait for the
-    happy code. Jobs nobody started or finished: see _chase. Money that couldn't move is tried again."""
+    """Tasks nobody took by the start time are cancelled with a full refund. Finished tasks wait
+    for the customer's happy code; see _ask_for_code. Jobs nobody started or finished: see _chase. Money that couldn't move is tried again."""
     s, n_exp, n_done, n_chased, n_settled = get_store(), 0, 0, 0, 0
     for t in s.scan("tasks", limit=200000):
         try:
@@ -1583,12 +1581,8 @@ def sweep() -> dict:
                     n_settled += 1
             elif t["status"] == "done" and _coded(t):   # the code was accepted, but completing it was interrupted
                 n_done += _complete_if_coded(t)["status"] == "completed"
-            elif t["status"] == "done" and not _direct(t):
+            elif t["status"] == "done":
                 n_chased += _ask_for_code(t)
-            elif t["status"] == "done" and t.get("done_at") and \
-                    t["done_at"] + dt.timedelta(hours=settings.payout_hold_hours) < now():
-                complete(t, None)
-                n_done += 1
             elif t["status"] in ("assigned", "in_progress"):
                 n_chased += _chase(t)
         except HTTPException as e:
@@ -1597,8 +1591,8 @@ def sweep() -> dict:
 
 
 def _ask_for_code(t: dict) -> int:
-    """Paid online, finished, and no happy code for PAYOUT_HOLD_HOURS: reminds both sides once. Our team sees it
-    in Admin → Helper tasks → Needs attention and can pay or refund."""
+    """Finished, and no happy code for PAYOUT_HOLD_HOURS: reminds both sides once. Our team sees it
+    in Admin → Helper tasks → Needs attention and can complete or cancel it."""
     if not _behind(t) or t.get("code_alert_at") or \
             not get_store().update("tasks", {"task_id": t["task_id"]}, {"code_alert_at": now()}, if_={"code_alert_at": None}):
         return 0
@@ -1612,11 +1606,11 @@ def _ask_for_code(t: dict) -> int:
 
 def _behind(t: dict, asg: list[dict] | None = None) -> str | None:
     """'late': a helper hasn't started LATE_MINUTES after the start. 'overdue': no report OVERDUE_HOURS after the end.
-    'no_code': paid online and finished, but the happy code is still missing after PAYOUT_HOLD_HOURS.
+    'no_code': finished, but the happy code is still missing after PAYOUT_HOLD_HOURS.
     'no_answer': half the time to accept is over and no helper has, so our team can phone some."""
     if t["status"] == "open" and t.get("respond_by") and t["created_at"] + (t["respond_by"] - t["created_at"]) / 2 < now():
         return "no_answer"
-    if t["status"] == "done" and not _direct(t) and t.get("done_at"):
+    if t["status"] == "done" and t.get("done_at"):
         return "no_code" if t["done_at"] + dt.timedelta(hours=settings.payout_hold_hours) < now() else None
     if t["status"] not in ("assigned", "in_progress") or t["starts_at"] + dt.timedelta(minutes=LATE_MINUTES) > now():
         return None
@@ -1630,8 +1624,9 @@ def _behind(t: dict, asg: list[dict] | None = None) -> str | None:
 
 
 def _chase(t: dict) -> int:
-    """A job that is late or was never finished: tells both sides once. A day later, a job paid directly closes by
-    itself; one paid online waits for our team (Admin → Helper tasks → Needs attention), because money is held."""
+    """A job that is late or was never finished: tells both sides once. A day later, a job paid directly that
+    nobody started is cancelled, and one without a report counts as finished and waits for the happy code; one paid online
+    waits for our team (Admin → Helper tasks → Needs attention), because money is held."""
     s, asg = get_store(), _assignments(t["task_id"])
     kind = _behind(t, asg)
     if not kind:
@@ -1915,7 +1910,7 @@ def open_tasks_for(user_id) -> int:
     s, n = get_store(), 0
     for r in s.select("tasks_by_customer", {"customer_id": user_id}, limit=500):
         t = s.get("tasks", {"task_id": r["task_id"]})
-        n += bool(t and t["status"] in LIVE)
+        n += bool(t and t["status"] in LIVE and not (_direct(t) and t["status"] == "done" and _behind(t)))   # a missing code must not keep an account open
     for r in s.select("assignments_by_helper", {"helper_id": user_id}, limit=500):
         t = s.get("tasks", {"task_id": r["task_id"]})
         a = s.get("task_assignments", {"task_id": r["task_id"], "helper_id": user_id})
