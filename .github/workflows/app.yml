@@ -39,34 +39,49 @@ jobs:
           [ -z "$KEYSTORE_B64" ] || cp app/build/outputs/bundle/release/app-release.aab ../out/saathi-play-store.aab
       - uses: actions/upload-artifact@v5
         with: { name: android-app, path: app/out }
-      - name: The same app, showing this branch's website
+  # the same app, showing the website built from this branch, on an older and a new Android
+  try-android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{ android: 34, gpu: swiftshader_indirect }, { android: 36, gpu: swangle_indirect }]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - name: Build
         run: |
           (cd web && npm ci --silent && npm run build:companion)
+          (cd app && npm ci)
           bash app/test/point-here.sh android
           cd app/android && ./gradlew --no-daemon -q assembleDebug
-      - name: Try it on an Android phone
+      - name: Try it
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-          img="system-images;android-36;google_apis;x86_64"
+          img="system-images;android-${{ matrix.android }};google_apis;x86_64"
           (yes || true) | sdkmanager "$img" emulator > /dev/null
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd" && mkdir -p "$ANDROID_AVD_HOME"   # the two tools look in different folders otherwise
-          echo no | avdmanager create avd -n phone -k "$img" -d pixel_7
-          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
+          echo no | avdmanager create avd -n phone -k "$img" -d pixel_7 > /dev/null
+          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu ${{ matrix.gpu }} -memory 4096 > emulator.log 2>&1 &
           for i in $(seq 100); do
             [ "$(adb shell getprop sys.boot_completed 2>/dev/null)" = 1 ] && break
             kill -0 $! && [ $i -lt 100 ] || { tail -40 emulator.log; echo "The emulator did not start"; exit 1; }
             sleep 3
           done
           adb install -r app/android/app/build/outputs/apk/debug/app-debug.apk
-          node app/test/drive.mjs android
+          node app/test/drive.mjs android || { tail -30 emulator.log; adb logcat -d -t 200 '*:E' || true; exit 1; }
       - uses: actions/upload-artifact@v5
         if: always()
-        with: { name: android-pictures, path: app/test/shots }
+        with: { name: "android-${{ matrix.android }}-pictures", path: app/test/shots }
 
   iphone:
-    runs-on: macos-26
+    runs-on: macos-latest   # macOS 26
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
@@ -91,3 +106,22 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: iphone-pictures, path: app/test/shots }
+
+  # The newest test app at one fixed address, to open on a phone: Releases → "Saathi test app"
+  share:
+    needs: [android, try-android]
+    if: always() && needs.android.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { path: got }
+      - run: |
+          cd got
+          for d in *-pictures; do [ ! -d "$d" ] || (cd "$d" && tar czf "../$d.tgz" .); done
+          gh release view app-test > /dev/null 2>&1 || gh release create app-test --prerelease --target "$GITHUB_SHA" --title "Saathi test app" --notes "For testing only. Android: open saathi-test.apk on the phone."
+          gh release upload app-test --clobber android-app/saathi-test.apk $(ls *.tgz 2>/dev/null)

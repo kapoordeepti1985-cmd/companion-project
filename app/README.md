@@ -21,7 +21,9 @@ GitHub builds and tries both apps when something here changes (`.github/workflow
 
 * `android-app` → `saathi-test.apk`: "Saathi Test", to install on any Android phone. It sits next to the real app. Its key is public, so never send customers this one.
 * `android-app` → `saathi-play-store.aab`: the file for the Play Store, only when the store key is set (below).
-* `android-pictures`, `iphone-pictures`: what the phones showed.
+* `android-…-pictures`, `iphone-pictures`: what the phones showed.
+
+The newest `saathi-test.apk` is also under [Releases → Saathi test app](../../../releases/tag/app-test), which opens on a phone without signing in to GitHub.
 
 Building by hand needs Node 22+, Java 21 and the Android SDK (or a Mac with Xcode 26): `npm ci && npx cap sync`, then `cd android && ./gradlew assembleDebug`, or open `ios/App/App.xcodeproj`. Capacitor 9 needs Xcode 27, which GitHub's Macs don't have yet; that is why this is version 8 (supported until May 2027).
 
