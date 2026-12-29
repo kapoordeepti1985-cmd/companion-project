@@ -150,9 +150,10 @@ function Login({ choice, set }) {
   return (
     <div className="bp-login">
       {!token && <EmailSignIn start={email} sentTo={choice.email} onSent={(to) => set({ email: to })} onNew={(t, to) => set({ proof: { token: t, email: to } })} />}
+      {token && error && <Err>{error}</Err>}
       {token && (busy ? <Loading what="Confirming your booking" /> : <button type="button" onClick={() => signup(token)}>{payOnline() ? 'Continue to pay' : 'Confirm my booking'}</button>)}
-      <Err>{error}</Err>
-      {token && !busy && error && <button type="button" className="ghost" onClick={() => set({ confirm: false })}>Change my mobile number or email</button>}
+      {token && !busy && error && <button type="button" className="ghost" style={{ marginTop: '.7rem' }} onClick={() => set({ confirm: false })}>Change my mobile number or email</button>}
+      {!token && <Err>{error}</Err>}
     </div>
   )
 }
