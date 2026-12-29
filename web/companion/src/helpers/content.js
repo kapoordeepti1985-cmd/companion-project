@@ -2,13 +2,6 @@
 // Change the text here; prices come from Admin → Services & prices.
 import { PHOTO as P } from '@shared/site/photos.js'
 
-export const CATEGORY_ICONS = { home: '🛒', care: '🤝', pets: '🐾', events: '🎉', tech: '💻', business: '🏢' }
-export const SERVICE_ICONS = {
-  errands: '🛒', home_setup: '📦', gift_wrapping: '🎁', elder_company: '🧓', hospital_visit: '🏥', elder_outing: '🛕', pension_bank: '🏦', kids_activities: '🧸', dog_walk: '🐕',
-  pet_sitting: '🐈', event_help: '🎉', event_photos: '📸', tech_setup: '📱', research_typing: '⌨️',
-  shopping_helper: '🛍️', personal_shopper: '👗', wedding_shopping: '💍', biz_promoters: '📣',
-  biz_event_staff: '🎪', biz_sales: '🛍️', biz_warehouse: '📦', biz_office: '📞',
-}
 
 // Each page's text can carry `direct`: the lines that replace it while online payment is off (the customer pays the
 // helper after the job). Lists are changed item by item: { stats: { 1: [...] } } replaces the second one.
@@ -21,17 +14,32 @@ export function forPayMode(text, online) {
   return out
 }
 
-// The slider at the top of the homepage: one slide for each kind of service (key = category). The services and prices
-// on a slide, and the order of the slides, come from Admin → Services & prices. tone: a dark colour, white text sits on it. focus: the part of the
-// photo to keep in view. zoom: [across, down, how much], for a photo where the person is small.
-// side: the photo stays beside the services, for a photo where everyone must be seen.
+// ---------------- Photos ----------------
+// Every service has its own photo; a service added in Admin without one here shows its category's photo.
+export const servicePhotos = {
+  errands: P.vegetables, home_setup: P.movingBoxes, gift_wrapping: P.rangoli, shopping_helper: P.shoppingBags, personal_shopper: P.clothesRail, wedding_shopping: P.bangles,
+  elder_company: '/hero-care.webp', hospital_visit: P.doctorVisit, elder_outing: P.elderOutdoors, pension_bank: P.elderWriting, kids_activities: P.kidsLearning,
+  dog_walk: P.dogWalk, pet_sitting: P.catCuddle, event_help: P.birthday, event_photos: P.phoneFilming, tech_setup: P.phoneMan, research_typing: P.spreadsheet,
+  biz_promoters: P.eventHost, biz_event_staff: P.tableSetting, biz_sales: P.marketShop, biz_warehouse: P.warehouse, biz_office: P.callCentre,
+}
+const categoryPhotos = { home: P.vegetables, care: '/hero-care.webp', pets: P.dogWalk, events: P.birthday, tech: P.phoneMan, business: P.workPair }
+// An address for a photo: an Unsplash id (web/shared/site/photos.js) or a file of ours in web/companion/public.
+export const photoUrl = (id, w, h) => (id.startsWith('/') ? id : `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}${h ? `&h=${h}` : ''}&q=70`)
+export const servicePhoto = (s, w, h) => photoUrl(servicePhotos[s.slug] || categoryPhotos[s.category] || P.vegetables, w, h)
+export const categoryPhoto = (key, w, h) => photoUrl(categoryPhotos[key] || P.vegetables, w, h)
+
+// ---------------- The slider at the top of the homepage ----------------
+// The words on the left change with the photo on the right. The first slide is about Saathi; then one for each kind of
+// service (key = category) in the order of Admin → Services & prices, with up to four of its services.
+// title: [before, the blue words, after]. focus: the part of the photo to keep in view. zoom: [across, down, how much].
 export const heroSlides = [
-  { key: 'home', tab: 'Home and errands', title: 'Give someone else the to-do list', text: 'Groceries, queues, unpacking, wedding shopping. A verified helper does the running around.', photo: P.vegetables, focus: '50% 50%', tone: '#123b2c' },
-  { key: 'care', tab: 'Care and company', title: 'Good company for your parents', text: 'Hospital visits, outings, pension work or just a chat, with helpers cleared for care work.', photo: P.elderCouple, side: true, zoom: [0.5, 0.42, 1], focus: '50% 25%', tone: '#4a1338' },
-  { key: 'pets', tab: 'Pets', title: 'Your pet, looked after while you\'re out', text: 'A walk around the block, dinner on time and someone to play with.', photo: P.dogWalk, focus: '30% 40%', tone: '#4b2a10' },
-  { key: 'events', tab: 'Events', title: 'Enjoy your own party', text: 'Helpers set up, welcome guests, serve, take the photos and clear up after.', photo: P.wedding, focus: '50% 25%', tone: '#4b1029' },
-  { key: 'tech', tab: 'Tech and study', title: 'New phone? We\'ll set it up.', text: 'WhatsApp, smart TV, Wi-Fi, online forms and typing, explained patiently.', photo: P.phoneMan, zoom: [0.5, 0.85, 1.7], focus: '50% 60%', tone: '#14305a' },
-  { key: 'business', tab: 'Hire staff', title: 'Staff for a day or a festive rush', text: 'Book one person or a whole team by the shift, for your shop, event, warehouse or office.', photo: P.workPair, focus: '50% 25%', tone: '#1f2544' },
+  { key: 'saathi', pill: 'Trusted • Safe • Reliable', title: ['Find Your', 'Perfect', 'Helper'], text: 'Book a helper for daily tasks, company for your parents, and everything that makes life easier.', cta: 'Book a helper', photo: '/hero-care.webp', focus: '50% 20%' },
+  { key: 'home', pill: 'Home and errands', title: ['Hand Over Your', 'To-Do List', ''], text: 'Groceries, queues, unpacking and shopping. A verified helper does the running around.', cta: 'Get help at home', photo: P.vegetables, focus: '50% 50%' },
+  { key: 'care', pill: 'Care and company', title: ['Good Company for', 'Your Parents', ''], text: 'Hospital visits, outings, pension work or just a chat, with helpers cleared for care work.', cta: 'Book care and company', photo: P.elderCouple, focus: '50% 4%' },
+  { key: 'pets', pill: 'Pets', title: ['Your Pet,', 'Well Looked After', ''], text: 'A walk around the block, dinner on time and someone to play with while you\'re out.', cta: 'Book pet care', photo: P.dogWalk, focus: '30% 40%' },
+  { key: 'events', pill: 'Events', title: ['Enjoy Your', 'Own', 'Party'], text: 'Helpers set up, welcome guests, serve, take the photos and clear up after.', cta: 'Book event help', photo: P.wedding, focus: '50% 0%' },
+  { key: 'tech', pill: 'Tech and study', title: ['New Phone?', 'We Set It Up', ''], text: 'WhatsApp, smart TV, Wi-Fi, online forms and typing, explained patiently.', cta: 'Book tech help', photo: P.phoneMan, zoom: [0.5, 0.85, 1.7], focus: '50% 60%' },
+  { key: 'business', pill: 'Hire staff', title: ['Staff for a', 'Festive Rush', ''], text: 'Book one person or a whole team by the shift, for your shop, event, warehouse or office.', cta: 'Hire staff', photo: P.workPair, focus: '50% 6%' },
 ]
 
 export const helperHome = {
@@ -42,7 +50,11 @@ export const helperHome = {
     ['Confirm and pay', 'Give the time and address. We pick the best rated helper near you, and hold your money until the job is done.'],
     ['Your helper comes', 'Read out your start code when they arrive. When you are happy, give them your happy code.'],
   ],
-  trust: ['Every helper checked by our team', 'You see the price before you book', 'Your money is safe until the job is done'],
+  // Only what is true today. Not here, though they were in the picture this page follows: 24/7 support, 100% verified, highly rated helpers.
+  points: [['shield-check', 'Verified helpers'], ['zap', 'Quick booking'], ['tag', 'Price before you book'], ['wallet', 'Money held till it\'s done']],
+  cards: { home: 'Chores, errands and shopping', care: 'Support for your loved ones', pets: 'Walks, food and play', events: 'Hands for your party', tech: 'Phones, laptops and typing', business: 'Workers by the shift' },
+  band: [['shield-check', 'Every helper checked'], ['wallet', 'Pay safely online'], ['lock', 'Your address stays private'], ['heart', 'Your happiness, our priority']],
+  motto: 'Life is better with Saathi',
   faq: [
     ['Who are the helpers?', 'College students and local people who passed our checks: a selfie check, ID and college details, and a call with our team. Care tasks (elders, children, pets) need an extra clearance.'],
     ['How do I pay?', 'On the website when you book, by UPI, card or net banking through Razorpay. We hold the money. When the helper finishes, you get a happy code by email. They are paid only when you give them that code.'],
@@ -59,7 +71,8 @@ export const helperHome = {
       1: ['Confirm your booking', 'Give the time and address. We pick the best rated helper near you. Nothing to pay now.'],
       2: ['Your helper comes', 'Read out your start code when they arrive. Pay by UPI or cash when the job is done.'],
     },
-    trust: { 2: 'Pay only after the job' },
+    points: { 3: ['wallet', 'Pay after the job'] },
+    band: { 1: ['wallet', 'Pay only after the job'] },
     faq: {
       1: ['How do I pay?', 'You pay nothing when you book. After the job, pay the helper directly by UPI or cash: the amount shown on your booking, nothing more.'],
       3: ['What if the helper can\'t do it?', 'They usually have 4 daytime hours to accept, or until the start if that is sooner. If they decline, don\'t answer or can\'t come, you pay nothing and can pick someone else.'],
@@ -67,6 +80,39 @@ export const helperHome = {
       6: ['How do helpers get paid?', 'The customer pays them directly after the job, by UPI or cash.'],
       7: ['Something went wrong. What now?', 'Use "Report a problem" on the booking. Our team calls you and the helper and sorts it out.'],
     },
+  },
+}
+
+// The About, Contact and Staying safe pages of the helper marketplace (laid over the old companion site's in App.jsx).
+export const helperPages = {
+  about: {
+    title: 'A helping hand, near your home.',
+    photo: P.vegetables,
+    lead: 'Saathi finds you a checked local helper for the things you don\'t have the time, the hands or the company for.',
+    story: [
+      ['Why Saathi exists', ['Some days need one more person: someone to stand in the queue, go along to the doctor with your mother, walk the dog, or welcome guests at a party. And many students and local people have a few free hours and want to earn.',
+        'Saathi brings the two together. You choose the service, the day and the time, and see the price before you book. A helper near you comes and does it.']],
+      ['What we don\'t do', ['Our helpers are not nurses or doctors, and Saathi is not a dating or escort service. Anyone who misuses it is removed.']],
+    ],
+    values: [
+      ['Checked people', 'Every helper passes a selfie check, an ID check and a call with our team. Care work needs an extra clearance.'],
+      ['Clear prices', 'You see the price before you book, and it doesn\'t change after.'],
+      ['Fair to helpers', 'Helpers set their own charges and choose the jobs they take.'],
+      ['Your privacy', 'A helper sees your address and phone number only after accepting your booking.'],
+    ],
+  },
+  contact: { photo: null, lead: 'Questions about a booking, becoming a helper, payments or safety. A real person reads every message.',
+    topics: [['general', 'General question'], ['account', 'My account'], ['payments', 'Payments or refunds'], ['companions', 'Becoming a helper'], ['safety', 'Safety concern'], ['press', 'Press or partnership']] },
+  safetyPage: {
+    title: 'Staying safe on Saathi',
+    photo: null,
+    lead: 'Simple rules that protect both you and the helper.',
+    groups: [
+      { title: 'When your helper arrives', items: ['Check the name on your booking.', 'Read out your start code only when they are at your door.', 'For a parent, call them once after the helper arrives.'] },
+      { title: 'During the job', items: ['Never share a PIN, password or bank OTP with anyone, helpers included.', 'Keep cash, jewellery and papers put away.', 'Keep the work and the payment to what is on the booking.', 'Either person can stop at any time if they feel uncomfortable.'] },
+      { title: 'Never allowed', items: ['Any request for sexual services or romance.', 'Asking for money or gifts beyond the booking.', 'Photos or videos of someone without their permission.', 'Medical treatment or nursing by a helper.'] },
+      { title: 'If something goes wrong', items: ['Call 112 if anyone is in danger, or 108 for an ambulance.', 'Use "Report a problem" on the booking. Our team looks into it.', 'Block the person so they cannot contact you again.'] },
+    ],
   },
 }
 

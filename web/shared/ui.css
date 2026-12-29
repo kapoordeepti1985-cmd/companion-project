@@ -3,11 +3,15 @@
   --brand: #e0408a; --brand2: #8b5cf6; --brand-ink: #fff; --ok: #1f8a4c; --warn: #b26b00; --bad: #c0362c;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: var(--text); background: var(--bg);
 }
-.companion { --brand: #d63aa0; --brand2: #7c4dff; --bg: #ffffff; --line: #ececf0; --muted: #6b6976; background: var(--bg); min-height: 100vh; }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #151413; --card: #1f1d1c; --text: #f1eeeb; --muted: #a49d97; --line: #34302d; }
-  .companion { --bg: #151413; --line: #34302d; --muted: #a49d97; }
 }
+/* Saathi: blue and orange on white, on every device (no dark version, so the photos and the page always match) */
+.companion, :root:has(> .companion) {
+  --brand: #0b5fd0; --brand2: #0a4bb0; --navy: #0b1550; --go: #e8511f; --sun: #ff9a1f; --pale: #e3edfd;
+  --bg: #fff; --card: #fff; --text: #101a3f; --muted: #55607d; --line: #e2e8f4; color-scheme: light;
+}
+.companion { background: var(--bg); min-height: 100vh; }
 * { box-sizing: border-box; }
 body { margin: 0; }
 a { color: var(--brand); }
@@ -120,6 +124,10 @@ td, th { text-align: left; padding: .4rem; border-bottom: 1px solid var(--line);
 .brand-logo { display: inline-flex; align-items: center; gap: .45rem; text-decoration: none; }
 .brand-logo-text { font-weight: 800; letter-spacing: -.03em; background: linear-gradient(90deg, var(--brand, #d63aa0), var(--brand2, #7c4dff)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .brand .brand-logo-text { font-size: 1.25rem; }
+.brand-people > span { display: grid; line-height: 1; }
+.brand-people .brand-logo-text { background: none; color: var(--navy); }
+.brand-people small { margin-top: .22rem; color: var(--navy); font-size: .72rem; font-weight: 500; letter-spacing: 0; white-space: nowrap; }
+.ic { flex: none; vertical-align: -.14em; }
 
 /* admin: left panel */
 .admin-layout { display: grid; grid-template-columns: 240px 1fr; gap: 1.5rem; align-items: start; }

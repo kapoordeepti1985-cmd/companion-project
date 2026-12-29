@@ -9,7 +9,7 @@ import AdminPage from '@shared/Admin.jsx'
 import Shell from '@shared/Shell.jsx'
 import { HomePage, siteRoutes } from '@shared/site/pages.jsx'
 import { site } from './site.js'
-import { helperLegal } from './helpers/content.js'
+import { helperLegal, helperPages } from './helpers/content.js'
 import Explore from './Explore.jsx'
 import CompanionDetail from './CompanionDetail.jsx'
 import Bookings, { BookingDetail } from './Bookings.jsx'
@@ -31,6 +31,7 @@ import { FamilyPage, JoinFamily, RegularVisits } from './helpers/Care.jsx'
 import { HelperProfile, JobDetail, Jobs, MyJobs } from './helpers/Helper.jsx'
 import { FeaturesTab, HelpersTab, ServicesTab, TasksTab } from './helpers/AdminHelpers.jsx'
 import { SitesTab, SiteSwitcher } from './helpers/AdminSites.jsx'
+import { Icon } from './helpers/icons.jsx'
 import ServicesMenu from './helpers/ServicesMenu.jsx'
 import { CareHome, CarePlansPage } from './helpers/CareSite.jsx'
 
@@ -44,11 +45,17 @@ const hireStaff = () => brandSettings().hire_staff !== false
 // the header and footer of the helper-marketplace website
 const helperSite = () => ({
   ...site,
+  about: { ...helperPages.about, team: site.about.team },
+  contact: { ...site.contact, ...helperPages.contact },
+  safetyPage: helperPages.safetyPage,
   navMenus: feature('service_catalogue') ? { '/our-services': ServicesMenu } : null,   // the drop-down under "Services"
-  registerLabel: 'Book a helper',
+  registerLabel: 'Book now',
+  registerIcon: <Icon name="calendar-days" size={18} />,
+  tagline: 'Your Trusted Helper',
+  quietHeader: true,   // the text size button is in the footer
   ticker: null,
-  home: { ...site.home, ctas: [['/book', 'Book a helper'], ['/become-a-helper', 'Become a helper']] },
-  nav: [['/our-services', 'Services'], ...(hireStaff() ? [['/for-business', 'Hire staff']] : []), ['/become-a-helper', 'Become a helper']],
+  home: { ...site.home, safety: helperPages.about.values, finalTitle: 'What do you need help with?', ctas: [['/book', 'Book a helper'], ['/become-a-helper', 'Become a helper']] },
+  nav: [['/', 'Home'], ['/about', 'About'], ['/our-services', 'Services'], ['/#how', 'How it works'], ['/become-a-helper', 'Become a helper'], ['/contact', 'Contact']],
   footerTagline: `Verified local helpers for everyday tasks${hireStaff() ? ', and staff for your business' : ''}.`,
   footerColumns: [
     ['For you', [['/our-services', 'Services and prices'], ['/#how', 'How it works'], ['/#trust', 'Safety'], ['/#faq', 'Questions']]],
@@ -67,7 +74,7 @@ const careSite = () => ({
   ...helperSite(),
   registerLabel: 'Book a visit',
   ticker: ['🤝 Every companion checked by our team', '🏥 Company for doctor and hospital visits', '🧾 A short report after every visit', payOnline() ? '💰 Money held until the visit is done' : '💰 Pay after the visit', '✈️ Book for your parents from anywhere'],
-  home: { ...site.home, ctas: [['/book/elder_company', 'Book a visit'], ['/#callback', 'Request a call-back']] },
+  home: { ...helperSite().home, ctas: [['/book/elder_company', 'Book a visit'], ['/#callback', 'Request a call-back']] },
   nav: [['/', 'Home'], ['/our-services', 'Visits and prices'], ['/care-plans', 'Regular visits'], ['/become-a-helper', 'Become a companion'], ['/contact', 'Contact']],
   footerTagline: 'Care and company for your parents, wherever you live.',
   footerColumns: [
@@ -119,7 +126,7 @@ function Site() {
   const w = webSite()
   const page = (El) => <SiteLayout site={w}><El site={w} /></SiteLayout>
   return (
-    <BookPopupProvider on={marketplace()} title={w.registerLabel}>
+    <BookPopupProvider on={marketplace()} title={layout() === 'care' ? w.registerLabel : 'Book a helper'}>
     <Routes>
       {siteRoutes(w)}
       {marketplace() && [
@@ -236,7 +243,7 @@ function withHelperAdmin(g) {
 function OpenPopup() {
   const { slug } = useParams()
   const [params] = useSearchParams()
-  return <OpenBooking slug={slug} helper={params.get('helper')} />
+  return <OpenBooking slug={slug} helper={params.get('helper')} kind={params.get('kind')} />
 }
 
 // opening a family invite while signed out: sign in (or up), then come back to it

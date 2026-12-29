@@ -6,7 +6,7 @@ import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
 import './helpers.css'
 
 const COLOR_LABELS = { brand: 'Main colour', brand2: 'Second colour (gradients)', bg: 'Page background', card: 'Cards', text: 'Text', muted: 'Grey text', line: 'Lines and borders' }
-const DEFAULTS = { brand: '#d63aa0', brand2: '#7c4dff', bg: '#ffffff', card: '#ffffff', text: '#1d1b1a', muted: '#6b6976', line: '#ececf0' }
+const DEFAULTS = { brand: '#0b5fd0', brand2: '#0a4bb0', bg: '#ffffff', card: '#ffffff', text: '#101a3f', muted: '#55607d', line: '#e2e8f4' }
 
 export function SiteSwitcher() {
   const [d] = useLoad(() => get('/admin/sites'))

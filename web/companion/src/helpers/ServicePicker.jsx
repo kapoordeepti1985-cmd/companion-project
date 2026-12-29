@@ -1,8 +1,9 @@
-// "What do you need help with?": search, or tap a kind of service and then the service. Used in the
-// "Book a helper" popup and on the signed-in home; the homepage has the search and the slider (HeroSlider.jsx). Categories, services, order and prices come from Admin → Services & prices.
+// "What do you need help with?": search, or tap a kind of service and then the service. Used in the "Book a helper"
+// popup and on the signed-in home. Categories, services, order and prices come from Admin → Services & prices.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CATEGORY_ICONS, SERVICE_ICONS } from './content.js'
+import { servicePhoto } from './content.js'
+import { CATEGORY_ICONS } from './icons.jsx'
 import './helpers.css'
 
 const priceShort = (s) => `${s.for_business ? '' : 'around '}₹${(s.price_paise / 100).toLocaleString('en-IN')}${s.price_type === 'hourly' ? '/hour' : ''}`
@@ -29,7 +30,7 @@ function ServiceList({ list, text, setText, selected, onPick }) {
     <div className="sp-list" aria-live="polite">
       {list.map((s) => (
         <Link key={s.slug} to={`/book/${s.slug}`} className={s.slug === selected ? 'sp-svc on' : 'sp-svc'} onClick={onPick && ((e) => { e.preventDefault(); onPick(s.slug) })}>
-          <span className="sp-ico" aria-hidden="true">{SERVICE_ICONS[s.slug] || CATEGORY_ICONS[s.category] || '✨'}</span>
+          <img className="sp-photo" src={servicePhoto(s, 160, 160)} alt="" />
           <span className="sp-name"><b>{s.name.replace(/\s*\(.*\)$/, '')}</b><small>{priceShort(s)}</small></span>
           <span className="sp-go" aria-hidden="true">›</span>
         </Link>
@@ -43,22 +44,10 @@ function Search({ text, setText }) {
   return <input type="search" className="sp-search" aria-label="Search for a service" placeholder="Search: medicines, hospital, dog…" value={text} onChange={(e) => setText(e.target.value)} />
 }
 
-// The homepage: the question and the search on top; below, the slider (children) or the services found.
-export function SearchHome({ cat, title, children }) {
-  const [text, setText] = useState('')
-  const searching = cat && words(text).length > 0
-  return (
-    <>
-      <section className="hp-top"><div className="lp-wrap"><h1 className="hp-h1">{title}</h1><Search text={text} setText={setText} /></div></section>
-      {searching ? <section className="hp-found"><div className="lp-wrap"><ServiceList list={find(cat.services, cat.categories, text)} text={text} setText={setText} /></div></section> : children}
-    </>
-  )
-}
-
-// onPick: called instead of following the link.
-export default function ServicePicker({ cat, onPick, selected }) {
+// onPick: called instead of following the link. start: the category to open with.
+export default function ServicePicker({ cat, onPick, selected, start }) {
   const kinds = Object.entries(cat.categories).filter(([key]) => cat.services.some((s) => s.category === key))
-  const [kind, setKind] = useState(cat.services.find((s) => s.slug === selected)?.category || kinds[0]?.[0])
+  const [kind, setKind] = useState(cat.services.find((s) => s.slug === selected)?.category || kinds.find(([key]) => key === start)?.[0] || kinds[0]?.[0])
   const [text, setText] = useState('')
   const searching = words(text).length > 0
   const list = searching ? find(cat.services, cat.categories, text) : cat.services.filter((s) => s.category === kind)
@@ -69,7 +58,7 @@ export default function ServicePicker({ cat, onPick, selected }) {
         <div className="sp-kinds" role="group" aria-label="Kind of help">
           {kinds.map(([key, name]) => (
             <button key={key} type="button" aria-pressed={key === kind} className={key === kind ? 'on' : ''} onClick={() => setKind(key)}>
-              <span aria-hidden="true">{CATEGORY_ICONS[key] || '✨'}</span>{name}
+              <span aria-hidden="true">{CATEGORY_ICONS[key]}</span>{name}
             </button>
           ))}
         </div>

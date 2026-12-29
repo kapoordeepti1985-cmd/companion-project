@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { get } from '@shared/api.js'
-import { CATEGORY_ICONS, SERVICE_ICONS } from './content.js'
+import { CATEGORY_ICONS, SERVICE_ICONS } from './icons.jsx'
 import { priceLine } from './HelperSite.jsx'
 import './helpers.css'
 

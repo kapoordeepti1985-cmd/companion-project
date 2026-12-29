@@ -8,8 +8,7 @@
 .bp-ico[aria-label="Back"] { font-size: 1.9rem; }
 .bp-ico:hover { background: color-mix(in srgb, var(--brand) 10%, transparent); }
 .bp-body { padding: 1rem 1.4rem 1.4rem; }
-.bp-sum > span:first-child { font-size: 1.6rem; line-height: 1; }
-.bp-sum > span:nth-child(2) { flex: 1; min-width: 0; }
+.bp-sum > span { flex: 1; min-width: 0; }
 .bp-sum small { display: block; color: var(--muted); font-size: .86rem; line-height: 1.35; }
 .bp-sum { display: flex; align-items: center; gap: .8rem; margin: 0 0 1rem; padding: .7rem .9rem; border-radius: 14px; background: color-mix(in srgb, var(--brand) 7%, var(--card)); line-height: 1.5; }
 .bp .cal-day { height: 42px; aspect-ratio: auto; border-radius: 12px; }

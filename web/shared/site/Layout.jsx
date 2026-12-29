@@ -37,15 +37,15 @@ export default function SiteLayout({ site, children }) {
       )}
       <header className="lp-nav">
         <div className="lp-wrap lp-nav-in">
-          <Link to="/" className="lp-logo" aria-label={site.brand}><BrandLogo brand={site.brand} /></Link>
+          <Link to="/" className="lp-logo" aria-label={site.brand}><BrandLogo brand={site.brand} tagline={site.tagline} /></Link>
           <nav className={open ? 'lp-links open' : 'lp-links'}>
             {site.nav.map(([to, label]) => site.navMenus?.[to] ? <NavDrop key={to} to={to} label={label} Menu={site.navMenus[to]} /> : to.includes('#') ? <Link key={to} to={to}>{label}</Link> : <NavLink key={to} to={to} end={to === '/'}>{label}</NavLink>)}
             {!user && <Link to="/signin" className="lp-links-signin">Sign in</Link>}
           </nav>
           {user
             ? <Link to="/" className="lp-btn lp-btn-sm">Open app</Link>
-            : <><Link to="/signin" className="lp-signin">Sign in</Link><Link to={site.home.ctas[0][0]} className="lp-btn lp-btn-sm">{site.registerLabel || 'Join free'}</Link></>}
-          <TextSize />
+            : <><Link to="/signin" className="lp-signin">Sign in</Link><Link to={site.home.ctas[0][0]} className="lp-btn lp-btn-sm">{site.registerIcon}{site.registerLabel || 'Join free'}</Link></>}
+          {!site.quietHeader && <TextSize />}
           <button className="lp-burger" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>☰</button>
         </div>
       </header>
@@ -124,6 +124,7 @@ function SiteFooter({ site }) {
           <Link to="/" className="lp-logo" aria-label={site.brand}><BrandLogo brand={site.brand} /></Link>
           <p>{site.footerTagline}</p>
           <p className="lp-small">18+ only. © {new Date().getFullYear()} {site.brand}.</p>
+          {site.quietHeader && <TextSize />}
         </div>
         {site.footerColumns.map(([title, links]) => (
           <nav key={title}>

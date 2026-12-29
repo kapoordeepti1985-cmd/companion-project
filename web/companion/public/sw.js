@@ -1,7 +1,7 @@
 // Minimal PWA service worker for Saathi.
 // Enables "Install App" / "Add to Home Screen" and caches static shell assets safely.
 // Never caches API calls, auth requests, WebSockets, or non-GET requests.
-const CACHE = 'saathi-shell-v2'   // v2: drops anything the old worker cached
+const CACHE = 'saathi-shell-v3'   // a new number drops everything cached before: raise it when a file in public/ changes (v3: the new logo)
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/apple-touch-icon.png', '/logo-512.png']
 
 // Only the website's own files are cached: built assets (/assets/…, names change with every release) and the

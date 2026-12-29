@@ -9,7 +9,7 @@ import { EmailSignIn, useAuth } from '@shared/auth.jsx'
 import { payOnline } from '@shared/brand.js'
 import { Err, Loading, useAction } from '@shared/ui.jsx'
 import BookForm from './BookForm.jsx'
-import { CATEGORY_ICONS, SERVICE_ICONS } from './content.js'
+import { servicePhoto } from './content.js'
 import { useCatalogue } from './HelperSite.jsx'
 import ServicePicker from './ServicePicker.jsx'
 import './book.css'
@@ -27,9 +27,9 @@ export function BookPopupProvider({ on, title = 'Book a helper', children }) {
   const [choice, setChoice] = useState(() => (on ? load() : null))   // null: closed
   const from = useRef(null)
   useEffect(() => { store(choice) }, [choice])
-  const open = (slug = null, helper = null) => {
+  const open = (slug = null, helper = null, kind = null) => {
     from.current = document.activeElement
-    setChoice({ step: slug ? 'confirm' : 'service', slug, helper })
+    setChoice({ step: slug ? 'confirm' : 'service', slug, helper, kind })
   }
   const close = () => { setChoice(null); setTimeout(() => from.current?.isConnected && from.current.focus()) }
   const onClick = (e) => {
@@ -38,7 +38,8 @@ export function BookPopupProvider({ on, title = 'Book a helper', children }) {
     const m = /^\/book(?:\/([a-z0-9_]+))?$/.exec(a.pathname)
     if (!m || (user && user.role !== 'seeker')) return
     e.preventDefault()   // the router leaves a click alone once this is set
-    open(m[1], new URLSearchParams(a.search).get('helper'))
+    const q = new URLSearchParams(a.search)
+    open(m[1], q.get('helper'), q.get('kind'))
   }
   return (
     <PopupCtx.Provider value={open}>
@@ -49,10 +50,10 @@ export function BookPopupProvider({ on, title = 'Book a helper', children }) {
 }
 
 // someone came straight to /book or /book/<service>: the popup opens over the homepage
-export function OpenBooking({ slug, helper }) {
+export function OpenBooking({ slug, helper, kind }) {
   const open = useContext(PopupCtx)
   const nav = useNavigate()
-  useEffect(() => { open(slug, helper); nav('/', { replace: true }) }, [])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { open(slug, helper, kind); nav('/', { replace: true }) }, [])   // eslint-disable-line react-hooks/exhaustive-deps
   return null
 }
 
@@ -90,12 +91,12 @@ function Popup({ title, choice, setChoice, onClose }) {
         </div>
         <div className="bp-body">
           {err ? <Err>{err}</Err> : !cat ? <Loading /> : <>
-            {step === 'service' && <ServicePicker cat={cat} selected={choice.slug} onPick={pick} />}
+            {step === 'service' && <ServicePicker cat={cat} selected={choice.slug} start={choice.kind} onPick={pick} />}
             {step === 'login' && <Login choice={choice} set={set} />}
             {/* stays in place during the login, so nothing typed is lost */}
             {item && step !== 'service' && (
               <div className="bp-form" hidden={step !== 'confirm'}>
-                <p className="bp-sum"><span aria-hidden="true">{SERVICE_ICONS[item.slug] || CATEGORY_ICONS[item.category] || '✨'}</span>
+                <p className="bp-sum"><img className="sp-photo" src={servicePhoto(item, 160, 160)} alt="" />
                   <span><b>{item.name}</b><small>{item.description}</small></span>
                   <button type="button" className="tk-link" onClick={() => set({ step: 'service' })}>Change</button></p>
                 <BookForm key={item.slug} slug={item.slug} wanted={choice.helper} draft={choice.form} onDraft={(form, helper) => set({ form, helper })}

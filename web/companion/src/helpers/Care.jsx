@@ -7,7 +7,7 @@ import { useAuth } from '@shared/auth.jsx'
 import { brandSettings } from '@shared/brand.js'
 import { rupees, when } from '@shared/format.js'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
-import { SERVICE_ICONS } from './content.js'
+import { SERVICE_ICONS } from './icons.jsx'
 import { CallLink, Status } from './Customer.jsx'
 import './helpers.css'
 

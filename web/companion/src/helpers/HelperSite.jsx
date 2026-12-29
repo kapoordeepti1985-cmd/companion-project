@@ -1,14 +1,15 @@
 // Public pages of the helper marketplace: home, services, for business, become a helper.
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import SiteLayout, { PageHead, useMeta } from '@shared/site/Layout.jsx'
 import { get } from '@shared/api.js'
 import { payOnline } from '@shared/brand.js'
 import { howLong, rupees } from '@shared/format.js'
 import { useLoad } from '@shared/ui.jsx'
-import { becomeHelper as joinText, business as businessText, CATEGORY_ICONS, forPayMode, helperHome, SERVICE_ICONS } from './content.js'
+import { becomeHelper as joinText, business as businessText, categoryPhoto, forPayMode, helperHome, servicePhoto } from './content.js'
+import { CATEGORY_ICONS, Icon, SERVICE_ICONS } from './icons.jsx'
 import HeroSlider from './HeroSlider.jsx'
 import LeadForm from './LeadForm.jsx'
-import { SearchHome } from './ServicePicker.jsx'
 import './helpers.css'
 
 export function priceLine(s) {
@@ -27,7 +28,7 @@ export function useCatalogue() {
 export function ServiceCard({ s, to }) {
   return (
     <Link to={to || `/book/${s.slug}`} className="hm-svc">
-      <span className="hm-svc-ico" aria-hidden="true">{SERVICE_ICONS[s.slug] || CATEGORY_ICONS[s.category] || '✨'}</span>
+      <img className="hm-svc-photo" src={servicePhoto(s, 640, 400)} alt="" loading="lazy" />
       <b>{s.name}</b>
       <span className="hm-svc-about">{s.description}</span>
       <span className="hm-svc-price">{priceLine(s)}{s.needs_badge && <i title="Only helpers cleared for care work"> · care-cleared</i>}</span>
@@ -65,29 +66,57 @@ export function HelperHome({ site }) {
   return <SiteLayout site={site}><Home site={site} /></SiteLayout>
 }
 
+const Heading = ({ children }) => <h2 className="hp-h2"><span>{children}</span></h2>
+
 function Home({ site }) {
   const c = forPayMode(helperHome, payOnline())
   useMeta(`${site.brand} — ${c.titleTag}`, c.sub)
-  const [cat, err] = useCatalogue()
+  const [cat] = useCatalogue()
+  const [more, setMore] = useState(false)
+  const kinds = Object.entries(cat?.categories || {}).filter(([key]) => cat.services.some((s) => s.category === key))
   return (
     <>
-      <SearchHome cat={cat} title="What do you need help with?">
-        <HeroSlider catalogue={cat} failed={!!err} priceLine={priceLine} />
-      </SearchHome>
+      <HeroSlider catalogue={cat} points={c.points} />
 
-      <section className="lp-sec hp-how" id="how">
+      <section className="hp-sec" id="services">
+        <div className="lp-wrap hp-wide">
+          <Heading>Our Services</Heading>
+          <div className="hp-cards" style={{ '--n': kinds.length || 6 }}>
+            {!cat && [0, 1, 2, 3, 4, 5].map((k) => <span key={k} className="hp-card hp-wait" />)}
+            {kinds.map(([key, name]) => (
+              <Link key={key} to={`/book?kind=${key}`} className="hp-card">
+                <img src={categoryPhoto(key, 480, 300)} alt="" loading="lazy" />
+                <span className="hp-ico" aria-hidden="true">{CATEGORY_ICONS[key]}</span>
+                <b>{name}</b>
+                <small>{c.cards[key]}</small>
+                <span className="hp-arrow" aria-hidden="true">→</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <div className="lp-wrap hp-wide" id="trust">
+        <div className="hp-band">
+          <ul>{c.band.map(([icon, text]) => <li key={text}><Icon name={icon} />{text}</li>)}</ul>
+          <p>{c.motto} <Icon name="heart" /></p>
+        </div>
+      </div>
+
+      <section className="hp-sec" id="how">
         <div className="lp-wrap">
-          <ol>{c.steps.map(([t, x], n) => <li key={t}><span>{n + 1}</span><div><b>{t}</b><p>{x}</p></div></li>)}</ol>
-          <ul className="hp-trust" id="trust">{c.trust.map((t) => <li key={t}>✓ {t}</li>)}</ul>
+          <Heading>How It Works</Heading>
+          <ol className="hp-how">{c.steps.map(([t, x], n) => <li key={t}><span>{n + 1}</span><b>{t}</b><p>{x}</p></li>)}</ol>
         </div>
       </section>
 
       <TopHelpers />
 
-      <section className="lp-sec lp-pt0" id="faq">
+      <section className="hp-sec" id="faq">
         <div className="lp-wrap lp-narrow">
-          <h2 className="lp-h3">Questions</h2>
-          <div>{c.faq.map(([q, a]) => <details key={q} className="lp-faq"><summary>{q}</summary><p>{a}</p></details>)}</div>
+          <Heading>Questions</Heading>
+          <div>{c.faq.slice(0, more ? undefined : 4).map(([q, a]) => <details key={q} className="lp-faq"><summary>{q}</summary><p>{a}</p></details>)}</div>
+          {!more && <button type="button" className="hp-more" onClick={() => setMore(true)}>More questions</button>}
         </div>
       </section>
     </>
