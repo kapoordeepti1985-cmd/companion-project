@@ -191,10 +191,35 @@ def request_code(body: OtpRequest, request: Request):
 def verify_code(body: OtpVerify, request: Request, response: Response):
     app_name, email = _norm(body.app, body.email)
     _use_code(app_name, email, body.code, client_ip(request))
-    user = _account(app_name, email)
+    user = _account(app_name, email) or _new_admin(app_name, email)
     if user:
         return {"needs_signup": False, **_issue(user, response)}
     return {"needs_signup": True, "signup_token": make_signup_token(app_name, email)}
+
+
+def _new_admin(app_name: str, email: str) -> dict | None:
+    """An admin (ADMIN_EMAILS) never fills in the sign-up form: the first right code makes the account."""
+    if app_name != "companion" or email not in settings.admin_emails:
+        return None
+    return _create({"app": app_name, "role": "seeker", "email": email, "is_fake": _signups_are_test(app_name)}, "Admin")
+
+
+def _create(values: dict, display_name: str) -> dict:
+    """A new account with its profile. 409 when the email already has one."""
+    s = get_store()
+    user_id, key = new_id(), {"app": values["app"], "email": values["email"]}
+    s.insert("users", {**values, "user_id": user_id, "email_verified_at": now(), "status": "active", "created_at": now(), "last_active_at": now()})
+    # the email claim comes after the user row (foreign key); if someone else won the race, undo
+    if not s.insert("users_by_email", {**key, "user_id": user_id}, if_not_exists=True):
+        s.delete("users", {"user_id": user_id})
+        raise HTTPException(409, "An account with this email already exists. Sign in instead.")
+    born = values.get("date_of_birth")
+    s.insert("profiles", {
+        "user_id": user_id, "app": values["app"], "display_name": display_name,
+        "gender": values.get("gender"), "birth_year": born.year if born else None,
+        "is_verified": False, "updated_at": now(),
+    })
+    return s.get("users", {"user_id": user_id})
 
 
 def _use_code(app_name: str, email: str, code: str, ip: str) -> None:
@@ -295,27 +320,14 @@ def signup(body: Signup, response: Response):
             raise HTTPException(400, "Choose who you would like to spend time with")
     place = _place(body.pincode) if body.pincode else {}
     phone = phones.clean(body.phone)
-    s = get_store()
-    user_id = new_id()
-    if s.get("users_by_email", {"app": app_name, "email": email}):
+    if get_store().get("users_by_email", {"app": app_name, "email": email}):
         raise HTTPException(409, "An account with this email already exists. Sign in instead.")
-    user = {
-        "user_id": user_id, "app": app_name, "role": body.role, "email": email,
-        "email_verified_at": now(), "date_of_birth": body.date_of_birth, "gender": gender,
-        "prefers": body.prefers, **place, "phone": crypto.encrypt(phone), "is_fake": _signups_are_test(app_name), "status": "active", "created_at": now(), "last_active_at": now(),
+    user = _create({
+        "app": app_name, "role": body.role, "email": email, "date_of_birth": body.date_of_birth, "gender": gender,
+        "prefers": body.prefers, **place, "phone": crypto.encrypt(phone), "is_fake": _signups_are_test(app_name),
         "password_hash": hash_password(body.password) if body.password and email not in settings.admin_emails else None,
-    }
-    s.insert("users", user)
-    # the email claim comes after the user row (foreign key); if someone else won the race, undo
-    if not s.insert("users_by_email", {"app": app_name, "email": email, "user_id": user_id}, if_not_exists=True):
-        s.delete("users", {"user_id": user_id})
-        raise HTTPException(409, "An account with this email already exists. Sign in instead.")
-    s.insert("profiles", {
-        "user_id": user_id, "app": app_name, "display_name": body.display_name.strip(),
-        "gender": gender, "birth_year": body.date_of_birth.year if body.date_of_birth else None,
-        "is_verified": False, "updated_at": now(),
-    })
-    return _issue(s.get("users", {"user_id": user_id}), response)
+    }, body.display_name.strip())
+    return _issue(user, response)
 
 
 @app.post("/auth/refresh")
