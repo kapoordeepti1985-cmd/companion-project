@@ -1,7 +1,8 @@
-// The buttons at the bottom of the Android and iPhone app. Not shown on the website.
+// The buttons at the bottom of the Android and iPhone app, and of the website when it was added to a phone's home screen.
+// Not shown in a browser.
 import { NavLink } from 'react-router-dom'
 import { useAuth } from '@shared/auth.jsx'
-import { inApp } from '@shared/native.js'
+import { likeApp } from '@shared/native.js'
 import { Icon } from './icons.jsx'
 
 // seeker: the same five as the account menu (customerLinks in App.jsx); where that menu shows, app.css hides these
@@ -13,7 +14,7 @@ const TABS = {
 
 export default function AppTabs() {
   const { user } = useAuth()
-  if (!inApp()) return null
+  if (!likeApp()) return null
   return (
     <nav className="app-tabs" aria-label="Main">
       {TABS[user ? (user.role === 'companion' ? 'companion' : 'seeker') : 'visitor'].map(([to, label, icon]) => (

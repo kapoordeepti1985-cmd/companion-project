@@ -1,22 +1,30 @@
 // The Android and iPhone app (folder app/) shows this same website. These are the few things that must work differently
-// inside it. In a normal browser nothing here runs.
+// inside it, and mostly the same when someone added the website to their phone's home screen, where it opens without the
+// browser's own buttons. In a normal browser nothing here runs.
 import './app.css'
 
 const cap = () => window.Capacitor
 export const inApp = () => !!cap()?.isNativePlatform?.()
+export const onHomeScreen = () => !inApp() && (navigator.standalone === true || !!window.matchMedia?.('(display-mode: standalone) and (pointer: coarse)').matches)
+export const likeApp = () => inApp() || onHomeScreen()
 const plugin = (name) => cap()?.Plugins?.[name]
 
 const STALE_MS = 4 * 3600 * 1000   // an app left in the background this long loads the newest website when it comes back
 
+// Chrome on Android offers this once, early, when the website can be added to the home screen (HomeScreenHint.jsx uses it).
+let installOffer = null
+export function takeInstallOffer() { const o = installOffer; installOffer = null; return o }   // it works only once
+
 // Call once, before the app first draws.
 export function startApp() {
-  if (!inApp()) return
-  const ios = cap().getPlatform() === 'ios'
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installOffer = e })
+  if (!likeApp()) return
+  const ios = inApp() ? cap().getPlatform() === 'ios' : navigator.standalone === true
   document.documentElement.classList.add('app')
   // iPhone: draw up to the edges (app.css keeps the notch and the home bar free). Android does this by itself.
   if (ios) document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=device-width, initial-scale=1, viewport-fit=cover')
   if (!navigator.share && plugin('Share')) navigator.share = (what) => plugin('Share').share(what)
-  if (!ios) plugin('App')?.addListener('backButton', goBack)
+  if (inApp() && !ios) plugin('App')?.addListener('backButton', goBack)
   document.addEventListener('click', openInside)
 
   let hiddenAt = 0

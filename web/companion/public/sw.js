@@ -1,7 +1,7 @@
 // Minimal PWA service worker for Saathi.
 // Enables "Install App" / "Add to Home Screen" and caches static shell assets safely.
 // Never caches API calls, auth requests, WebSockets, or non-GET requests.
-const CACHE = 'saathi-shell-v3'   // a new number drops everything cached before: raise it when a file in public/ changes (v3: the new logo)
+const CACHE = 'saathi-shell-v4'   // a new number drops everything cached before: raise it when a file in public/ changes (v4: the new name in the manifest)
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/apple-touch-icon.png', '/logo-512.png']
 
 // Only the website's own files are cached: built assets (/assets/…, names change with every release) and the
@@ -32,7 +32,14 @@ self.addEventListener('fetch', (event) => {
   // Network-first for HTML navigations so users always get fresh releases.
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req).catch(() => caches.match('/'))
+      fetch(req).then((res) => {
+        // keep the newest home page, so that without internet the app opens with files that are in the cache
+        if (url.pathname === '/' && res.ok && !res.redirected) {
+          const copy = res.clone()
+          caches.open(CACHE).then((c) => c.put('/', copy)).catch(() => {})
+        }
+        return res
+      }).catch(() => caches.match('/'))
     )
     return
   }

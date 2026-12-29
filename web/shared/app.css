@@ -1,4 +1,4 @@
-/* Only inside the Android and iPhone app (native.js sets the class "app"). */
+/* Mostly only inside the Android and iPhone app, or on the website opened from the home screen (native.js sets the class "app"). */
 .app { --app-top: env(safe-area-inset-top, 0px); --app-bottom: env(safe-area-inset-bottom, 0px); --app-tabs: 0px; -webkit-tap-highlight-color: transparent; }
 .app:has(.app-tabs):not(:has(.side)) { --app-tabs: 62px; }
 .app:has(.side) .app-tabs { display: none; }   /* a customer's account has its own (Shell.jsx) */
@@ -27,3 +27,11 @@
 .app-photo { position: fixed; inset: 0; z-index: 95; padding: 0; border: 0; border-radius: 0; background: rgba(0, 0, 0, .92); display: grid; place-items: center; }
 .app-photo img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .app-offline body::after { content: "No internet connection"; position: fixed; inset: auto 0 calc(var(--app-tabs) + var(--app-bottom)); z-index: 91; padding: .5rem; background: #7f1d1d; color: #fff; text-align: center; font-size: .9rem; font-weight: 600; }
+
+/* in a phone's browser: "Add Saathi to your Home screen" (HomeScreenHint.jsx) */
+.home-hint { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; padding: .5rem .8rem; background: var(--pale, var(--card)); font-size: .92rem; font-weight: 600; }
+.home-hint img { border-radius: 9px; }
+.home-hint span { flex: 1; min-width: 0; }
+.home-hint-x { background: none; border: 0; color: var(--muted); padding: .6rem; line-height: 1; }
+.home-hint ol { flex: 1 0 100%; margin: .2rem 0 .4rem; padding-left: 1.5rem; font-weight: 400; line-height: 1.6; }
+.home-hint svg { vertical-align: -3px; }

@@ -1,7 +1,7 @@
 {
-  "name": "Saathi — Book a Companion",
+  "name": "Saathi — Book a helper",
   "short_name": "Saathi",
-  "description": "Book a verified companion for coffee, a walk, an event, or a city tour. Platonic company in public places.",
+  "description": "Verified local helpers for errands, elders, pets, events and tech.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
