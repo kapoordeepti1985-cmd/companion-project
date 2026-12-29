@@ -1,14 +1,14 @@
 // Public pages of the helper marketplace: home, services, for business, become a helper.
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import SiteLayout, { PageHead, useMeta } from '@shared/site/Layout.jsx'
 import { get } from '@shared/api.js'
 import { payOnline } from '@shared/brand.js'
 import { howLong, rupees } from '@shared/format.js'
-import { Err, useLoad } from '@shared/ui.jsx'
-import { becomeHelper as joinText, business as businessText, categoryPhotos, CATEGORY_ICONS, forPayMode, helperHome, SERVICE_ICONS } from './content.js'
+import { useLoad } from '@shared/ui.jsx'
+import { becomeHelper as joinText, business as businessText, CATEGORY_ICONS, forPayMode, helperHome, SERVICE_ICONS } from './content.js'
+import HeroSlider from './HeroSlider.jsx'
 import LeadForm from './LeadForm.jsx'
-import ServicePicker from './ServicePicker.jsx'
+import { SearchHome } from './ServicePicker.jsx'
 import './helpers.css'
 
 export function priceLine(s) {
@@ -69,19 +69,11 @@ function Home({ site }) {
   const c = forPayMode(helperHome, payOnline())
   useMeta(`${site.brand} — ${c.titleTag}`, c.sub)
   const [cat, err] = useCatalogue()
-  const [kind, setKind] = useState(null)
-  const shown = kind || Object.keys(cat?.categories || {}).find((k) => cat.services.some((s) => s.category === k))
   return (
     <>
-      <section className="hp">
-        <div className="lp-wrap hp-in">
-          <div>
-            <h1 className="hp-h1">What do you need help with?</h1>
-            {err ? <Err>{err}</Err> : cat ? <ServicePicker cat={cat} onCategory={setKind} /> : <div className="hp-wait" aria-hidden="true" />}
-          </div>
-          <CategoryPhoto photo={categoryPhotos[shown]} />
-        </div>
-      </section>
+      <SearchHome cat={cat} title="What do you need help with?">
+        <HeroSlider catalogue={cat} failed={!!err} priceLine={priceLine} />
+      </SearchHome>
 
       <section className="lp-sec hp-how" id="how">
         <div className="lp-wrap">
@@ -100,15 +92,6 @@ function Home({ site }) {
       </section>
     </>
   )
-}
-
-// beside the services on a computer; not loaded on a phone, where the services come first
-function CategoryPhoto({ photo }) {
-  const [wide] = useState(() => window.matchMedia('(min-width: 961px)').matches)
-  if (!wide || !photo) return null
-  const { id, zoom, focus } = photo
-  const src = (w) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&h=${w}&q=70${zoom ? `&crop=focalpoint&fp-x=${zoom[0]}&fp-y=${zoom[1]}&fp-z=${zoom[2]}` : ''}`
-  return <img className="hp-photo" alt="" src={src(900)} srcSet={`${src(600)} 600w, ${src(1000)} 1000w`} sizes="460px" style={{ objectPosition: focus }} />
 }
 
 export function OurServices({ site }) {
