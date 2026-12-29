@@ -16,7 +16,7 @@ export function startApp() {
   // iPhone: draw up to the edges (app.css keeps the notch and the home bar free). Android does this by itself.
   if (ios) document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=device-width, initial-scale=1, viewport-fit=cover')
   if (!navigator.share && plugin('Share')) navigator.share = (what) => plugin('Share').share(what)
-  if (!ios) plugin('App')?.addListener('backButton', ({ canGoBack }) => goBack(canGoBack))
+  if (!ios) plugin('App')?.addListener('backButton', goBack)
   document.addEventListener('click', openInside)
 
   let hiddenAt = 0
@@ -33,15 +33,16 @@ export function startApp() {
 const topBox = () => document.querySelector('.app-photo') || document.querySelector('.modal-back') || document.querySelector('.bp-back')
 
 // Android's back button: close what is open, else go one page back, else leave the app (it stays in the background).
-function goBack(canGoBack) {
+function goBack() {
   const box = topBox()
   if (box?.classList.contains('app-photo')) box.remove()
   else if (box) {
     const back = box.classList.contains('bp-back') && box.querySelector('[aria-label="Back"]')
     if (back) back.click()
     else window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-  } else if (window.location.pathname === '/' || !canGoBack) plugin('App').minimizeApp()
-  else window.history.back()
+  } else if (window.location.pathname === '/') plugin('App').minimizeApp()
+  else if (window.history.state?.idx > 0) window.history.back()   // idx: how many of our pages came before (react-router)
+  else window.location.assign('/')
 }
 
 // Links that open a new tab in a browser. An app has no tabs, so our own pages open in a sheet over the app and photos
