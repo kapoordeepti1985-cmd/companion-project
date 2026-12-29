@@ -31,7 +31,13 @@ AI_PROVIDER=off
 ENV
 dc() { docker compose --env-file .env -f deploy/docker-compose.yml -f deploy/server/docker-compose.server.yml "$@"; }
 trap 'code=$?; [ $code = 0 ] || dc logs --tail 60; dc down -v -t 2 >/dev/null 2>&1; rm -f .env; exit $code' EXIT
-dc up -d --no-build --wait --wait-timeout 240
+# GitHub's fresh machines sometimes still use port 443 for a moment: say who has it, and wait until it is free
+for n in $(seq 30); do
+  busy=$(sudo ss -Hltnp '( sport = :443 or sport = :80 )' 2>/dev/null || true)
+  [ -z "$busy" ] && break
+  echo "Waiting for ports 80 and 443: $busy"; sleep 3
+done
+dc up -d --no-build --wait --wait-timeout 240 || { sudo ss -Hltnp; sleep 15; dc up -d --no-build --wait --wait-timeout 240; }
 get() { curl -fsSk --retry 10 --retry-delay 1 --retry-all-errors --max-time 10 -H 'X-Requested-With: fetch' "https://localhost$1"; }
 get / | grep -q '<div id="root">' || { echo "The homepage is not right"; exit 1; }
 js=$(get / | grep -o '/assets/[^"]*\.js' | head -1)
