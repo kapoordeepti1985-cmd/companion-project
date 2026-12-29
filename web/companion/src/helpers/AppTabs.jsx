@@ -4,10 +4,11 @@ import { useAuth } from '@shared/auth.jsx'
 import { inApp } from '@shared/native.js'
 import { Icon } from './icons.jsx'
 
+// seeker: the same five as the account menu (customerLinks in App.jsx); where that menu shows, app.css hides these
 const TABS = {
-  visitor: [['/', 'Home', 'house'], ['/our-services', 'Services', 'blocks'], ['/book', 'Book', 'calendar-days'], ['/signin', 'Sign in', 'user-check']],
-  seeker: [['/', 'Home', 'house'], ['/book', 'Book', 'calendar-days'], ['/my-tasks', 'Bookings', 'package-open'], ['/chats', 'Chats', 'message'], ['/profile', 'Profile', 'user-check']],
-  companion: [['/', 'Jobs', 'house'], ['/my-jobs', 'My jobs', 'calendar-days'], ['/chats', 'Chats', 'message'], ['/profile', 'Profile', 'user-check']],
+  visitor: [['/', 'Home', 'house'], ['/our-services', 'Services', 'blocks'], ['/book', 'Book', 'calendar-days'], ['/signin', 'Sign in', 'user']],
+  seeker: [['/', 'Dashboard', 'house'], ['/my-tasks', 'My bookings', 'calendar-days'], ['/payments', 'Payments', 'receipt-indian-rupee'], ['/ratings', 'Ratings', 'star'], ['/profile', 'My profile', 'user']],
+  companion: [['/', 'Jobs', 'house'], ['/my-jobs', 'My jobs', 'calendar-days'], ['/ratings', 'Ratings', 'star'], ['/chats', 'Chats', 'message-circle'], ['/profile', 'Profile', 'user']],
 }
 
 export default function AppTabs() {

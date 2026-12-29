@@ -1,6 +1,7 @@
 /* Only inside the Android and iPhone app (native.js sets the class "app"). */
 .app { --app-top: env(safe-area-inset-top, 0px); --app-bottom: env(safe-area-inset-bottom, 0px); --app-tabs: 0px; -webkit-tap-highlight-color: transparent; }
-.app:has(.app-tabs) { --app-tabs: 62px; }
+.app:has(.app-tabs):not(:has(.side)) { --app-tabs: 62px; }
+.app:has(.side) .app-tabs { display: none; }   /* a customer's account has its own (Shell.jsx) */
 .app body { padding-top: var(--app-top); padding-bottom: calc(var(--app-tabs) + var(--app-bottom)); overscroll-behavior-y: none; }
 .app body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--app-top); background: var(--card, #fff); z-index: 90; }   /* behind the clock and battery */
 .app .lp-nav { top: var(--app-top); }
@@ -11,18 +12,17 @@
 
 /* the buttons at the bottom of the screen */
 .app-tabs { position: fixed; inset: auto 0 0; z-index: 45; display: flex; height: calc(62px + var(--app-bottom)); padding-bottom: var(--app-bottom); background: var(--card, #fff); border-top: 1px solid var(--line); }
-.app-tabs a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; color: var(--muted); font-size: .78rem; font-weight: 600; text-decoration: none; }
+.app-tabs a { flex: 1; text-align: center; line-height: 1.1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; color: var(--muted); font-size: .78rem; font-weight: 600; text-decoration: none; }
 .app-tabs a.active { color: var(--brand); }
 .app-tabs svg { width: 24px; height: 24px; }
 /* the keyboard is up: no room for the buttons */
-.app:has(input:not([type=checkbox], [type=radio], [type=range], [type=file]):focus, textarea:focus) .app-tabs { display: none; }
+.app:has(input:not([type=checkbox], [type=radio], [type=range], [type=file]):focus, textarea:focus) :is(.app-tabs, .side) { display: none; }
 
-/* signed in: the links that are at the bottom are not repeated at the top */
-.app:has(.app-tabs) .top nav a:is([href="/"], [href="/my-tasks"], [href="/my-jobs"], [href="/chats"], [href="/profile"]) { display: none; }
+/* a helper: the links that are at the bottom are not repeated at the top */
+.app .top nav a:is([href="/"], [href="/my-tasks"], [href="/my-jobs"], [href="/payments"], [href="/ratings"], [href="/profile"]), .app:has(.app-tabs a[href="/chats"]) .top nav a[href="/chats"] { display: none; }
 .app .top { gap: .6rem; }
 .app .top nav { order: 9; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .app .top nav a { white-space: nowrap; }
-.app .top nav:not(:has(a:not([href="/"], [href="/my-tasks"], [href="/my-jobs"], [href="/chats"], [href="/profile"]))) { display: none; }
 
 .app-photo { position: fixed; inset: 0; z-index: 95; padding: 0; border: 0; border-radius: 0; background: rgba(0, 0, 0, .92); display: grid; place-items: center; }
 .app-photo img { max-width: 100%; max-height: 100%; object-fit: contain; }
