@@ -51,9 +51,14 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           img="system-images;android-36;google_apis;x86_64"
           (yes || true) | sdkmanager "$img" emulator > /dev/null
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd" && mkdir -p "$ANDROID_AVD_HOME"   # the two tools look in different folders otherwise
           echo no | avdmanager create avd -n phone -k "$img" -d pixel_7
           nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
-          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          for i in $(seq 100); do
+            [ "$(adb shell getprop sys.boot_completed 2>/dev/null)" = 1 ] && break
+            kill -0 $! && [ $i -lt 100 ] || { tail -40 emulator.log; echo "The emulator did not start"; exit 1; }
+            sleep 3
+          done
           adb install -r app/android/app/build/outputs/apk/debug/app-debug.apk
           node app/test/drive.mjs android
       - uses: actions/upload-artifact@v5

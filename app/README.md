@@ -1,0 +1,42 @@
+# The Saathi app (Android and iPhone)
+
+One app project for both phones, made with [Capacitor](https://capacitorjs.com). The app shows the live website, https://mera-saathi.com, so:
+
+* **A change to the website is in both apps as soon as it is live.** There is nothing to build and no store to wait for.
+* Only a change in this folder (icon, name, permissions, a new phone feature) needs a new version in both stores.
+
+What is different inside the app is in `web/shared/native.js` and `web/shared/app.css` (Android's back button, sharing, photos full screen, the notch) and `web/companion/src/helpers/AppTabs.jsx` (the buttons at the bottom). When a page's address changes, change it in `AppTabs.jsx` and `app.css` too.
+
+| File | What it is |
+|---|---|
+| `capacitor.config.json` | name, app id (`com.merasaathi.app`, can never change once the app is in a store), website address |
+| `www/offline.html` | shown when there is no connection |
+| `android/`, `ios/` | the two phone projects |
+| `icons/make.mjs` | draws every icon from the website's logo: `npm run icons` |
+| `test/drive.mjs` | uses the app on an emulator and takes pictures |
+
+## Builds
+
+GitHub builds and tries both apps when something here changes (`.github/workflows/app.yml`; also Actions → Phone app → Run workflow). Under the finished run:
+
+* `android-app` → `saathi-test.apk`: "Saathi Test", to install on any Android phone. It sits next to the real app. Its key is public, so never send customers this one.
+* `android-app` → `saathi-play-store.aab`: the file for the Play Store, only when the store key is set (below).
+* `android-pictures`, `iphone-pictures`: what the phones showed.
+
+Building by hand needs Node 22+, Java 21 and the Android SDK (or a Mac with Xcode 26): `npm ci && npx cap sync`, then `cd android && ./gradlew assembleDebug`, or open `ios/App/App.xcodeproj`. Capacitor 9 needs Xcode 27, which GitHub's Macs don't have yet; that is why this is version 8 (supported until May 2027).
+
+## The Android store key
+
+Made once and kept outside this public repository:
+
+```bash
+keytool -genkeypair -keystore saathi-store.jks -alias saathi -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Saathi"
+```
+
+GitHub → Settings → Secrets and variables → Actions: `ANDROID_KEYSTORE_B64` (`base64 -w0 saathi-store.jks`) and `ANDROID_KEYSTORE_PASSWORD`. Keep a copy of the file and the password somewhere safe.
+
+## Still to do before the stores
+
+* Payments: Razorpay's own phone kit instead of its web page. Razorpay doesn't recommend the web page inside an app: bank pages that open in a new window can fail there. Needs the Razorpay test keys.
+* Notifications on the phone: needs a Firebase project, and the Apple account for iPhone.
+* iPhone: signing and uploading, once the Apple Developer account exists.
