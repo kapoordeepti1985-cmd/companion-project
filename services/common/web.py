@@ -138,8 +138,9 @@ def create_app(name: str) -> FastAPI:
     )
 
     if name in ("profile-service", "auth-service"):
-        from . import error_api
+        from . import error_api, me_api   # both services answer these, so they work while one of the two is down
         app.include_router(error_api.router)
+        app.include_router(me_api.router)
 
     @app.on_event("startup")
     def _watch():

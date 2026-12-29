@@ -253,6 +253,14 @@ chat, and the Booking button in it opens their latest booking. Chats from older 
 merged automatically when the chat service starts (`python -m chat_service.merge_pairs` does it by hand; run it
 once on a live server). The bell at the top shows new replies and updates, also live while the page is open.
 
+## Services that stand on their own
+
+Seven services, each its own container on its own port (8001 to 8007). When one stops, the others go on; its own pages say
+"This part of our website isn't answering right now". A crashed service is back in seconds, one that hangs is restarted after
+about two minutes (`services/common/healthcheck.py`). Each service watches the next one and writes in the error log when it
+stops and when it is back (`services/common/watch.py`). A service that is down is not asked again and again by the others
+(`services/common/internal.py`). All seven share one database and one server: those two are not doubled.
+
 ## Logs and the error log
 
 The seven services talk to each other over REST (HTTP and JSON, `services/common/internal.py`), and every request keeps

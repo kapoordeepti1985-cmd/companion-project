@@ -15,6 +15,7 @@ from common import audit, crypto, features, internal, jobs, mailer, phones, pinc
 from common.config import settings
 from common.security import (REFRESH_COOKIE, CurrentUser, clear_auth_cookies, current_user, require_admin, set_auth_cookies, decode, hash_password, check_password, hash_secret, make_access_token,
                              make_signup_token, new_otp, new_refresh_token, require_internal)
+from common.me_api import public_user as _public_user
 from common.store import get_store
 from common.web import age_on, client_ip, create_app, jsonable, new_id, now
 
@@ -117,15 +118,6 @@ def _issue(user: dict, response: Response) -> dict:
     out = {"user": _public_user(user, admin)}
     if settings.tokens_in_body:  # tests and non-browser clients only; browsers use the cookies
         out.update(access_token=access, refresh_token=refresh)
-    return out
-
-
-def _public_user(u: dict, admin: bool = False) -> dict:
-    out = jsonable(u, drop=("password_hash",))
-    out["has_password"] = bool(u.get("password_hash"))
-    out["address_line"] = crypto.decrypt(u.get("address_line"))
-    out["phone"] = crypto.decrypt(u.get("phone"))
-    out["admin"] = admin
     return out
 
 
@@ -340,14 +332,6 @@ def logout(request: Request, response: Response, body: RefreshIn | None = None):
         get_store().delete("sessions", {"refresh_hash": hash_secret(token)})
     clear_auth_cookies(response)
     return {"ok": True}
-
-
-@app.get("/auth/me")
-def me(user: CurrentUser = Depends(current_user)):
-    u = get_store().get("users", {"user_id": user.user_id})
-    if not u:
-        raise HTTPException(404, "Account not found")
-    return _public_user(u, user.admin)
 
 
 def _signups_are_test(app_name: str) -> bool:

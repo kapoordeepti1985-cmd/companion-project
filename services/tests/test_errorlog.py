@@ -156,3 +156,11 @@ def test_each_service_notices_when_the_next_one_stops(clients, monkeypatch):
     texts = [r["message"] for r in _rows(clients, admin, "payment-service")]
     assert sum(t.startswith("payment-service is down") for t in texts) == 1
     assert sum(t.startswith("payment-service is answering again") for t in texts) == 1
+
+
+def test_people_stay_signed_in_while_the_sign_in_service_is_down(clients):
+    user = sign_up(clients, "companion", "errs@test.in", "seeker", "Errs")
+    a, p = clients["auth_service"], clients["profile_service"]
+    assert p.get("/auth/me", headers=H(user)).json() == a.get("/auth/me", headers=H(user)).json()   # profile-service answers the same
+    assert "password_hash" not in p.get("/auth/me", headers=H(user)).json()
+    assert p.get("/auth/me").status_code == 401
