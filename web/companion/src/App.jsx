@@ -197,6 +197,7 @@ function Gate() {
 const customerLinks = (user) => [
   ['/', 'Dashboard', 'house'], ['/my-tasks', 'My bookings', 'calendar-days'], ['/payments', 'Payments', 'receipt-indian-rupee'],
   ['/ratings', 'Ratings', 'star'], ['/profile', 'My profile', 'user'], ['/chats', 'Chats', 'message-circle'],
+  ...(feature('helper_browse') ? [['/browse-helpers', 'Browse helpers', 'users']] : []),
   ...(payOnline() ? [['/wallet', 'Wallet', 'wallet']] : []),
   ...(feature('helper_signup') ? [['/helper-profile', 'Work with us', 'briefcase']] : []),
   ['/contact', 'Support', 'headset'],
