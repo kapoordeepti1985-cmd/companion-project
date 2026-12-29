@@ -407,3 +407,29 @@ input[readonly] { background: #f7f6fa; color: var(--muted); }
 .support-menu { background: #fff; color: #0f172a; border-radius: 14px; padding: .9rem; width: 250px; box-shadow: 0 16px 40px rgba(15,23,42,.2); display: flex; flex-direction: column; gap: .45rem; }
 .support-link { display: block; text-align: center; padding: .55rem; border-radius: 10px; font-weight: 700; color: #fff; text-decoration: none; }
 .support-wa { background: #25d366; } .support-tg { background: #229ed9; }
+
+/* Shell with a menu on the left (Shell.jsx, side): the customer's account */
+.companion .shell { max-width: 1080px; }
+.companion .shell:has(.admin-layout) { max-width: 1320px; }
+.companion .shell.with-side { max-width: 1220px; }
+.side-body { display: grid; grid-template-columns: 226px minmax(0, 1fr); gap: 1.6rem; align-items: start; }
+.side { position: sticky; top: 1rem; display: grid; gap: .2rem; padding: .8rem; border-radius: 18px; background: var(--navy, var(--brand)); }
+.side :is(a, button) { display: flex; align-items: center; gap: .8rem; min-height: 46px; padding: 0 .9rem; border: 0; border-radius: 11px; background: none; color: #dfe7fb; font: inherit; font-weight: 600; text-align: left; text-decoration: none; cursor: pointer; }
+.side :is(a, button):hover { background: rgba(255, 255, 255, .1); color: #fff; }
+.side a.active { background: var(--brand); color: #fff; }
+.side :is(a, button):focus-visible { outline: 3px solid #ffb35c; outline-offset: 1px; }
+.side svg { flex: none; width: 1.3rem; height: 1.3rem; }
+.side .badge { background: #fff; color: var(--navy); }
+.side button { margin-top: .4rem; border-top: 1px solid rgba(255, 255, 255, .18); border-radius: 0 0 11px 11px; }
+.with-side .top-out { display: none; }
+@media (max-width: 860px) {
+  .side-body { display: block; }
+  .side { position: fixed; z-index: 30; inset: auto 0 0; top: auto; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; padding: .3rem .3rem calc(.3rem + env(safe-area-inset-bottom)); border-radius: 0; background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px -16px rgba(11, 21, 80, .5); }
+  .side a { flex-direction: column; justify-content: center; gap: .15rem; min-height: 54px; padding: 0 .1rem; color: var(--muted); font-size: .74rem; text-align: center; line-height: 1.1; }
+  .side a:hover { background: none; color: var(--brand); }
+  .side a.active { background: none; color: var(--brand); }
+  .side :is(a:nth-child(n + 6), button) { display: none; }
+  .with-side { padding-bottom: 8rem; }
+  .with-side .top-out { display: inline-block; }
+  .with-side .support-fab, .with-side .shell-toast { bottom: calc(4.9rem + env(safe-area-inset-bottom)) !important; }
+}

@@ -159,6 +159,7 @@ export function helperLegal(legal, online) {
       ['SOS', 'Pressing SOS sends an alert to the people on the visit, the family following it and our team, with your position if you allow it.'],
       ['Background checks on helpers', 'For helpers, we record which checks our team did, the result, the date and how long it counts. Customers see the checks a helper passed.'],
       ['ID, PAN and bank details of helpers', 'To check who a helper is and to pay them, we ask helpers who agree for the last 4 digits and a photo of their Aadhaar with the first 8 digits covered (or another government ID), their PAN with a photo, and a bank account in the same name. We never ask for or keep the full Aadhaar number. The photos, PAN and account number are stored encrypted. Only our team can open them, and each look is recorded. Bank details go to our payment partner to send the money. Photos we refuse are deleted at once, and everything is deleted when the account is deleted for good.'],
+      ['Ratings', 'After a job, the customer can rate the helper, and other customers see that rating. The helper can rate the customer too: helpers see only the average, before they accept a job, and our team sees each rating with its note. These are deleted when the customer\'s account is deleted for good.'],
       ['Phone numbers and addresses in bookings', 'Once a helper accepts your booking, they see your address and phone number and you see theirs, so you can reach each other. Before that, helpers see only your area.'],
     ]),
     terms: online ? {

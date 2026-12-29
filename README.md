@@ -12,7 +12,7 @@ The names Spark and Saathi are placeholders. Change them in `web/dating/index.ht
 ## Layout
 
 ```
-db/schema.cql              the table list (117 tables); db/postgres-schema.sql is the PostgreSQL it becomes
+db/schema.cql              the table list (119 tables); db/postgres-schema.sql is the PostgreSQL it becomes
 services/                  Python microservices (FastAPI), one folder each
   common/                  settings, database layer, tokens, helpers shared by all services
   auth_service/     :8001  email code sign-in, sign-up (18+ check), tokens, delete account
