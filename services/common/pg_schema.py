@@ -178,6 +178,8 @@ FOREIGN_KEYS = [
     ("task_assignments", ("helper_id",), *U, "RESTRICT"),
     ("assignments_by_helper", ("task_id",), "tasks", ("task_id",), "CASCADE"),
     ("task_reviews", ("task_id",), "tasks", ("task_id",), "CASCADE"),
+    ("customer_ratings", ("customer_id",), *U, "CASCADE"),
+    ("customer_ratings", ("task_id",), "tasks", ("task_id",), "CASCADE"),
     ("favorites", ("companion_id",), *U, "CASCADE"),
     # AI Saathi
     ("ai_settings", ("updated_by",), *U, "SET NULL"),
@@ -232,6 +234,7 @@ CHECKS = [
     ("tasks", "tasks_pay_mode_ck", "pay_mode IS NULL OR pay_mode IN ('wallet','direct')"),
     ("task_assignments", "task_assignments_ck", "status IN ('assigned','started','finished','paid','left')"),
     ("task_reviews", "task_reviews_ck", "rating BETWEEN 1 AND 5"),
+    ("customer_ratings", "customer_ratings_ck", "rating BETWEEN 1 AND 5"),
     ("helper_checks", "helper_checks_ck", "status IN ('passed','failed','pending') AND kind IN ('id','address','police','references')"),
     ("helper_kyc", "helper_kyc_ck", "status IN ('submitted','approved','rejected') AND id_type IN ('aadhaar','voter_id','driving_licence','passport') AND length(id_last4) = 4"),
     ("care_plans", "care_plans_ck", "visit_paise > 0 AND status IN ('asked','active','paused','declined','ended')"),

@@ -2079,6 +2079,21 @@ ALTER TABLE task_reviews ADD COLUMN IF NOT EXISTS body text;
 ALTER TABLE task_reviews ADD COLUMN IF NOT EXISTS created_at timestamptz;
 ALTER TABLE task_reviews ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
+CREATE TABLE IF NOT EXISTS customer_ratings (
+  customer_id uuid NOT NULL,
+  task_id uuid NOT NULL,
+  helper_id uuid NOT NULL,
+  rating integer,
+  body text,
+  created_at timestamptz,
+  _expires_at timestamptz,
+  CONSTRAINT customer_ratings_pkey PRIMARY KEY (customer_id, task_id, helper_id)
+);
+ALTER TABLE customer_ratings ADD COLUMN IF NOT EXISTS rating integer;
+ALTER TABLE customer_ratings ADD COLUMN IF NOT EXISTS body text;
+ALTER TABLE customer_ratings ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE customer_ratings ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
 CREATE TABLE IF NOT EXISTS sites (
   site_key text NOT NULL,
   label text,
@@ -2569,6 +2584,10 @@ DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_assig
 CREATE INDEX IF NOT EXISTS fk_assignments_by_helper_task_id_idx ON assignments_by_helper (task_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_task_reviews_task_id') THEN ALTER TABLE task_reviews ADD CONSTRAINT fk_task_reviews_task_id FOREIGN KEY (task_id) REFERENCES tasks (task_id) ON DELETE CASCADE; END IF; END $$;
 CREATE INDEX IF NOT EXISTS fk_task_reviews_task_id_idx ON task_reviews (task_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_customer_ratings_customer_id') THEN ALTER TABLE customer_ratings ADD CONSTRAINT fk_customer_ratings_customer_id FOREIGN KEY (customer_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_customer_ratings_customer_id_idx ON customer_ratings (customer_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_customer_ratings_task_id') THEN ALTER TABLE customer_ratings ADD CONSTRAINT fk_customer_ratings_task_id FOREIGN KEY (task_id) REFERENCES tasks (task_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_customer_ratings_task_id_idx ON customer_ratings (task_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_favorites_companion_id') THEN ALTER TABLE favorites ADD CONSTRAINT fk_favorites_companion_id FOREIGN KEY (companion_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
 CREATE INDEX IF NOT EXISTS fk_favorites_companion_id_idx ON favorites (companion_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_ai_settings_updated_by') THEN ALTER TABLE ai_settings ADD CONSTRAINT fk_ai_settings_updated_by FOREIGN KEY (updated_by) REFERENCES users (user_id) ON DELETE SET NULL; END IF; END $$;
@@ -2625,6 +2644,7 @@ DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tasks_ck
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tasks_pay_mode_ck') THEN ALTER TABLE tasks ADD CONSTRAINT tasks_pay_mode_ck CHECK (pay_mode IS NULL OR pay_mode IN ('wallet','direct')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'task_assignments_ck') THEN ALTER TABLE task_assignments ADD CONSTRAINT task_assignments_ck CHECK (status IN ('assigned','started','finished','paid','left')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'task_reviews_ck') THEN ALTER TABLE task_reviews ADD CONSTRAINT task_reviews_ck CHECK (rating BETWEEN 1 AND 5); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'customer_ratings_ck') THEN ALTER TABLE customer_ratings ADD CONSTRAINT customer_ratings_ck CHECK (rating BETWEEN 1 AND 5); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'helper_checks_ck') THEN ALTER TABLE helper_checks ADD CONSTRAINT helper_checks_ck CHECK (status IN ('passed','failed','pending') AND kind IN ('id','address','police','references')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'helper_kyc_ck') THEN ALTER TABLE helper_kyc ADD CONSTRAINT helper_kyc_ck CHECK (status IN ('submitted','approved','rejected') AND id_type IN ('aadhaar','voter_id','driving_licence','passport') AND length(id_last4) = 4); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'care_plans_ck') THEN ALTER TABLE care_plans ADD CONSTRAINT care_plans_ck CHECK (visit_paise > 0 AND status IN ('asked','active','paused','declined','ended')); END IF; END $$;

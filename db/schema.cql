@@ -1294,6 +1294,16 @@ CREATE TABLE IF NOT EXISTS task_reviews (
   PRIMARY KEY (task_id, helper_id)
 );
 
+CREATE TABLE IF NOT EXISTS customer_ratings (      -- helpers rate the customer after a job; only helpers (the average) and admins see it
+  customer_id  uuid,
+  task_id      uuid,
+  helper_id    uuid,
+  rating       int,
+  body         text,      -- for admins only
+  created_at   timestamp,
+  PRIMARY KEY (customer_id, task_id, helper_id)
+);
+
 CREATE TABLE IF NOT EXISTS sites (                 -- Admin → Websites: each brand's website, with its own database and look
   site_key      text PRIMARY KEY,   -- 'main' = the first website (this database); others e.g. 'petcare'
   label         text,               -- the brand name shown in Admin

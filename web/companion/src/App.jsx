@@ -28,9 +28,10 @@ import { Err, useAction, useLoad } from '@shared/ui.jsx'
 import { BecomeHelper, ForBusiness, HelperHome, OurServices } from './helpers/HelperSite.jsx'
 import BrowseHelpers from './helpers/Browse.jsx'
 import { BookPopupProvider, OpenBooking } from './helpers/BookPopup.jsx'
-import { BookHome, MyTasks, TaskDetail } from './helpers/Customer.jsx'
+import { TaskDetail } from './helpers/Customer.jsx'
+import { CustomerHome, CustomerProfile, CustomerRatings, MyTasks, Payments } from './helpers/Account.jsx'
 import { FamilyPage, JoinFamily, RegularVisits } from './helpers/Care.jsx'
-import { HelperProfile, JobDetail, Jobs, MyJobs, StartWorking } from './helpers/Helper.jsx'
+import { HelperProfile, HelperRatings, JobDetail, Jobs, MyJobs, StartWorking } from './helpers/Helper.jsx'
 import { FeaturesTab, HelpersTab, ServicesTab, TasksTab } from './helpers/AdminHelpers.jsx'
 import { SitesTab, SiteSwitcher } from './helpers/AdminSites.jsx'
 import { TestSiteBar } from './helpers/TestSiteBar.jsx'
@@ -192,17 +193,27 @@ function Gate() {
   )
 }
 
+// A signed-in customer's menu. On a phone the first five are the bar at the bottom; the dashboard links to the rest.
+const customerLinks = (user) => [
+  ['/', 'Dashboard', 'house'], ['/my-tasks', 'My bookings', 'calendar-days'], ['/payments', 'Payments', 'receipt-indian-rupee'],
+  ['/ratings', 'Ratings', 'star'], ['/profile', 'My profile', 'user'], ['/chats', 'Chats', 'message-circle'],
+  ...(payOnline() ? [['/wallet', 'Wallet', 'wallet']] : []),
+  ...(feature('helper_signup') ? [['/helper-profile', 'Work with us', 'briefcase']] : []),
+  ['/contact', 'Support', 'headset'],
+  ...(user.admin ? [['/admin', 'Admin', 'shield-check']] : []),
+]
+
 // The signed-in app when the helper marketplace is on. The old companion pages stay in the code and come back
 // when their switches are on in Admin → Features.
 function MarketplaceApp({ user, isHelper }) {
-  const links = isHelper
-    ? [['/', 'Tasks near me'], ['/my-jobs', 'My jobs'], ...(isOn('visit_plans') ? [['/regular-visits', 'Regular visits']] : []), ['/chats', 'Chats'], ...(payOnline() ? [['/wallet', 'Earnings']] : []), ['/helper-profile', 'Helper profile'], ['/profile', 'Profile']]
-    : [['/', 'Book help'], ['/my-tasks', 'My bookings'], ['/chats', 'Chats'], ...(payOnline() ? [['/wallet', 'Wallet']] : []), ['/profile', 'Profile'], ...(feature('helper_signup') ? [['/helper-profile', 'Work with us']] : [])]
+  const { pathname } = useLocation()
+  const links = [['/', 'Tasks near me'], ['/my-jobs', 'My jobs'], ['/ratings', 'Ratings'], ...(isOn('visit_plans') ? [['/regular-visits', 'Regular visits']] : []), ['/chats', 'Chats'], ...(payOnline() ? [['/wallet', 'Earnings']] : []), ['/helper-profile', 'Helper profile'], ['/profile', 'Profile']]
+  const side = !isHelper && !pathname.startsWith('/admin') && customerLinks(user).map(([to, label, icon]) => [to, label, <Icon key={to} name={icon} />])
   const old = (key, el) => (isOn(key) ? el : <Navigate to="/" replace />)
   return (
-    <Shell title={site.brand} links={links}>
+    <Shell title={site.brand} links={isHelper ? links : customerLinks({}).filter(([to]) => to !== '/contact')} side={side} sideOut={<Icon name="log-out" />}>
       <Routes>
-        <Route path="/" element={isHelper ? <Jobs /> : <BookHome />} />
+        <Route path="/" element={isHelper ? <Jobs /> : <CustomerHome more={customerLinks(user).slice(5)} />} />
         {!isHelper && ['/book', '/book/:slug'].map((p) => <Route key={p} path={p} element={<OpenPopup />} />)}
         {!isHelper && <Route path="/my-tasks" element={<MyTasks />} />}
         {!isHelper && <Route path="/my-tasks/:id" element={<TaskDetail />} />}
@@ -215,9 +226,11 @@ function MarketplaceApp({ user, isHelper }) {
         {!isHelper && <Route path="/helper-profile" element={<StartWorking />} />}
         <Route path="/chats" element={<BookingChats />} />
         <Route path="/chats/:id" element={<BookingChats />} />
-        <Route path="/profile" element={<ProfileEditor />} />
+        <Route path="/profile" element={isHelper || isOn('companion_listing') ? <ProfileEditor /> : <CustomerProfile />} />
+        <Route path="/ratings" element={isHelper ? <HelperRatings /> : <CustomerRatings />} />
         <Route path="/wallet" element={<Wallet />} />
-        <Route path="/transactions" element={<Transactions />} />
+        {!isHelper && <Route path="/payments" element={<Payments />} />}
+        <Route path="/transactions" element={isHelper ? <Transactions /> : <Payments />} />
         <Route path="/signin" element={<AfterSignIn />} />
         <Route path="/explore" element={old('companion_listing', <Explore />)} />
         <Route path="/c/:id" element={old('companion_listing', <CompanionDetail />)} />

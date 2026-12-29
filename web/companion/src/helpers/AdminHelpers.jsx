@@ -343,7 +343,8 @@ export function TasksTab() {
           <div className="stack">
             <p style={{ margin: 0 }}>{when(open.starts_at)} · {[open.address, open.area, open.city, open.pincode].filter(Boolean).join(', ')}</p>
             {open.details && <p style={{ margin: 0 }}>{open.details}</p>}
-            <p style={{ margin: 0 }}>Customer: {open.customer_name}{open.customer_phone && <> · <a href={`tel:${open.customer_phone}`}>{phoneText(open.customer_phone)}</a></>}</p>
+            <p style={{ margin: 0 }}>Customer: {open.customer_name}{open.customer_phone && <> · <a href={`tel:${open.customer_phone}`}>{phoneText(open.customer_phone)}</a></>}{open.customer_score?.ratings > 0 && ` · ⭐ ${open.customer_score.rating} from helpers (${open.customer_score.ratings})`}</p>
+            {open.helpers.filter((h) => h.rated_customer).map((h) => <p key={h.helper_id} className="small muted" style={{ margin: 0 }}>{h.name} rated the customer {h.rated_customer} ★{h.rated_customer_note && `: “${h.rated_customer_note}”`}</p>)}
             {open.helpers.filter((h) => h.phone).map((h) => <p key={h.helper_id} style={{ margin: 0 }}>{h.name}: <a href={`tel:${h.phone}`}>{phoneText(h.phone)}</a></p>)}
             <Alerts list={open.alerts} />
             <VisitFor p={open.visit_for} />

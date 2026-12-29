@@ -13,9 +13,10 @@ import { PhotoChoice } from './Browse.jsx'
 import { Alerts, partOn, PhotoUpload, PlanRequests, SosButton, WellbeingForm } from './Care.jsx'
 import { SERVICE_ICONS } from './icons.jsx'
 import { KycCards, KycReminder } from './Kyc.jsx'
-import { CallLink, PhoneField, savePhone, Status, VisitFor } from './Customer.jsx'
+import { CallLink, PhoneField, savePhone, StarForm, Stars, Status, VisitFor } from './Customer.jsx'
 import { HelperMoney } from '../Wallet.jsx'
 import './helpers.css'
+import './account.css'
 
 const HELPER_STATUS = {
   pending: 'Waiting for approval. Our team checks your details and may call you; then you can take tasks.',
@@ -53,6 +54,7 @@ export function Jobs() {
           {t.for_me && <span><span className="tk-status">Asked for you</span> <span className="small muted">Answer by {when(t.respond_by)}</span></span>}
           <div className="spread"><b>{SERVICE_ICONS[t.service_slug]} {t.service_name}</b><b className="ok">You earn {rupees(t.my_share_paise)}</b></div>
           <div className="small muted">{when(t.starts_at)}{t.hours ? ` · ${t.hours} h` : t.duration_minutes ? ` · ${howLong(t.duration_minutes)}` : ''} · {t.area || ''} {t.city} {t.pincode}{t.kind === 'shift' ? ` · ${t.slots_left} of ${t.helpers_needed} places left` : ''}</div>
+          <CustomerScore s={t.customer_score} />
           {t.pay_mode !== 'direct' && <div className="small ok">✓ The customer has already paid</div>}
           {t.details && <p style={{ margin: 0 }}>{t.details}</p>}
           <div className="row">
@@ -106,6 +108,7 @@ export function JobDetail() {
         {t.details && <p style={{ margin: 0 }}>{t.details}</p>}
         <b className="ok">{direct ? `The customer pays you ${rupees(t.my_share_paise)} after the job` : `You earn ${rupees(t.my_share_paise)}`}</b>
         {!direct && ['assigned', 'started', 'finished'].includes(st) && ['open', 'assigned', 'in_progress', 'done', 'disputed'].includes(t.status) && <p className="small" style={{ margin: 0 }}>{t.status === 'disputed' ? '🔒 The customer reported a problem, so your pay is on hold. Our team will contact you.' : <>✓ <b>The customer has paid and the booking is confirmed.</b> 🔒 Your {rupees(t.my_share_paise)} is locked in <Link to="/wallet">your wallet</Link> until the job is done and you enter their happy code.</>}</p>}
+        <CustomerScore s={t.customer_score} />
         {t.customer_phone && <CallLink name={t.customer_name || 'the customer'} phone={t.customer_phone} />}
       </div>
       <Alerts list={t.alerts} />
@@ -145,8 +148,50 @@ export function JobDetail() {
       )}
       {st === 'paid' && direct && <div className="card"><b className="ok">Job completed.</b> <span className="muted">The customer pays you {rupees(t.my_share_paise)} directly.</span></div>}
       {st === 'paid' && !direct && <div className="card"><b className="ok">🔓 {rupees(t.my_share_paise)} is unlocked in your wallet.</b> <Link to="/wallet">Withdraw it to your bank →</Link></div>}
+      {t.status === 'completed' && st && <div className="card">{t.customer_rated ? <>You gave {t.customer_name || 'the customer'} <Stars n={t.customer_rated} /></> : <RateCustomer taskId={id} name={t.customer_name || 'the customer'} onDone={reload} />}</div>}
       <div className="row">{['assigned', 'started'].includes(st) && <SosButton taskId={id} onSent={reload} />}<Link to="/chats"><button className="ghost">Chat with the customer</button></Link></div>
       <Err>{act.error}</Err>
+    </div>
+  )
+}
+
+// other helpers' ratings of this customer; the customer never sees them
+function CustomerScore({ s }) {
+  if (!s?.ratings) return null
+  return <div className="small muted">Helpers gave this customer ⭐ {s.rating} ({s.ratings})</div>
+}
+
+function RateCustomer({ taskId, name, onDone }) {
+  return <StarForm title={`How was ${name} as a customer?`} hint="The customer doesn't see this. Helpers see only the stars; our team also reads your words."
+    onSend={async (rating, body) => { await post(`/tasks/${taskId}/rate-customer`, { rating, body }); onDone() }} />
+}
+
+// what customers said about me, and my ratings of them
+export function HelperRatings() {
+  const [d, err, reload] = useLoad(() => get('/tasks/jobs/ratings'))
+  if (err) return <Err>{err}</Err>
+  if (!d) return <Loading />
+  const todo = d.jobs.filter((j) => j.gave_rating == null)
+  const done = d.jobs.filter((j) => j.rating != null || j.gave_rating != null)
+  return (
+    <div className="stack">
+      <h1 style={{ margin: 0 }}>Ratings</h1>
+      <div className="card ac-score"><b>{d.rating ?? '–'}</b><span>{d.ratings ? <><Stars n={Math.round(d.rating)} /><br />Your rating, from {d.ratings} customer rating{d.ratings > 1 ? 's' : ''}. Customers see it when they choose a helper.</> : 'No ratings yet. Customers can rate you once a job is completed.'}</span></div>
+      {todo.length > 0 && <h2 className="ac-h2">Rate your customers</h2>}
+      {todo.map((j) => (
+        <div key={j.task_id} className="card stack">
+          <div className="small muted">{j.service_name} · {when(j.starts_at)}</div>
+          <RateCustomer taskId={j.task_id} name={j.customer_name} onDone={reload} />
+        </div>
+      ))}
+      {done.length > 0 && <h2 className="ac-h2">Your completed jobs</h2>}
+      {done.map((j) => (
+        <div key={j.task_id} className="card stack">
+          <div className="spread"><Link to={`/my-jobs/${j.task_id}`}><b>{j.service_name}</b></Link><span className="small muted">{when(j.starts_at)}</span></div>
+          <div>{j.rating != null ? <>{j.customer_name} gave you <Stars n={j.rating} /></> : <span className="muted">{j.customer_name} hasn't rated you yet.</span>}{j.review && <p style={{ margin: '.3rem 0 0' }}>“{j.review}”</p>}</div>
+          {j.gave_rating != null && <div className="small muted">You gave {j.customer_name} <Stars n={j.gave_rating} />{j.gave_note && ` “${j.gave_note}”`}</div>}
+        </div>
+      ))}
     </div>
   )
 }
