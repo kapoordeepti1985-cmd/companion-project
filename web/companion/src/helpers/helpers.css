@@ -104,7 +104,7 @@
 @media (max-width: 640px) {
   .tk-offer { grid-template-columns: auto repeat(3, minmax(0, 1fr)); padding: .75rem .8rem; }
   .tk-offer-name { grid-column: 2 / -1; }
-  .tk-offer-sum { text-align: left; font-size: .92rem; }
+  .tk-offer-sum { align-self: start; text-align: left; font-size: .92rem; }
   .tk-offer-sum:nth-child(3) { grid-column: 2; }
 }
 /* Admin → Services & prices */
