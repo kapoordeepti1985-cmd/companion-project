@@ -103,7 +103,7 @@ export default function BrowseHelpers({ site }) {
         <div className="bh-none" role="status">
           <Icon name="user-check" size={40} />
           <h2>{filtered ? 'No helper matches this yet' : 'Our first helpers are joining now'}</h2>
-          <p>{filtered ? 'Try another service or place. Or book, and we look for a helper near you.' : 'You can book already: we look for a helper near you and tell you as soon as one accepts.'}</p>
+          <p>{filtered ? 'Try another service or place. Or start a booking: it shows at once whether a helper near you is free.' : 'Start a booking with your pincode: it shows at once whether a helper near you is free.'}</p>
           <div className="lp-ctas">
             <Link to={service ? `/book/${service}` : '/book'} className="lp-btn">Book a helper</Link>
             {filtered ? <button type="button" className="lp-btn lp-btn-ghost" onClick={clear}>Show all helpers</button> : <Link to="/become-a-helper" className="lp-btn lp-btn-ghost">Become a helper</Link>}
