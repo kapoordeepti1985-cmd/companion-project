@@ -273,6 +273,9 @@ one id through all of them.
   Anything a service logs with `log.error` or `log.exception` gets here by itself (`services/common/errorlog.py`).
   The same background error is kept at most once a minute; errors from while the database was away are saved when it is back.
   Emails and long numbers (phone, Aadhaar, account) are taken out of the error texts. A crashed page shows "Something went wrong" with Reload instead of a blank screen.
+* **`/service-status`**: public and read-only, for a regular check from outside. Says which services run, and for the last
+  48 hours which types of errors there were, how often, and where in the code. Never the error text, who it happened to,
+  or ids: anyone can open this address, and error texts can quote what a person typed.
 * **Service logs**: every request is one line with its request id, user, path, status and time; refused requests
   also log the reason; calls between services, AI model failures and background clean-ups are logged too.
   `docker compose -f deploy/docker-compose.yml logs -f chat` (or auth, profile, match, booking, payment, ai, web).
