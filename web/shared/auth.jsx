@@ -50,6 +50,7 @@ export function EmailSignIn({ onNew, sentTo, onSent, intro, start, quick }) {
     e.preventDefault()
     run(async () => {
       const r = await post('/auth/otp/verify', { app, email: sent, code, ...(quick ? { adult: true } : {}) })
+      if (r.needs_signup && !onNew) throw new Error('The website is being updated. Please ask for a new code in a few minutes.')
       if (r.needs_signup) onNew(r.signup_token, sent); else setAuth(r)
     })
   }
