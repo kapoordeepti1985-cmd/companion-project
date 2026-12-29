@@ -3,6 +3,7 @@ import { adminApp, appName, authedObjectUrl, del, get, post, put, setAdminApp } 
 import { when } from './format.js'
 import { Err, Loading, Modal, useAction, useLoad } from './ui.jsx'
 import { PincodeInput } from './pincode.jsx'
+import Growth from './Growth.jsx'
 
 // Admin page: shows only to emails listed in ADMIN_EMAILS on the server.
 // Left panel with every admin page, grouped. Each item: [key, label, component, list endpoint for its waiting count].
@@ -12,6 +13,7 @@ export default function AdminPage({ groups = {}, UserExtra = null, top = null })
   if (other) { groups = {}; UserExtra = null; top = null }   // bookings, money and helpers belong to the main website
   const dating = other || appName() === 'dating'
   const sections = [
+    ...(dating ? [] : [['Results', [['growth', 'Growth', Growth]]]]),
     ['People', [['users', 'Users', () => <Users Extra={UserExtra} />],
       ['visits', 'Website visits', SiteVisitsAdmin],
       ['clicks', 'Profile views', ProfileClicksAdmin],

@@ -20,8 +20,10 @@ from common.security import CurrentUser, current_user, current_user_for_files, r
 from common.store import get_store
 from common.textsafety import mask_contacts
 from common.web import client_ip, create_app, jsonable, new_id, now
+from profile_service import growth
 
 app = create_app("profile-service")
+app.include_router(growth.router)
 
 # A starter list of Indian cities (approximate centres). Load the free GeoNames list for more.
 from common.cities import CITIES  # noqa: E402
@@ -1316,7 +1318,7 @@ def _client_ip(request: Request) -> str:
 
 
 VIEW_WINDOW_HOURS = 6      # one view per person (or address) per profile in this time
-VISIT_WINDOW_MINUTES = 30  # one visit per address per page in this time
+VISIT_WINDOW_MINUTES = 30  # one visit per browser and address per page in this time (many phones share one address)
 
 
 def _viewer_key(viewer, request: Request) -> str:
@@ -1466,7 +1468,7 @@ def record_site_visit(request: Request, body: SiteVisitIn | None = None):
         _ensure_clicks_table(s)
         with s.pool.connection() as c, c.transaction():
             if c.execute("""SELECT 1 FROM site_visits WHERE app = %s AND ip_address = %s AND path IS NOT DISTINCT FROM %s
-                            AND created_at > %s LIMIT 1""", (app_name, ip_addr, path, since)).fetchone():
+                            AND user_agent IS NOT DISTINCT FROM %s AND created_at > %s LIMIT 1""", (app_name, ip_addr, path, ua, since)).fetchone():
                 return {"recorded": False, "reason": "already counted"}   # reloads and scripts don't inflate visits
             c.execute(
                 """INSERT INTO site_visits (
@@ -1479,7 +1481,7 @@ def record_site_visit(request: Request, body: SiteVisitIn | None = None):
                  ua, device, browser, os_name, screen, viewport),
             )
     else:
-        if any(v["app"] == app_name and v["ip_address"] == ip_addr and v["path"] == path and v["created_at"] > since for v in _MEM_VISITS):
+        if any(v["app"] == app_name and v["ip_address"] == ip_addr and v["user_agent"] == ua and v["path"] == path and v["created_at"] > since for v in _MEM_VISITS):
             return {"recorded": False, "reason": "already counted"}
         _MEM_VISITS.append({
             "app": app_name,
