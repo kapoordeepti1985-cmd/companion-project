@@ -39,6 +39,26 @@
 @media (max-width: 640px) { .lp-signin { display: none; } .lp-links .lp-links-signin { display: block; } .lp-nav-in { gap: .5rem; } .lp-nav .lp-btn-sm { padding: .55rem .9rem; } }
 @media (max-width: 380px) { .lp-nav .lp-btn-sm { white-space: normal; font-size: .82rem; line-height: 1.15; text-align: center; } .lp-logo { font-size: 1.25rem; } }
 
+/* Saathi's own header and footer: like the chosen design (white, wide, a blue line under the page you are on) */
+.companion .lp-nav { background: rgba(255, 255, 255, .94); }
+.companion .lp-nav-in { max-width: 1420px; height: 76px; }
+.companion .lp-nav .lp-btn-sm { gap: .5rem; padding: .75rem 1.2rem; border-radius: 13px; }
+.companion .lp-links a { opacity: 1; font-weight: 600; }
+.companion .lp-signin { border: 0; background: none; padding: .45rem .3rem; }
+.companion .lp-foot { background: #0a1240; color: #b7c0df; }
+.companion .lp-foot-grid nav a { color: #b7c0df; }
+.companion .lp-foot .brand-logo-text { color: #fff; }
+.companion .lp-foot .text-size { margin-top: 1rem; border-color: rgba(255, 255, 255, .35); color: #fff; }
+.companion .lp-cookie { background: #0f1a4d; }
+@media (min-width: 1121px) {
+  .companion .lp-nav .lp-logo { margin-right: 0; }
+  .companion .lp-links { margin: 0 auto; gap: 1.7rem; }
+  .companion .lp-links > a:not(.lp-links-signin), .companion .lp-drop > a { position: relative; align-self: stretch; display: flex; align-items: center; }
+  .companion .lp-links > a.active::after, .companion .lp-drop > a.active::after { content: ''; position: absolute; left: -.5rem; right: -.5rem; bottom: 0; height: 3px; border-radius: 3px; background: var(--brand); }
+}
+@media (max-width: 1120px) { .companion .lp-links { top: 76px; } }
+@media (max-width: 420px) { .companion .brand-people small { display: none; } }
+
 /* a menu entry with a drop-down */
 .lp-drop { display: flex; align-items: center; gap: .1rem; }
 .lp-drop > button { display: grid; place-items: center; width: 28px; height: 36px; padding: 0; border: 0; background: none; color: var(--text); cursor: pointer; }

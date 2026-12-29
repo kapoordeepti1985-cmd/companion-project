@@ -7,7 +7,7 @@ import { phoneText, rupees, when } from '@shared/format.js'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
 import { indiaDay } from '@shared/format.js'
 import { Alerts, Photos, Wellbeing } from './Care.jsx'
-import { CATEGORY_ICONS } from './content.js'
+import { CATEGORY_ICONS } from './icons.jsx'
 import { Status, VisitFor } from './Customer.jsx'
 import './helpers.css'
 

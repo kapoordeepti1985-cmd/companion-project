@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { appName } from '../api.js'
 
 // The heart mark: two halves meeting in the middle — two people, together. Its colours follow the website's
 // look (Admin → Websites); the Saathi pink and violet by default.
@@ -21,8 +22,29 @@ export function HeartMark({ size = 36, shine = true }) {
   )
 }
 
-// Heart + brand name. The name comes from Admin → Website settings.
-export function BrandLogo({ brand, size = 34 }) {
+// The Saathi mark: two people, blue and orange, whose arms make a heart. The same drawing is in
+// web/companion/public/logo-mark.svg and favicon.svg.
+export function PeopleMark({ size = 36 }) {
+  const arm = 'M40 73 L15.5 47.5 C6 37.5 11 26 21.5 26 C30 26 35.5 32.5 40 40'
+  const line = { fill: 'none', strokeWidth: 12.5, strokeLinecap: 'round', strokeLinejoin: 'round' }
+  return (
+    <svg width={size} height={size} viewBox="0 0 80 82" aria-hidden="true" style={{ flex: 'none' }}>
+      <g stroke="#ff9a1f" fill="#ff9a1f" transform="matrix(-1 0 0 1 80 0)"><circle cx="24" cy="9.5" r="8.5" stroke="none" /><path d={arm} {...line} /></g>
+      <g stroke="var(--brand, #0b5fd0)" fill="var(--brand, #0b5fd0)"><circle cx="24" cy="9.5" r="8.5" stroke="none" /><path d={arm} {...line} /></g>
+    </svg>
+  )
+}
+
+// Mark + brand name, and a line under it when there is room. The name comes from Admin → Website settings.
+export function BrandLogo({ brand, tagline, size = 34 }) {
+  if (appName() === 'companion') {
+    return (
+      <span className="brand-logo brand-people">
+        <PeopleMark size={tagline ? size + 12 : size} />
+        <span><span className="brand-logo-text">{brand}</span>{tagline && <small>{tagline}</small>}</span>
+      </span>
+    )
+  }
   return (
     <span className="brand-logo">
       <HeartMark size={size} />

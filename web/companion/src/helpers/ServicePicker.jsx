@@ -1,8 +1,9 @@
-// "What do you need help with?": search, or tap a kind of service and then the service. Used on the homepage, in the
-// "Book a helper" popup and on the signed-in home. Categories, services, order and prices come from Admin → Services & prices.
+// "What do you need help with?": search, or tap a kind of service and then the service. Used in the "Book a helper"
+// popup and on the signed-in home. Categories, services, order and prices come from Admin → Services & prices.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CATEGORY_ICONS, SERVICE_ICONS } from './content.js'
+import { servicePhoto } from './content.js'
+import { CATEGORY_ICONS } from './icons.jsx'
 import './helpers.css'
 
 const priceShort = (s) => `${s.for_business ? '' : 'around '}₹${(s.price_paise / 100).toLocaleString('en-IN')}${s.price_type === 'hourly' ? '/hour' : ''}`
@@ -15,7 +16,7 @@ const ALSO = {
 }
 const words = (t) => t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !['a', 'an', 'the', 'for', 'my', 'to', 'and', 'i', 'need', 'help'].includes(w))
 
-export function find(services, categories, text) {
+function find(services, categories, text) {
   const asked = words(text)
   if (!asked.length) return []
   return services.filter((s) => {
@@ -24,35 +25,45 @@ export function find(services, categories, text) {
   })
 }
 
-// onCategory: told which kind is open (the homepage shows its photo). onPick: called instead of following the link.
-export default function ServicePicker({ cat, onCategory, onPick, selected }) {
+function ServiceList({ list, text, setText, selected, onPick }) {
+  return (
+    <div className="sp-list" aria-live="polite">
+      {list.map((s) => (
+        <Link key={s.slug} to={`/book/${s.slug}`} className={s.slug === selected ? 'sp-svc on' : 'sp-svc'} onClick={onPick && ((e) => { e.preventDefault(); onPick(s.slug) })}>
+          <img className="sp-photo" src={servicePhoto(s, 160, 160)} alt="" />
+          <span className="sp-name"><b>{s.name.replace(/\s*\(.*\)$/, '')}</b><small>{priceShort(s)}</small></span>
+          <span className="sp-go" aria-hidden="true">›</span>
+        </Link>
+      ))}
+      {!list.length && <p className="muted">Nothing found for “{text.trim()}”. Try another word, or <button type="button" className="tk-link" onClick={() => setText('')}>see all services</button>.</p>}
+    </div>
+  )
+}
+
+function Search({ text, setText }) {
+  return <input type="search" className="sp-search" aria-label="Search for a service" placeholder="Search: medicines, hospital, dog…" value={text} onChange={(e) => setText(e.target.value)} />
+}
+
+// onPick: called instead of following the link. start: the category to open with.
+export default function ServicePicker({ cat, onPick, selected, start }) {
   const kinds = Object.entries(cat.categories).filter(([key]) => cat.services.some((s) => s.category === key))
-  const [kind, setKind] = useState(cat.services.find((s) => s.slug === selected)?.category || kinds[0]?.[0])
+  const [kind, setKind] = useState(cat.services.find((s) => s.slug === selected)?.category || kinds.find(([key]) => key === start)?.[0] || kinds[0]?.[0])
   const [text, setText] = useState('')
   const searching = words(text).length > 0
   const list = searching ? find(cat.services, cat.categories, text) : cat.services.filter((s) => s.category === kind)
   return (
     <div className="sp">
-      <input type="search" className="sp-search" aria-label="Search for a service" placeholder="Search: medicines, hospital, dog…" value={text} onChange={(e) => setText(e.target.value)} />
+      <Search text={text} setText={setText} />
       {!searching && (
         <div className="sp-kinds" role="group" aria-label="Kind of help">
           {kinds.map(([key, name]) => (
-            <button key={key} type="button" aria-pressed={key === kind} className={key === kind ? 'on' : ''} onClick={() => { setKind(key); onCategory?.(key) }}>
-              <span aria-hidden="true">{CATEGORY_ICONS[key] || '✨'}</span>{name}
+            <button key={key} type="button" aria-pressed={key === kind} className={key === kind ? 'on' : ''} onClick={() => setKind(key)}>
+              <span aria-hidden="true">{CATEGORY_ICONS[key]}</span>{name}
             </button>
           ))}
         </div>
       )}
-      <div className="sp-list" aria-live="polite">
-        {list.map((s) => (
-          <Link key={s.slug} to={`/book/${s.slug}`} className={s.slug === selected ? 'sp-svc on' : 'sp-svc'} onClick={onPick && ((e) => { e.preventDefault(); onPick(s.slug) })}>
-            <span className="sp-ico" aria-hidden="true">{SERVICE_ICONS[s.slug] || CATEGORY_ICONS[s.category] || '✨'}</span>
-            <span className="sp-name"><b>{s.name.replace(/\s*\(.*\)$/, '')}</b><small>{priceShort(s)}</small></span>
-            <span className="sp-go" aria-hidden="true">›</span>
-          </Link>
-        ))}
-        {!list.length && <p className="muted">Nothing found for “{text.trim()}”. Try another word, or <button type="button" className="tk-link" onClick={() => setText('')}>see all services</button>.</p>}
-      </div>
+      <ServiceList list={list} text={text} setText={setText} selected={selected} onPick={onPick} />
     </div>
   )
 }
