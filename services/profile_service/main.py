@@ -14,7 +14,7 @@ from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from common import audit, catalogue, errorlog, geo, internal, pincodes, sample_data, test_site
+from common import audit, catalogue, errorlog, geo, internal, jobs, pincodes, sample_data, test_site
 from common.config import settings
 from common.security import CurrentUser, current_user, current_user_for_files, require_admin, require_internal
 from common.store import get_store
@@ -889,6 +889,7 @@ def contact(body: ContactIn, request: Request):
                                   "created_at": t})
     s.insert("contact_by_status", {"status": "open", "day": t.date(), "created_at": t, "message_id": mid,
                                    "app": body.app, "topic": body.topic})
+    jobs.enqueue("email.contact", {"message_id": str(mid)})   # the auth service emails it to us (this one has no internet)
     return {"sent": True}
 
 

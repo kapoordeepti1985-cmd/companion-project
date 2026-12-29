@@ -617,6 +617,36 @@ def _send_account_job(p: dict):
     mailer.send(p["email"], f"{title} · {brand}", "\n\n".join(["Hi,", *paras]) + "\n", html)
 
 
+CONTACT_TOPICS = {"general": "General question", "safety": "Safety", "account": "Account", "payments": "Payments",
+                  "companions": "Becoming a companion", "press": "Press", "quote": "Staff quote (business)",
+                  "callback": "Call-back (parent care)"}
+REPLY_TO_RE = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
+
+
+@jobs.handler("email.contact")
+def _send_contact_job(p: dict):
+    """Emails a message from the website's Contact page to our own mailbox. Replying to it answers the sender."""
+    from common.email_html import layout
+    from common.notices import _brand, _site_url, _when
+    m = get_store().get("contact_messages", {"message_id": uuid.UUID(p["message_id"])})
+    if not m or not settings.contact_email:
+        return
+    brand, url = _brand(m["app"]), _site_url(m["app"])
+    name = " ".join(m["name"].split())   # one line: it goes into the subject
+    topic = CONTACT_TOPICS.get(m["topic"], m["topic"])
+    can_reply = REPLY_TO_RE.fullmatch(m["email"]) is not None   # one plain address, nothing else typed into the field
+    facts = [("Name", name), ("Email", m["email"]), ("Phone", m.get("phone") or ""), ("About", topic), ("Sent", _when(m["created_at"]))]
+    note = (f"Reply to this email to answer {name}." if can_reply else "Their email address looks wrong, so a reply may not reach them.") \
+        + " The message is also in Admin, under Messages."
+    subject = f"{'[Test website] ' if test_site.on() else ''}{topic}: message from {name} · {brand}"
+    why = f"This was sent with the contact form on the {brand} website."
+    html = layout(brand=brand, site_url=url, title=f"New message from {name}", greeting=m["message"], paragraphs=[], facts=facts,
+                  cta=("Open in Admin", url + "/admin#messages"), note=note, why=why,
+                  tone="danger" if m["topic"] == "safety" else "info", preheader=m["message"][:120])
+    text = "\n".join([m["message"], "", *(f"{k}: {v}" for k, v in facts if v), "", note, "", why]) + "\n"
+    mailer.send(settings.contact_email, subject, text, html, reply_to=m["email"] if can_reply else None)
+
+
 # ---------------- internal ----------------
 
 @app.get("/internal/users/{user_id}", dependencies=[Depends(require_internal)])
