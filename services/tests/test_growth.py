@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from common.store import get_store
-from profile_service import growth
+from admin_service import growth
 from tests.conftest import H, sign_up
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -41,7 +41,7 @@ def _booking(customer, created, status="open", completed=None):
 def test_growth_numbers(clients):
     p = clients["profile_service"]
     admin = sign_up(clients, "companion", "admin@test.in", "seeker", "Admin")
-    see = lambda by="day": p.get(f"/admin/growth?by={by}", headers=H(admin)).json()   # noqa: E731
+    see = lambda by="day": clients["admin_service"].get(f"/admin/growth?by={by}", headers=H(admin)).json()   # noqa: E731
     before, months = see(), see("month")
 
     def visit(ip, ua=PHONE, path="/growth", **h):
@@ -85,7 +85,7 @@ def test_growth_numbers(clients):
 def test_a_customer_who_becomes_a_helper_counts_from_that_day(clients):
     p, s = clients["profile_service"], get_store()
     admin = sign_up(clients, "companion", "admin@test.in", "seeker", "Admin")
-    see = lambda: p.get("/admin/growth", headers=H(admin)).json()["totals"]["helpers"]   # noqa: E731
+    see = lambda: clients["admin_service"].get("/admin/growth", headers=H(admin)).json()["totals"]["helpers"]   # noqa: E731
     before = see()
     uid = _person("companion", _ago(20))
     assert see()["today"] == before["today"]
@@ -97,8 +97,8 @@ def test_a_customer_who_becomes_a_helper_counts_from_that_day(clients):
 
 def test_growth_is_for_admins_only(clients):
     p = clients["profile_service"]
-    assert p.get("/admin/growth").status_code == 401
-    assert p.get("/admin/growth", headers=H(sign_up(clients, "companion", "growth-c@test.in", "seeker", "C"))).status_code == 403
+    assert clients["admin_service"].get("/admin/growth").status_code == 401
+    assert clients["admin_service"].get("/admin/growth", headers=H(sign_up(clients, "companion", "growth-c@test.in", "seeker", "C"))).status_code == 403
 
 
 def test_periods():

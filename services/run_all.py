@@ -1,4 +1,4 @@
-"""Start all seven microservices for local development.
+"""Start all eight microservices for local development.
 
     python run_all.py            # all services, reload off
     python run_all.py --reload   # restart a service when its code changes
@@ -16,7 +16,7 @@ import time
 SERVICES = [
     ("auth_service", 8001), ("profile_service", 8002), ("match_service", 8003),
     ("chat_service", 8004), ("booking_service", 8005), ("payment_service", 8006),
-    ("ai_service", 8007),
+    ("ai_service", 8007), ("admin_service", 8008),
 ]
 
 

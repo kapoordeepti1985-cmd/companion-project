@@ -1,4 +1,4 @@
-"""Runs all seven services in one process against a throwaway PostgreSQL database.
+"""Runs all eight services in one process against a throwaway PostgreSQL database.
 
 Needs a PostgreSQL server. Either set TEST_DATABASE_URL=postgresql://user:pass@host:5432/postgres,
 or run inside Docker (the POSTGRES_* settings from .env are used). A fresh database is created
@@ -29,7 +29,7 @@ from common.store import load_schema, set_store  # noqa: E402
 
 PORTS = {"8001": "auth_service", "8002": "profile_service", "8003": "match_service",
          "8004": "chat_service", "8005": "booking_service", "8006": "payment_service",
-         "8007": "ai_service"}
+         "8007": "ai_service", "8008": "admin_service"}
 
 
 class Router(httpx.BaseTransport):

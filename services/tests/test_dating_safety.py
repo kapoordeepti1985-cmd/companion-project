@@ -138,9 +138,9 @@ def test_one_admin_panel_manages_dating(clients):
     assert all(r["user_id"] != uid for r in p.get("/admin/photos", headers=boss).json())
     assert any(r["user_id"] == uid for r in p.get("/admin/photos", headers=dating).json())
     rid = p.post("/safety/reports", headers=H(o), json={"reported_id": uid, "reason": "spam"}).json()["report_id"]
-    assert all(r["report_id"] != rid for r in p.get("/admin/reports", headers=boss).json())
-    assert any(r["report_id"] == rid for r in p.get("/admin/reports", headers=dating).json())
-    assert p.post(f"/admin/reports/{rid}/close", headers=boss, json={"action": "ban"}).status_code == 404
+    assert all(r["report_id"] != rid for r in clients["admin_service"].get("/admin/reports", headers=boss).json())
+    assert any(r["report_id"] == rid for r in clients["admin_service"].get("/admin/reports", headers=dating).json())
+    assert clients["admin_service"].post(f"/admin/reports/{rid}/close", headers=boss, json={"action": "ban"}).status_code == 404
     assert a.post(f"/admin/users/{uid}/status", headers=boss, json={"status": "suspended"}).status_code == 404
     assert a.post(f"/admin/users/{uid}/status", headers=dating, json={"status": "suspended"}).json()["status"] == "suspended"
     # the header gives nothing to someone who is not an admin

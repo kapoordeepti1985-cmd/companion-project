@@ -24,6 +24,7 @@ x-env: &env
   BOOKING_URL: http://booking:8005
   PAYMENT_URL: http://payment:8006
   AI_URL: http://ai:8007
+  ADMIN_URL: http://admin:8008
   MEDIA_DIR: /data/media
   POSTGRES_HOST: postgres
   POSTGRES_USER: app
@@ -99,6 +100,9 @@ services:
     environment: { <<: *env, SERVICE: ai_service, PORT: "8007" }
     networks: [backend, egress]   # calls the AI model (OpenAI-style API, Claude API, or Ollama on this computer)
     extra_hosts: ["host.docker.internal:host-gateway"]   # Ollama on this computer: AI_BASE_URL=http://host.docker.internal:11434/v1
+  admin:   # the admin pages about the website itself: visits, reports, messages, settings, logs
+    <<: *service
+    environment: { <<: *env, SERVICE: admin_service, PORT: "8008" }
   web:
     build: { context: .., dockerfile: deploy/Dockerfile.web }
     ports: ["${WEB_PORT:-80}:80"]   # set WEB_PORT=8080 if port 80 is busy on your computer
@@ -106,7 +110,7 @@ services:
       COMPANION_HOST: "${COMPANION_HOST:-companion.example.com}"
       DATING_HOST: "${DATING_HOST:-dating.example.com}"
     # started, not healthy: one service that can't start must not keep the whole website closed
-    depends_on: [auth, profile, match, chat, booking, payment, ai]
+    depends_on: [auth, profile, match, chat, booking, payment, ai, admin]
     networks: [edge, backend]
     logging: *logs
     restart: unless-stopped

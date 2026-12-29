@@ -30,7 +30,7 @@ def test_admin_view_pages_load(clients):
     admin = sign_up(clients, "companion", "admin@test.in", "seeker", "Admin")
     p.post("/profiles/demo-view-test-2/click", json={"app": "companion"}, headers={"X-Real-IP": "10.9.0.1"})
     p.post("/site/visit", json={"app": "companion", "path": "/"}, headers={"X-Real-IP": "10.9.0.1"})
-    assert p.get("/admin/profile-clicks", headers=H(admin)).status_code == 200
-    assert p.get("/admin/profile-clicks/demo-view-test-2", headers=H(admin)).status_code == 200
-    r = p.get("/admin/site-visits", headers=H(admin))
+    assert clients["admin_service"].get("/admin/profile-clicks", headers=H(admin)).status_code == 200
+    assert clients["admin_service"].get("/admin/profile-clicks/demo-view-test-2", headers=H(admin)).status_code == 200
+    r = clients["admin_service"].get("/admin/site-visits", headers=H(admin))
     assert r.status_code == 200, r.text

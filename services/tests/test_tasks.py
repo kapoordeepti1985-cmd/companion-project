@@ -55,17 +55,17 @@ def test_old_site_is_off_and_new_one_on_by_default(clients):
     f = p.get("/site/settings?app=companion").json()["features"]
     assert f["companion_booking"] is False and f["paid_chat"] is False and f["ai_saathi"] is False
     assert f["task_booking"] is True and f["helper_jobs"] is True and f["wallet"] is True
-    rows = p.get("/admin/features", headers=H(a)).json()
+    rows = clients["admin_service"].get("/admin/features", headers=H(a)).json()
     assert {r["group"] for r in rows} == {"old", "new", "core"}
-    assert p.put("/admin/features", headers=H(a), json={"key": "wallet", "enabled": False}).status_code == 400
+    assert clients["admin_service"].put("/admin/features", headers=H(a), json={"key": "wallet", "enabled": False}).status_code == 400
     seeker = sign_up(clients, "companion", "tk-flags@test.in", "seeker", "Flags")
-    assert p.put("/admin/features", headers=H(seeker), json={"key": "paid_chat", "enabled": True}).status_code == 403
+    assert clients["admin_service"].put("/admin/features", headers=H(seeker), json={"key": "paid_chat", "enabled": True}).status_code == 403
     # an old part stays reachable only when switched on again; nothing was deleted
     assert clients["booking_service"].post("/bookings", headers=H(seeker), json={}).status_code == 404
-    risky = p.put("/admin/features", headers=H(a), json={"key": "companion_booking", "enabled": True})
+    risky = clients["admin_service"].put("/admin/features", headers=H(a), json={"key": "companion_booking", "enabled": True})
     assert risky.status_code == 409 and "legal risk" in risky.json()["detail"]
     assert next(r for r in rows if r["key"] == "companion_booking")["risk"]
-    on = p.put("/admin/features", headers=H(a), json={"key": "companion_booking", "enabled": True, "confirm_risk": True}).json()
+    on = clients["admin_service"].put("/admin/features", headers=H(a), json={"key": "companion_booking", "enabled": True, "confirm_risk": True}).json()
     assert next(r for r in on if r["key"] == "companion_booking")["enabled"] is True
     from common import features
     from common.store import get_store

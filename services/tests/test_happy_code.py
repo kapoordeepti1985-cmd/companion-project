@@ -212,7 +212,7 @@ def test_live_website_needs_real_payments(clients, monkeypatch):
     from profile_service import main as profile
     p, a = clients["profile_service"], _admin(clients)
     monkeypatch.setattr(profile.settings, "production", True)
-    r = p.put("/admin/features", headers=H(a), json={"key": "online_payment", "enabled": True})
+    r = clients["admin_service"].put("/admin/features", headers=H(a), json={"key": "online_payment", "enabled": True})
     assert r.status_code == 409 and "Razorpay" in r.json()["detail"]
     assert membership.test_payments_on() is False                                  # no pretend money for bookings
     monkeypatch.setattr(profile.settings, "production", False)

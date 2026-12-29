@@ -57,11 +57,11 @@ def test_address_encrypted_and_admin_audit(clients):
     assert stored.startswith("enc:v1:") and "MG Road" not in stored        # unreadable in the database
     pay.post(f"/admin/members/{u['user']['user_id']}/credits", json={"delta": 2, "note": "thanks"}, headers=H(admin))
     a.post(f"/admin/users/{u['user']['user_id']}/status", json={"status": "suspended"}, headers=H(admin))
-    log = p.get("/admin/audit", headers=H(admin)).json()
+    log = clients["admin_service"].get("/admin/audit", headers=H(admin)).json()
     actions = [x["action"] for x in log]
     assert "user.status" in actions and "member.credits" in actions
     assert log[0]["admin_email"] == "admin@test.in"
-    assert p.get("/admin/audit", headers=H(u)).status_code in (401, 403)
+    assert clients["admin_service"].get("/admin/audit", headers=H(u)).status_code in (401, 403)
 
 
 def test_weak_secrets_are_reported(monkeypatch):
@@ -97,5 +97,5 @@ def test_request_id_travels_to_other_services_and_audit_log(clients):
     u = sign_up(clients, "companion", "traced@test.in", "seeker", "Traced")
     r = a.post(f"/admin/users/{u['user']['user_id']}/fake", json={"is_fake": False}, headers={**H(admin), "X-Request-ID": "trace-me-0001"})
     assert r.headers["x-request-id"] == "trace-me-0001"
-    log = p.get("/admin/audit", headers=H(admin)).json()
+    log = clients["admin_service"].get("/admin/audit", headers=H(admin)).json()
     assert any(x["request_id"] == "trace-me-0001" and x["action"] == "user.fake" for x in log)

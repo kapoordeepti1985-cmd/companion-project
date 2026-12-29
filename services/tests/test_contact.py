@@ -13,16 +13,16 @@ def test_contact_form(clients):
     assert p.post("/site/contact", json={**msg, "email": "bot@x.in", "website": "http://spam"}).json() == {"sent": True}
 
     admin = sign_up(clients, "companion", "admin@test.in", "seeker", "Admin")
-    inbox = p.get("/admin/contact", headers=H(admin)).json()
+    inbox = clients["admin_service"].get("/admin/contact", headers=H(admin)).json()
     mine = [m for m in inbox if m["email"] == "asha@example.in"]
     assert len(mine) == 1 and mine[0]["topic"] == "companions"
     assert not [m for m in inbox if m["email"] == "bot@x.in"]
 
     member = sign_up(clients, "companion", "someone@test.in", "seeker", "Someone")
-    assert p.get("/admin/contact", headers=H(member)).status_code == 403
+    assert clients["admin_service"].get("/admin/contact", headers=H(member)).status_code == 403
 
-    assert p.post(f"/admin/contact/{mine[0]['message_id']}/close", headers=H(admin)).status_code == 200
-    assert not [m for m in p.get("/admin/contact", headers=H(admin)).json() if m["email"] == "asha@example.in"]
+    assert clients["admin_service"].post(f"/admin/contact/{mine[0]['message_id']}/close", headers=H(admin)).status_code == 200
+    assert not [m for m in clients["admin_service"].get("/admin/contact", headers=H(admin)).json() if m["email"] == "asha@example.in"]
 
     # five messages an hour from one sender, then a 429
     codes = [p.post("/site/contact", json={**msg, "email": "flood@x.in"}).status_code for _ in range(6)]
@@ -47,13 +47,13 @@ def test_site_settings(clients):
     admin = sign_up(clients, "companion", "admin@test.in", "seeker", "Admin")
     user = sign_up(clients, "companion", "plain@test.in", "seeker", "Plain")
     body = {"brand_name": "Humsafar", "company_name": "Humsafar Pvt Ltd", "support_email": "help@humsafar.in"}
-    assert p.put("/admin/site-settings", json=body, headers=H(user)).status_code == 403
-    r = p.put("/admin/site-settings", json=body, headers=H(admin))
+    assert clients["admin_service"].put("/admin/site-settings", json=body, headers=H(user)).status_code == 403
+    r = clients["admin_service"].put("/admin/site-settings", json=body, headers=H(admin))
     assert r.status_code == 200, r.text
     got = p.get("/site/settings", params={"app": "companion"}).json()
     assert got["brand_name"] == "Humsafar" and got["company_name"] == "Humsafar Pvt Ltd"
     assert p.get("/site/settings", params={"app": "dating"}).json()["brand_name"] == ""
-    assert p.put("/admin/site-settings", json={"support_email": "nope"}, headers=H(admin)).status_code == 400
+    assert clients["admin_service"].put("/admin/site-settings", json={"support_email": "nope"}, headers=H(admin)).status_code == 400
 
 
 def test_pincode(clients):

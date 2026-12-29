@@ -138,7 +138,7 @@ def test_companion_booking_end_to_end(clients, monkeypatch):
     # SOS creates an urgent report
     r = b.post(f"/bookings/{bk1['booking_id']}/checkin", headers=H(seeker), json={"kind": "sos", "note": "test"})
     assert "112" in r.json()["call"]
-    assert any(x["reason"] == "sos" for x in p.get("/admin/reports", headers=H(admin)).json())
+    assert any(x["reason"] == "sos" for x in clients["admin_service"].get("/admin/reports", headers=H(admin)).json())
 
     # admin sees every booking and every payment, also per person
     allb = b.post("/admin/bookings/search", json={}, headers=H(admin)).json()

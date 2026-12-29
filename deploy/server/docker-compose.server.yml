@@ -23,6 +23,7 @@ services:
   booking: { <<: *one, environment: { WORKERS: "1" } }
   payment: { <<: *one, environment: { WORKERS: "1" } }
   ai:      { <<: *one, environment: { WORKERS: "1" } }
+  admin:   { <<: *one, environment: { WORKERS: "1" } }
   chat:    { <<: *one }
 
   web:

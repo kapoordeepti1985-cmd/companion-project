@@ -55,7 +55,7 @@ replace() {
 release() {  # $1 = commit; its images are already named saathi-*:live
   git checkout -q --detach "$1" || return 1
   local s path n
-  for s in auth profile match booking payment ai chat; do replace "$s" services || return 1; done
+  for s in auth profile match booking payment ai admin chat; do replace "$s" services || return 1; done
   replace web web || return 1
   dc up -d --no-build --wait --wait-timeout 300 || return 1   # anything else that changed (database or Caddy settings)
   # git replaces the file, so Caddy sees a new Caddyfile only after a restart (a second or two)
@@ -73,7 +73,7 @@ release() {  # $1 = commit; its images are already named saathi-*:live
 
 leftovers() {  # copies that a failed update started but never finished
   local s old
-  for s in auth profile match booking payment ai web; do
+  for s in auth profile match booking payment ai admin web; do
     for old in $(running "$s"); do
       [ "$(d inspect -f '{{.State.Health.Status}}' "$old" 2>/dev/null || true)" != unhealthy ] || d rm -f "$old" >/dev/null
     done

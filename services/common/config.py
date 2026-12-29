@@ -90,6 +90,7 @@ class Settings:
         self.booking_url = e("BOOKING_URL", "http://127.0.0.1:8005")
         self.payment_url = e("PAYMENT_URL", "http://127.0.0.1:8006")
         self.ai_url = e("AI_URL", "http://127.0.0.1:8007")
+        self.admin_url = e("ADMIN_URL", "http://127.0.0.1:8008")
 
         # email for sign-in codes
         self.mail_mode = e("MAIL_MODE", "console")  # 'console' prints the code; 'smtp' sends it

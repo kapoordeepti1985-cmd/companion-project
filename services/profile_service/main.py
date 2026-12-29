@@ -2,7 +2,6 @@
 selfie verification. Port 8002."""
 from __future__ import annotations
 
-import json
 import datetime as dt
 import hashlib
 import os
@@ -14,16 +13,16 @@ from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from common import audit, catalogue, errorlog, geo, internal, jobs, pincodes, sample_data, test_site
+from common import audit, catalogue, geo, internal, jobs, pincodes, sample_data
 from common.config import settings
 from common.security import CurrentUser, current_user, current_user_for_files, require_admin, require_internal
+from common.site_settings import APPS, site_settings as site_settings_of
 from common.store import get_store
 from common.textsafety import mask_contacts
+from common.visits import MEM_CLICKS as _MEM_CLICKS, MEM_VISITS as _MEM_VISITS, clicks_for_profile as _clicks_for_profile, ensure_tables as _ensure_clicks_table, tuples as _tuples
 from common.web import client_ip, create_app, jsonable, new_id, now
-from profile_service import growth
 
 app = create_app("profile-service")
-app.include_router(growth.router)
 
 # A starter list of Indian cities (approximate centres). Load the free GeoNames list for more.
 from common.cities import CITIES  # noqa: E402
@@ -34,78 +33,6 @@ MAX_PHOTO_BYTES = 6 * 1024 * 1024
 import logging
 
 log = logging.getLogger("profile")
-_clicks_ready = False
-
-
-def _iso(v):
-    return v.isoformat() if hasattr(v, "isoformat") else v
-
-
-def _tuples(conn):
-    """A cursor that returns plain tuples (the store's connections return dicts), for the SQL below that reads r[0], r[1]."""
-    from psycopg.rows import tuple_row
-    return conn.cursor(row_factory=tuple_row)
-
-
-def _ensure_clicks_table(s) -> None:
-    global _clicks_ready
-    if _clicks_ready or not hasattr(s, "pool"):
-        return
-    try:
-        with s.pool.connection() as c, c.transaction():
-            c.execute("""
-                CREATE TABLE IF NOT EXISTS profile_clicks (
-                  click_id bigserial PRIMARY KEY,
-                  app text NOT NULL DEFAULT 'companion',
-                  profile_key text NOT NULL,
-                  profile_name text,
-                  viewer_user_id uuid,
-                  viewer_name text,
-                  source text DEFAULT 'profile',
-                  created_at timestamptz NOT NULL DEFAULT now()
-                )
-            """)
-            c.execute("CREATE INDEX IF NOT EXISTS idx_profile_clicks_app_key ON profile_clicks (app, profile_key)")
-            c.execute("CREATE INDEX IF NOT EXISTS idx_profile_clicks_viewer ON profile_clicks (viewer_user_id)")
-            c.execute("ALTER TABLE profile_clicks ADD COLUMN IF NOT EXISTS viewer_key text")
-            c.execute("CREATE INDEX IF NOT EXISTS idx_profile_clicks_dedup ON profile_clicks (app, profile_key, viewer_key, created_at)")
-            c.execute("""
-                CREATE TABLE IF NOT EXISTS site_visits (
-                  visit_id bigserial PRIMARY KEY,
-                  app text NOT NULL DEFAULT 'companion',
-                  viewer_user_id uuid,
-                  viewer_name text,
-                  path text,
-                  referrer text,
-                  ip_address text,
-                  country text,
-                  region text,
-                  city text,
-                  timezone text,
-                  language text,
-                  user_agent text,
-                  device_type text,
-                  browser text,
-                  os_name text,
-                  screen text,
-                  viewport text,
-                  created_at timestamptz NOT NULL DEFAULT now()
-                )
-            """)
-            for col in (
-                "viewer_name text", "referrer text", "ip_address text",
-                "country text", "region text", "city text", "timezone text",
-                "language text", "user_agent text", "device_type text",
-                "browser text", "os_name text", "screen text", "viewport text",
-            ):
-                c.execute(f"ALTER TABLE site_visits ADD COLUMN IF NOT EXISTS {col}")
-            c.execute("CREATE INDEX IF NOT EXISTS idx_site_visits_app_created ON site_visits (app, created_at)")
-            c.execute("CREATE INDEX IF NOT EXISTS idx_site_visits_dedup ON site_visits (app, ip_address, created_at)")
-        _clicks_ready = True
-        log.info("profile_clicks and site_visits tables ready")
-    except Exception:
-        log.exception("Failed to ensure profile_clicks table")
-        raise
 
 
 @app.on_event("startup")
@@ -608,51 +535,6 @@ def report(body: ReportIn, user: CurrentUser = Depends(current_user)):
     return {"report_id": str(rid), "status": "open"}
 
 
-@app.get("/admin/reports")
-def admin_reports(admin: CurrentUser = Depends(require_admin)):
-    s, out = get_store(), []
-    # every open report, however old, newest first
-    for r in sorted((r for r in s.scan("reports_by_status", limit=100000) if r["status"] == "open"), key=lambda r: r["created_at"], reverse=True):
-        if (_app_of(r["reported_id"]) or admin.app) != admin.app:
-            continue
-        full = s.get("reports", {"report_id": r["report_id"]})
-        p = s.get("profiles", {"user_id": r["reported_id"]})
-        prior = len(s.select("reports_by_reported", {"reported_id": r["reported_id"]}))
-        out.append({**jsonable(full), "reported_name": p and p["display_name"], "reports_against_user": prior})
-    return out
-
-
-class CloseReport(BaseModel):
-    action: str  # 'dismiss' | 'warn' | 'suspend' | 'ban'
-    note: str | None = None
-
-
-@app.post("/admin/reports/{report_id}/close")
-def close_report(report_id: uuid.UUID, body: CloseReport, admin: CurrentUser = Depends(require_admin)):
-    if body.action not in ("dismiss", "warn", "suspend", "ban"):
-        raise HTTPException(400, "Bad action")
-    s = get_store()
-    r = s.get("reports", {"report_id": report_id})
-    if not r or (_app_of(r["reported_id"]) or admin.app) != admin.app:
-        raise HTTPException(404, "Not found")
-    audit.record(admin, "report.close", "report", report_id, body.model_dump())
-    status = "dismissed" if body.action == "dismiss" else "actioned"
-    s.update("reports", {"report_id": report_id}, {"status": status, "handled_by": admin.user_id, "closed_at": now()})
-    s.delete("reports_by_status", {"status": "open", "day": r["created_at"].date(),
-                                   "created_at": r["created_at"], "report_id": report_id})
-    if body.action != "dismiss":
-        s.insert("moderation_actions_by_user", {"user_id": r["reported_id"], "created_at": now(), "action_id": new_id(),
-                                                "action": body.action, "reason": body.note, "admin_id": admin.user_id,
-                                                "report_id": report_id})
-    if body.action in ("suspend", "ban"):
-        internal.post(settings.auth_url, f"/internal/users/{r['reported_id']}/status",
-                      {"status": "suspended" if body.action == "suspend" else "banned"})
-        p = s.get("profiles", {"user_id": r["reported_id"]})
-        if p and p.get("geohash5"):  # hide from discovery
-            _reindex(p, {**p, "geohash5": None})
-    return {"status": status}
-
-
 # ---------------- internal ----------------
 
 @app.get("/internal/profiles/{user_id}", dependencies=[Depends(require_internal)])
@@ -677,6 +559,13 @@ def internal_batch(body: Ids):
         if p:
             out[str(i)] = summary(p)
     return out
+
+
+@app.post("/internal/site-setup", dependencies=[Depends(require_internal)])
+def internal_site_setup():
+    """A new website (Admin → Websites): its cities and activities."""
+    seed()
+    return {"ok": True}
 
 
 @app.post("/internal/profiles/{user_id}/hide", dependencies=[Depends(require_internal)])
@@ -777,8 +666,6 @@ def internal_report(body: InternalReport):
     return {"report_id": str(rid)}
 
 
-# ---------------- error log ----------------
-
 # ---------------- website contact form ----------------
 
 CONTACT_TOPICS = {"general", "safety", "account", "payments", "companions", "press",
@@ -836,163 +723,17 @@ def contact(body: ContactIn, request: Request):
     return {"sent": True}
 
 
-@app.get("/admin/contact")
-def admin_contact(days: int = 30, admin: CurrentUser = Depends(require_admin)):
-    s, out = get_store(), []
-    for i in range(min(days, 90)):
-        day = (now() - dt.timedelta(days=i)).date()
-        for r in s.select("contact_by_status", {"status": "open", "day": day}):
-            full = s.get("contact_messages", {"message_id": r["message_id"]})
-            if full and (full.get("app") or admin.app) == admin.app:
-                out.append(jsonable(full))
-    out.sort(key=lambda m: m["created_at"], reverse=True)
-    return out
-
-
-@app.post("/admin/contact/{message_id}/close")
-def close_contact(message_id: uuid.UUID, admin: CurrentUser = Depends(require_admin)):
-    s = get_store()
-    m = s.get("contact_messages", {"message_id": message_id})
-    if not m:
-        raise HTTPException(404, "Not found")
-    s.update("contact_messages", {"message_id": message_id},
-             {"status": "closed", "handled_by": admin.user_id, "closed_at": now()})
-    s.delete("contact_by_status", {"status": "open", "day": m["created_at"].date(),
-                                   "created_at": m["created_at"], "message_id": message_id})
-    return {"status": "closed"}
-
-
-# ---------------- website settings ----------------
-# The brand name, company name and contact details shown all over the website.
-# Blank fields fall back to what is written in the website's own text.
-
-SITE_FLAGS = ("signups_are_test",)
-SITE_FIELDS = ("brand_name", "company_name", "support_email", "support_phone", "registered_address",
-               "registered_pincode", "registered_state",
-               "postal_address", "jurisdiction_city", "privacy_email", "grievance_officer",
-               "grievance_designation", "grievance_email", "support_whatsapp", "support_telegram")
-APPS = ("dating", "companion")
-
-
-class SiteSettingsIn(BaseModel):
-    brand_name: str = Field("", max_length=40)
-    company_name: str = Field("", max_length=120)
-    support_email: str = Field("", max_length=120)
-    support_phone: str = Field("", max_length=30)
-    registered_address: str = Field("", max_length=300)
-    registered_pincode: str = Field("", max_length=6)
-    registered_state: str = Field("", max_length=60)
-    postal_address: str = Field("", max_length=300)
-    jurisdiction_city: str = Field("", max_length=60)
-    privacy_email: str = Field("", max_length=120)
-    grievance_officer: str = Field("", max_length=80)
-    grievance_designation: str = Field("", max_length=80)
-    grievance_email: str = Field("", max_length=120)
-    support_whatsapp: str = Field("", max_length=20)
-    support_telegram: str = Field("", max_length=40)
-
-
-def _site_settings(app_name: str, admin: bool = False) -> dict:
-    row = get_store().get("site_settings", {"app": app_name}) or {}
-    out = {f: (row.get(f) or "") for f in SITE_FIELDS}
-    if app_name == "companion":
-        out["maps_key"] = settings.google_maps_api_key  # browser key, locked to the website's addresses in Google Cloud
-    ai = get_store().get("ai_settings", {"app": app_name}) or {}
-    out["hide_sample_profiles"] = bool(ai.get("hide_ai_profiles"))   # Admin → AI: "Hide AI profiles" also hides the sample profiles
-    out["hide_ai_chat"] = bool(ai.get("hide_ai_chat"))
-    from common import features
-    out["features"] = features.flags(app_name)   # Admin → Features
-    if app_name == "companion":
-        from common import request_context, sites
-        out["layout"] = sites.layout(request_context.site.get())   # Admin → Websites → Design
-        out["test_site"] = test_site.on()
-        off = (get_store().get("task_settings", {"app": app_name}) or {}).get("categories_off") or ""
-        out["hire_staff"] = "business" not in off.split()   # Admin → Services & prices: no menu link while hidden
-    if admin:
-        out["signups_are_test"] = settings.signups_are_test   # from .env (SIGNUPS_ARE_TEST)
-        out["production"] = settings.production
-    return out
-
+# ---------------- website settings (saved in admin-service) ----------------
 
 @app.get("/site/settings")
 def site_settings(app: str):
     """Public: the website loads this on every page to show the right names and contact details."""
     if app not in APPS:
         raise HTTPException(400, "Unknown app")
-    return _site_settings(app)
+    return site_settings_of(app)
 
 
-@app.get("/admin/site-settings")
-def admin_site_settings(admin: CurrentUser = Depends(require_admin)):
-    return _site_settings(admin.app, admin=True)
-
-
-@app.put("/admin/site-settings")
-def save_site_settings(body: SiteSettingsIn, admin: CurrentUser = Depends(require_admin)):
-    audit.record(admin, "site.settings", "app", admin.app, {"brand_name": body.brand_name, "company_name": body.company_name})
-    values = {f: getattr(body, f).strip() for f in SITE_FIELDS}
-    if values["registered_pincode"]:
-        found = pincodes.lookup(values["registered_pincode"])
-        if not found:
-            raise HTTPException(400, "Registered pincode not found")
-        values["registered_state"] = values["registered_state"] or found["state"]
-    wa = re.sub(r"[^\d]", "", values["support_whatsapp"])
-    if wa and len(wa) == 10:
-        wa = "91" + wa   # an Indian mobile number without the country code
-    if wa and not 11 <= len(wa) <= 15:
-        raise HTTPException(400, "WhatsApp number: enter the mobile number with country code, e.g. 919876543210")
-    values["support_whatsapp"] = wa
-    tg = values["support_telegram"].lstrip("@")
-    if tg and not re.fullmatch(r"[A-Za-z0-9_]{5,32}", tg):
-        raise HTTPException(400, "Telegram: enter the username, e.g. saathi_support")
-    values["support_telegram"] = tg
-    for f in ("support_email", "privacy_email", "grievance_email"):
-        v = values[f]
-        if v and ("@" not in v or "." not in v.split("@")[-1]):
-            raise HTTPException(400, f"{f.replace('_', ' ').capitalize()} is not a valid email")
-    get_store().insert("site_settings", {"app": admin.app, **values, "updated_by": admin.user_id, "updated_at": now()})
-    return _site_settings(admin.app, admin=True)
-
-
-# ---------------- feature switches (Admin → Features) ----------------
-
-@app.get("/admin/features")
-def admin_features(admin: CurrentUser = Depends(require_admin)):
-    from common import features
-    return features.listing(admin.app)
-
-
-class FeatureIn(BaseModel):
-    key: str = Field(max_length=40)
-    enabled: bool
-    confirm_risk: bool = False   # needed to switch on a part marked as a legal risk
-
-
-@app.put("/admin/features")
-def set_feature(body: FeatureIn, admin: CurrentUser = Depends(require_admin)):
-    """Switch a part of the companion website on or off. Nothing is deleted; switched-off parts are hidden."""
-    from common import features
-    if admin.app != "companion":
-        raise HTTPException(400, "Feature switches are for the companion website")
-    item = next((f for f in features.FEATURES if f[0] == body.key), None)
-    if not item:
-        raise HTTPException(404, "Unknown feature")
-    if item[1] == "core":
-        raise HTTPException(400, "This part is used by the whole website and stays on")
-    if body.enabled and body.key in features.RISKS and not body.confirm_risk:
-        raise HTTPException(409, "This part carries a legal risk: " + features.RISKS[body.key])
-    if body.enabled and body.key == "online_payment" and settings.production and not test_site.on():
-        st = get_store().get("payment_settings", {"app": admin.app}) or {}
-        if not st.get("razorpay_enabled") or st.get("razorpay_mode") != "live":
-            raise HTTPException(409, "Turn on Razorpay in live mode first (Admin → Payments & Razorpay). Without it nobody could pay, so nobody could book.")
-    audit.record(admin, "feature.set", "feature", body.key, {"enabled": body.enabled, "confirmed_risk": body.confirm_risk})
-    get_store().insert("feature_flags", {"app": admin.app, "key": body.key, "enabled": body.enabled,
-                                         "updated_by": admin.user_id, "updated_at": now()})
-    features.clear_cache()
-    return features.listing(admin.app)
-
-
-# ---------------- websites (Admin → Websites): each brand has its own database and look ----------------
+# ---------------- the look of each website (Admin → Websites) ----------------
 
 @app.get("/site/theme")
 def site_theme(preview: str = ""):
@@ -1010,118 +751,6 @@ def domain_allowed(domain: str = ""):
     if not sites.allowed_domain(domain):
         raise HTTPException(404, "Not one of our domains")
     return {"ok": True}
-
-
-def _ensure_main_site():
-    from common import sites
-    from common.store import main_store
-    if not sites.rows().get(sites.MAIN):
-        main_store().insert("sites", {"site_key": sites.MAIN, "label": "Main website", "domains": set(), "active": True,
-                                      "created_at": now(), "updated_at": now()}, if_not_exists=True)
-        sites.clear_cache()
-
-
-@app.get("/admin/sites")
-def admin_sites(admin: CurrentUser = Depends(require_admin)):
-    from common import sites
-    _ensure_main_site()
-    rows = [sites.admin_out(r) for r in sites.rows(fresh=True).values()]
-    rows.sort(key=lambda r: (r["site_key"] != sites.MAIN, r["label"].lower()))
-    return {"sites": rows, "fonts": sites.FONTS, "color_keys": sites.COLOR_KEYS}
-
-
-def _check_domains(domains: list[str], site_key: str) -> set:
-    from common import sites
-    out = set()
-    for d in domains:
-        d = sites.normalise(d)
-        if not d:
-            continue
-        if not sites.DOMAIN_RE.match(d):
-            raise HTTPException(400, f"'{d}' isn't a domain like helpnoida.in")
-        for k, r in sites.rows(fresh=True).items():
-            if k != site_key and d in (r.get("domains") or ()):
-                raise HTTPException(409, f"{d} is already used by the website '{r.get('label') or k}'")
-        out.add(d)
-    return out
-
-
-class NewSiteIn(BaseModel):
-    site_key: str = Field(pattern=r"^[a-z][a-z0-9_]{1,30}$")
-    label: str = Field(min_length=2, max_length=60)
-    domains: list[str] = Field(default_factory=list, max_length=10)
-    own_database: bool = False    # usually its own schema in the main database; True only for a very big business
-    layout: str | None = Field(None, pattern="^(helpers|care|companion)$")
-    test_site: bool = False       # private, with pretend payments (common/test_site.py)
-
-
-@app.post("/admin/sites")
-def create_site(body: NewSiteIn, request: Request, admin: CurrentUser = Depends(require_admin)):
-    """A new business website with its own, empty data (own accounts, services, wallets, settings): a new schema in
-    the main database (site_<name>.table_name), or its own database for a very big business."""
-    from common import sites
-    from common.store import get_store as site_store, main_store
-    _ensure_main_site()
-    if body.site_key == sites.MAIN or sites.rows(fresh=True).get(body.site_key):
-        raise HTTPException(409, "That short name is taken")
-    domains = _check_domains(body.domains, body.site_key)
-    name = f"site_{body.site_key}"
-    if body.own_database:
-        sites.create_database(name)
-    audit.record(admin, "site.create", "site", body.site_key, {"label": body.label, "domains": sorted(domains),
-                                                               "own_database": body.own_database, "test_site": body.test_site}, request)
-    main_store().insert("sites", {"site_key": body.site_key, "label": body.label.strip(), "domains": domains,
-                                  "schema_name": None if body.own_database else name,
-                                  "db_name": name if body.own_database else None,
-                                  "layout": body.layout, "active": True, "test_site": body.test_site, "dark_mode": "auto", "created_at": now(),
-                                  "updated_by": admin.user_id, "updated_at": now()}, if_not_exists=True)
-    sites.clear_cache()
-    with sites.use(body.site_key):      # the new database: tables, cities, services, brand name
-        require_admin(admin)            # this admin's account row in the new database ("changed by")
-        seed()
-        site_store().insert("site_settings", {"app": "companion", "brand_name": body.label.strip(),
-                                              "updated_by": admin.user_id, "updated_at": now()})
-        internal.post(settings.booking_url, "/internal/site-setup")
-        if body.test_site:
-            test_site.set_up(admin)
-    return sites.admin_out(sites.rows(fresh=True)[body.site_key])
-
-
-class SiteIn(BaseModel):
-    label: str = Field(min_length=2, max_length=60)
-    domains: list[str] = Field(default_factory=list, max_length=10)
-    colors: dict = {}
-    font_body: str = "System"
-    font_heading: str = "System"
-    radius: int | None = Field(None, ge=0, le=40)
-    dark_mode: str = Field("auto", pattern="^(auto|off)$")
-    custom_css: str = ""
-    layout: str | None = Field(None, pattern="^(helpers|care|companion)$")
-    active: bool = True
-
-
-@app.put("/admin/sites/{site_key}")
-def save_site(site_key: str, body: SiteIn, request: Request, admin: CurrentUser = Depends(require_admin)):
-    from common import sites
-    from common.store import main_store
-    _ensure_main_site()
-    row = sites.rows(fresh=True).get(site_key)
-    if not row:
-        raise HTTPException(404, "Unknown website")
-    if body.font_body not in sites.FONTS or body.font_heading not in sites.FONTS:
-        raise HTTPException(400, "Pick a font from the list")
-    if site_key == sites.MAIN and not body.active:
-        raise HTTPException(400, "The main website can't be switched off")
-    vals = {"label": body.label.strip(), "domains": _check_domains(body.domains, site_key),
-            "colors": json.dumps(sites.clean_colors(body.colors)), "font_body": body.font_body,
-            "font_heading": body.font_heading, "radius": body.radius, "dark_mode": body.dark_mode,
-            "custom_css": sites.clean_css(body.custom_css) or None, "layout": body.layout, "active": body.active,
-            "updated_by": admin.user_id, "updated_at": now()}
-    audit.record(admin, "site.save", "site", site_key, {k: v for k, v in vals.items() if k in ("label", "active", "layout")}
-                 | {"domains": sorted(vals["domains"])}, request)
-    main_store().update("sites", {"site_key": site_key}, vals)
-    sites.clear_cache()
-    return sites.admin_out(sites.rows(fresh=True)[site_key])
 
 
 # ---------------- pincode lookup ----------------
@@ -1144,26 +773,7 @@ def state_list():
     return pincodes.states()
 
 
-# ---------------- admin audit log ----------------
-
-@app.get("/admin/audit")
-def admin_audit(limit: int = 300, admin: CurrentUser = Depends(require_admin)):
-    s = get_store()
-    rows = s.select("admin_audit", {"app": admin.app}, limit=min(limit, 1000))
-    names = {}
-    out = []
-    for r in rows:
-        aid = r["admin_id"]
-        if aid not in names:
-            u = s.get("users", {"user_id": aid}) or {}
-            names[aid] = u.get("email") or ""
-        out.append({**jsonable(r), "admin_email": names[aid]})
-    return out
-
-
 # ---------------- profile click tracking ----------------
-
-_MEM_CLICKS: list[dict] = []
 
 
 class ProfileClickIn(BaseModel):
@@ -1252,54 +862,11 @@ def record_profile_click(profile_key: str, request: Request, body: ProfileClickI
     return {"recorded": True}
 
 
-def _clicks_for_profile(s, app_name: str, profile_key: str) -> dict:
-    if hasattr(s, "pool"):
-        _ensure_clicks_table(s)
-        with s.pool.connection() as c:
-            row = _tuples(c).execute(
-                """SELECT COUNT(*)::int, COUNT(DISTINCT COALESCE(viewer_user_id::text, 'anonymous'))::int
-                   FROM profile_clicks WHERE app = %s AND profile_key = %s""",
-                (app_name, profile_key),
-            ).fetchone()
-            total, unique = (row[0] or 0, row[1] or 0) if row else (0, 0)
-            rows = _tuples(c).execute(
-                """SELECT viewer_user_id, COALESCE(MAX(viewer_name), 'Anonymous'), COUNT(*)::int AS clicks, MAX(created_at) AS last_at
-                   FROM profile_clicks
-                   WHERE app = %s AND profile_key = %s
-                   GROUP BY viewer_user_id
-                   ORDER BY clicks DESC, last_at DESC
-                   LIMIT 200""",
-                (app_name, profile_key),
-            ).fetchall()
-            viewers = [{
-                "viewer_user_id": str(r[0]) if r[0] else None,
-                "viewer_name": r[1] or "Anonymous",
-                "clicks": r[2],
-                "last_clicked_at": _iso(r[3]),
-            } for r in rows]
-            return {"profile_key": profile_key, "total_clicks": total, "unique_viewers": unique, "viewers": viewers}
-    items = [x for x in _MEM_CLICKS if x["app"] == app_name and x["profile_key"] == profile_key]
-    grouped: dict = {}
-    for x in items:
-        k = x["viewer_user_id"] or "anonymous"
-        g = grouped.setdefault(k, {"viewer_user_id": x["viewer_user_id"], "viewer_name": x["viewer_name"], "clicks": 0, "last_clicked_at": x["created_at"]})
-        g["clicks"] += 1
-        if x["created_at"] > g["last_clicked_at"]:
-            g["last_clicked_at"] = x["created_at"]
-    viewers = sorted(grouped.values(), key=lambda v: (-v["clicks"], str(v["last_clicked_at"])))
-    for v in viewers:
-        v["last_clicked_at"] = _iso(v["last_clicked_at"])
-    return {"profile_key": profile_key, "total_clicks": len(items), "unique_viewers": len(grouped), "viewers": viewers}
-
-
 @app.get("/profiles/me/clicks")
 def my_profile_clicks(user: CurrentUser = Depends(current_user)):
     """Authenticated profile owner: see total views and who clicked how many times."""
     log.info("profile_clicks read owner app=%s user=%s", user.app, user.user_id)
     return _clicks_for_profile(get_store(), user.app, str(user.user_id))
-
-
-_MEM_VISITS: list[dict] = []
 
 
 class SiteVisitIn(BaseModel):
@@ -1363,84 +930,6 @@ def _parse_ua(ua: str) -> tuple[str, str, str]:
     else:
         os_name = "Other"
     return device, browser, os_name
-
-
-def _range_bounds(range_key: str) -> tuple[dt.datetime | None, dt.datetime | None]:
-    """Returns (start_utc, end_utc) for 'today', 'yesterday', 'month' (30d), or 'all'."""
-    from zoneinfo import ZoneInfo
-    tz = ZoneInfo(settings.app_tz)
-    now_local = dt.datetime.now(tz)
-    start_today = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
-    if range_key == "today":
-        return start_today.astimezone(dt.timezone.utc), None
-    if range_key == "yesterday":
-        return (start_today - dt.timedelta(days=1)).astimezone(dt.timezone.utc), start_today.astimezone(dt.timezone.utc)
-    if range_key == "month":
-        return (start_today - dt.timedelta(days=30)).astimezone(dt.timezone.utc), None
-    return None, None
-
-
-def _in_range(ts, start, end) -> bool:
-    if ts is None:
-        return start is None
-    if start is not None and ts < start:
-        return False
-    if end is not None and ts >= end:
-        return False
-    return True
-
-
-@app.get("/admin/profile-clicks")
-def admin_profile_clicks(range: str = "all", admin: CurrentUser = Depends(require_admin)):
-    """Admin: all profiles ranked by total clicks (Most viewed / Top star), filterable by date range."""
-    rkey = range if range in ("today", "yesterday", "month", "all") else "all"
-    start, end = _range_bounds(rkey)
-    s = get_store()
-    log.info("profile_clicks read admin app=%s range=%s admin=%s", admin.app, rkey, admin.user_id)
-    if hasattr(s, "pool"):
-        _ensure_clicks_table(s)
-        clauses, params = ["app = %s"], [admin.app]
-        if start is not None:
-            clauses.append("created_at >= %s"); params.append(start)
-        if end is not None:
-            clauses.append("created_at < %s"); params.append(end)
-        where = " AND ".join(clauses)
-        with s.pool.connection() as c:
-            rows = _tuples(c).execute(
-                f"""SELECT profile_key, COALESCE(MAX(NULLIF(profile_name, '')), profile_key) AS pname,
-                           COUNT(*)::int AS total_clicks,
-                           COUNT(DISTINCT COALESCE(viewer_user_id::text, 'anonymous'))::int AS unique_viewers,
-                           MAX(created_at) AS last_at
-                    FROM profile_clicks
-                    WHERE {where}
-                    GROUP BY profile_key
-                    ORDER BY total_clicks DESC, last_at DESC
-                    LIMIT 300""",
-                tuple(params),
-            ).fetchall()
-            profiles = [{
-                "profile_key": r[0],
-                "profile_name": r[1],
-                "total_clicks": r[2],
-                "unique_viewers": r[3],
-                "last_clicked_at": _iso(r[4]),
-            } for r in rows]
-            return {"range": rkey, "total_clicks": sum(p["total_clicks"] for p in profiles), "profiles": profiles}
-    items = [x for x in _MEM_CLICKS if x["app"] == admin.app and _in_range(x["created_at"], start, end)]
-    grouped: dict = {}
-    for x in items:
-        k = x["profile_key"]
-        g = grouped.setdefault(k, {"profile_key": k, "profile_name": x["profile_name"] or k, "total_clicks": 0, "viewers": set(), "last_clicked_at": x["created_at"]})
-        g["total_clicks"] += 1
-        g["viewers"].add(x["viewer_user_id"] or "anonymous")
-        if x["created_at"] > g["last_clicked_at"]:
-            g["last_clicked_at"] = x["created_at"]
-    profiles = [{
-        "profile_key": g["profile_key"], "profile_name": g["profile_name"],
-        "total_clicks": g["total_clicks"], "unique_viewers": len(g["viewers"]),
-        "last_clicked_at": jsonable(g["last_clicked_at"]),
-    } for g in sorted(grouped.values(), key=lambda z: -z["total_clicks"])]
-    return {"range": rkey, "total_clicks": len(items), "profiles": profiles}
 
 
 @app.post("/site/visit")
@@ -1509,91 +998,6 @@ def record_site_visit(request: Request, body: SiteVisitIn | None = None):
     return {"recorded": True}
 
 
-@app.get("/admin/site-visits")
-def admin_site_visits(range: str = "today", admin: CurrentUser = Depends(require_admin)):
-    """Admin: how many times the website has been opened, plus detailed recent visitor logs."""
-    rkey = range if range in ("today", "yesterday", "month", "all") else "today"
-    s_today, _ = _range_bounds("today")
-    s_yest, e_yest = _range_bounds("yesterday")
-    s_month, _ = _range_bounds("month")
-    start, end = _range_bounds(rkey)
-    s = get_store()
-    log.info("site_visits read admin app=%s range=%s admin=%s", admin.app, rkey, admin.user_id)
-    if hasattr(s, "pool"):
-        _ensure_clicks_table(s)
-        with s.pool.connection() as c:
-            def _count(st, en=None):
-                q = "SELECT COUNT(*)::int, COUNT(*) FILTER (WHERE viewer_user_id IS NOT NULL)::int, COUNT(*) FILTER (WHERE viewer_user_id IS NULL)::int FROM site_visits WHERE app = %s"
-                p: list = [admin.app]
-                if st is not None:
-                    q += " AND created_at >= %s"; p.append(st)
-                if en is not None:
-                    q += " AND created_at < %s"; p.append(en)
-                r = _tuples(c).execute(q, tuple(p)).fetchone()
-                return (r[0] or 0, r[1] or 0, r[2] or 0) if r else (0, 0, 0)
-            total, signed_in, anon = _count(start, end)
-            dq = """SELECT visit_id, viewer_user_id, viewer_name, path, referrer, ip_address,
-                           country, region, city, timezone, language, device_type, browser, os_name,
-                           screen, viewport, created_at
-                    FROM site_visits WHERE app = %s"""
-            dp: list = [admin.app]
-            if start is not None:
-                dq += " AND created_at >= %s"; dp.append(start)
-            if end is not None:
-                dq += " AND created_at < %s"; dp.append(end)
-            dq += " ORDER BY created_at DESC LIMIT 100"
-            rows = _tuples(c).execute(dq, tuple(dp)).fetchall()
-            recent = [{
-                "visit_id": r[0],
-                "viewer_user_id": str(r[1]) if r[1] else None,
-                "viewer_name": r[2] or ("Member" if r[1] else "Anonymous"),
-                "path": r[3] or "/",
-                "referrer": r[4] or "",
-                "ip_address": r[5] or "",
-                "country": r[6] or "",
-                "region": r[7] or "",
-                "city": r[8] or "",
-                "timezone": r[9] or "",
-                "language": r[10] or "",
-                "device_type": r[11] or "",
-                "browser": r[12] or "",
-                "os_name": r[13] or "",
-                "screen": r[14] or "",
-                "viewport": r[15] or "",
-                "created_at": _iso(r[16]),
-            } for r in rows]
-            return {
-                "range": rkey,
-                "total_visits": total,
-                "signed_in_visits": signed_in,
-                "anonymous_visits": anon,
-                "today": _count(s_today)[0],
-                "yesterday": _count(s_yest, e_yest)[0],
-                "month": _count(s_month)[0],
-                "all": _count(None)[0],
-                "recent": recent,
-            }
-    all_rows = [x for x in _MEM_VISITS if x["app"] == admin.app]
-    in_r = [x for x in all_rows if _in_range(x["created_at"], start, end)]
-    signed_in = sum(1 for x in in_r if x["viewer_user_id"])
-    recent = [{
-        **{k: v for k, v in x.items() if k != "app" and k != "user_agent"},
-        "visit_id": idx + 1,
-        "created_at": _iso(x["created_at"]),
-    } for idx, x in enumerate(sorted(in_r, key=lambda r: r["created_at"], reverse=True)[:100])]
-    return {
-        "range": rkey,
-        "total_visits": len(in_r),
-        "signed_in_visits": signed_in,
-        "anonymous_visits": len(in_r) - signed_in,
-        "today": sum(1 for x in all_rows if _in_range(x["created_at"], s_today, None)),
-        "yesterday": sum(1 for x in all_rows if _in_range(x["created_at"], s_yest, e_yest)),
-        "month": sum(1 for x in all_rows if _in_range(x["created_at"], s_month, None)),
-        "all": len(all_rows),
-        "recent": recent,
-    }
-
-
 @app.get("/site/profile-clicks")
 def public_profile_clicks(app: str = "companion"):
     """Public: aggregate total click/view count per profile (no viewer info). Missing keys mean 0 views."""
@@ -1617,8 +1021,3 @@ def public_profile_clicks(app: str = "companion"):
     return counts
 
 
-@app.get("/admin/profile-clicks/{profile_key}")
-def admin_profile_click_detail(profile_key: str, admin: CurrentUser = Depends(require_admin)):
-    """Admin: drill down into who clicked a specific profile and how many times."""
-    log.info("profile_clicks detail admin app=%s key=%s admin=%s", admin.app, profile_key, admin.user_id)
-    return _clicks_for_profile(get_store(), admin.app, profile_key)

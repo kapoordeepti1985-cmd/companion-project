@@ -42,7 +42,8 @@ log = logging.getLogger("internal")
 
 SERVICES = {"auth-service": settings.auth_url, "profile-service": settings.profile_url, "match-service": settings.match_url,
             "chat-service": settings.chat_url, "booking-service": settings.booking_url,
-            "payment-service": settings.payment_url, "ai-service": settings.ai_url}
+            "payment-service": settings.payment_url, "ai-service": settings.ai_url,
+            "admin-service": settings.admin_url}
 
 
 def _unreachable(method: str, base: str, path: str, e: Exception, ms: float) -> None:

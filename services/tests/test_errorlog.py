@@ -24,23 +24,23 @@ def test_server_crash_and_browser_error_reach_the_error_log(clients):
     finally:
         app.router.routes[:] = [x for x in app.router.routes if getattr(x, "path", "") != "/boom-for-test"]
 
-    r = prof.post("/client-errors", json={"app": "companion", "message": "Cannot read properties of undefined", "stack": "at Room (Chat.jsx:12)",
+    r = clients["admin_service"].post("/client-errors", json={"app": "companion", "message": "Cannot read properties of undefined", "stack": "at Room (Chat.jsx:12)",
                                           "path": "/chats/abc?x=secret", "kind": "react"}, headers=H(user))
     assert r.json() == {"saved": True}
 
-    assert prof.post("/admin/errors/search", json={}, headers=H(user)).status_code == 403
-    rows = prof.post("/admin/errors/search", json={"days": 1}, headers=H(admin)).json()
+    assert clients["admin_service"].post("/admin/errors/search", json={}, headers=H(user)).status_code == 403
+    rows = clients["admin_service"].post("/admin/errors/search", json={"days": 1}, headers=H(admin)).json()
     server = next(x for x in rows if "kaboom" in x["message"])
     assert server["source"] == "server" and "ValueError" in server["detail"] and server["status"] == 500 and server["request_id"]
     browser = next(x for x in rows if "Cannot read" in x["message"])
     assert browser["source"] == "browser" and browser["path"] == "/chats/abc" and browser["user_id"] == user["user"]["user_id"]
-    only = prof.post("/admin/errors/search", json={"days": 1, "source": "browser", "q": "cannot read"}, headers=H(admin)).json()
+    only = clients["admin_service"].post("/admin/errors/search", json={"days": 1, "source": "browser", "q": "cannot read"}, headers=H(admin)).json()
     assert only and all(x["source"] == "browser" for x in only)
 
 
 def _rows(clients, admin, q):
     errorlog.flush()
-    return clients["profile_service"].post("/admin/errors/search", json={"days": 2, "q": q}, headers=H(admin)).json()
+    return clients["admin_service"].post("/admin/errors/search", json={"days": 2, "q": q}, headers=H(admin)).json()
 
 
 def test_unreachable_service_is_named_even_when_the_caller_carries_on(clients, monkeypatch):
@@ -111,9 +111,9 @@ def test_service_status(clients):
     prof = clients["profile_service"]
     admin = sign_up(clients, "companion", "admin@test.in", "seeker", "Admin")
     user = sign_up(clients, "companion", "errs@test.in", "seeker", "Errs")
-    assert prof.get("/admin/errors/services", headers=H(user)).status_code == 403
-    rows = prof.get("/admin/errors/services", headers=H(admin)).json()
-    assert len(rows) == 7 and all(r["up"] for r in rows)
+    assert clients["admin_service"].get("/admin/errors/services", headers=H(user)).status_code == 403
+    rows = clients["admin_service"].get("/admin/errors/services", headers=H(admin)).json()
+    assert len(rows) == 8 and all(r["up"] for r in rows)
 
 
 def test_a_service_that_is_down_is_not_asked_again_and_again(clients, monkeypatch):
@@ -143,7 +143,7 @@ def test_a_service_that_is_down_is_not_asked_again_and_again(clients, monkeypatc
 
 def test_each_service_notices_when_the_next_one_stops(clients, monkeypatch):
     admin = sign_up(clients, "companion", "admin@test.in", "seeker", "Admin")
-    names, n = list(internal.SERVICES), "ai-service"
+    names, n = list(internal.SERVICES), "admin-service"
     watched = set()
     for _ in names:                                          # one round: every service is watched by another
         n = watch.Neighbour(n).name

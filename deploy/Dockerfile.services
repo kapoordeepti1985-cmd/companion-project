@@ -1,4 +1,4 @@
-# One image for all six Python services; docker-compose picks the module per container.
+# One image for all eight Python services; docker-compose picks the module per container.
 FROM python:3.12-slim
 WORKDIR /app
 COPY services/requirements.txt .

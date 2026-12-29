@@ -1,4 +1,4 @@
-"""Each service keeps an eye on the next one (auth on profile, profile on match, ... ai on auth), so whichever stops,
+"""Each service keeps an eye on the next one (auth on profile, profile on match, ... admin on auth), so whichever stops,
 another one writes it in Admin → Error log: when it stopped answering, and when it was back."""
 from __future__ import annotations
 

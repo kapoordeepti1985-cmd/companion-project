@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts the seven services (private, on 127.0.0.1:8001-8007) and nginx on Railway's $PORT.
+# Starts the eight services (private, on 127.0.0.1:8001-8008) and nginx on Railway's $PORT.
 # If either stops, the container stops and Railway restarts it.
 set -euo pipefail
 PORT="${PORT:-8080}"

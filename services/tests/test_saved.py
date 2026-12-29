@@ -33,12 +33,12 @@ def test_favorites_and_availability_chips(clients):
 def test_support_whatsapp_and_telegram(clients):
     p = clients["profile_service"]
     admin = sign_up(clients, "companion", "admin@test.in", "seeker", "Admin")
-    cur = p.get("/admin/site-settings", headers=H(admin)).json()
+    cur = clients["admin_service"].get("/admin/site-settings", headers=H(admin)).json()
     base = {k: cur.get(k, "") for k in ("brand_name", "company_name", "support_email", "support_phone", "registered_address",
             "registered_pincode", "registered_state", "postal_address", "jurisdiction_city", "privacy_email",
             "grievance_officer", "grievance_designation", "grievance_email")}
-    assert p.put("/admin/site-settings", json={**base, "support_whatsapp": "123"}, headers=H(admin)).status_code == 400
-    r = p.put("/admin/site-settings", json={**base, "support_whatsapp": "98765 43210", "support_telegram": "@saathi_help"}, headers=H(admin))
+    assert clients["admin_service"].put("/admin/site-settings", json={**base, "support_whatsapp": "123"}, headers=H(admin)).status_code == 400
+    r = clients["admin_service"].put("/admin/site-settings", json={**base, "support_whatsapp": "98765 43210", "support_telegram": "@saathi_help"}, headers=H(admin))
     assert r.status_code == 200, r.text
     pub = p.get("/site/settings?app=companion").json()
     assert pub["support_whatsapp"] == "919876543210" and pub["support_telegram"] == "saathi_help"

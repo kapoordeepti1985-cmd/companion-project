@@ -1,4 +1,4 @@
-"""The addresses behind Admin → Error log. profile-service and auth-service both answer them: when one of the two is
+"""The addresses behind Admin → Error log. admin-service and auth-service both answer them: when one of the two is
 down, nginx asks the other (errors_up in deploy/nginx.conf), so the error log can be read just when it is needed."""
 from __future__ import annotations
 
