@@ -71,6 +71,12 @@ release() {  # $1 = commit; its images are already named saathi-*:live
   done
 }
 
+# While copies are replaced, a service that is away for a moment is no reason for an alert email (services/common/alerts.py)
+updating() {
+  if [ "$1" = on ]; then dc exec -T payment sh -c 'mkdir -p /data/alerts && touch /data/alerts/updating' || true
+  else dc exec -T payment rm -f /data/alerts/updating || true; fi
+}
+
 leftovers() {  # copies that a failed update started but never finished
   local s old
   for s in auth profile match booking payment ai admin web; do
@@ -91,6 +97,7 @@ for i in services web; do
   d tag "$IMAGES/$i:$NEW" "saathi-$i:live"
   d rmi "$IMAGES/$i:$NEW" >/dev/null   # only the extra name; the image stays as saathi-*:live
 done
+updating on; trap 'updating off' EXIT
 if release "$NEW"; then
   rm -f "$STATE/failed"
   d image prune -f >/dev/null || true

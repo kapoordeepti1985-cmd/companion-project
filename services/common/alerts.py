@@ -32,6 +32,7 @@ GATHER = 5                    # wait this long after the first error, so errors 
 AGAIN = (3600, 6 * 3600)      # the same fault goes on: mention it again after an hour, then every 6 hours
 FORGET = 24 * 3600            # quiet for a day: the next time counts as new
 PER_HOUR, PER_DAY = 10, 40    # emails; what does not fit waits and goes together in a later one
+UPDATE_GRACE = 300            # while an update replaces the copies, a service may be away this long before an email
 STARTING = 240                # everything starting together on a small server takes minutes: not a failure yet
 
 DOWN = "down:"
@@ -194,6 +195,14 @@ class Sender:
                 return   # another one is on it
             self._round()
 
+    @staticmethod
+    def _updating(t: float) -> bool:
+        """deploy/server/auto-update.sh makes this file while it replaces the copies, and removes it afterwards."""
+        try:
+            return t - os.path.getmtime(os.path.join(_dir(), "updating")) < 1800   # an update that died can't silence us for long
+        except OSError:
+            return False
+
     def _events(self) -> tuple[list[dict], list[str]]:
         evs, files = [], []
         try:
@@ -216,12 +225,15 @@ class Sender:
         s, t = self._load(), time.time()
         before = json.dumps(s, sort_keys=True)
         evs, files = self._events()
+        updating = self._updating(t)
+        if updating:   # pages that were open notice the change of copies too
+            evs = [e for e in evs if not e["key"].startswith("browser:")]
         self._look_at_website(evs, t)
         for e in evs:
             f = s["faults"].setdefault(e["key"], {"first": e["at"], "count": 0, "mailed": 0, "times": 0})
             f.update({k: e[k] for k in ("service", "site", "text", "path", "where", "ref")}, last=e["at"])
             f["count"] += e.get("count", 1)
-        self._outages(s, t)
+        self._outages(s, t, updating)
         for k in [k for k, f in s["faults"].items() if not f["count"] and t - f["last"] > FORGET]:
             del s["faults"][k]
         s["sent"] = [x for x in s["sent"] if t - x < 86400]
@@ -233,7 +245,7 @@ class Sender:
             except OSError:
                 pass
         if t >= s["retry_at"]:
-            self._mail(s, t)
+            self._mail(s, t, updating)
 
     def _look_at_website(self, evs: list, t: float) -> None:
         """Nobody else notices when nginx, which shows the website, is down. WEB_URL is set in docker-compose."""
@@ -261,7 +273,7 @@ class Sender:
             return internal.answers(settings.web_url)
         return internal.is_up(internal.SERVICES[name]) if name in internal.SERVICES else True
 
-    def _outages(self, s: dict, t: float) -> None:
+    def _outages(self, s: dict, t: float, updating: bool = False) -> None:
         for key in [k for k in s["faults"] if k.startswith(DOWN)]:
             f, name = s["faults"][key], key[len(DOWN):]
             if name in s["down"]:
@@ -275,7 +287,7 @@ class Sender:
                     del s["faults"][key]
             else:
                 del s["faults"][key]
-                if t - self.began > STARTING:   # it is there again already: an error like any other
+                if t - self.began > STARTING and not updating:   # it is there again already: an error like any other
                     b = s["faults"].setdefault("blip:" + name, {"mailed": 0, "times": 0, **f, "count": 0})
                     b.update({k: f[k] for k in ("service", "site", "text", "path", "where", "ref", "last")})
                     b["count"] += f["count"]
@@ -289,9 +301,10 @@ class Sender:
             del s["down"][name]   # back before an email about it could leave
 
     # -- the email
-    def _mail(self, s: dict, t: float) -> None:
-        down = {n: d for n, d in s["down"].items() if not d.get("ups") and self._due(d, t)}
-        back = {n: d for n, d in s["down"].items() if d.get("ups", 0) >= 2}
+    def _mail(self, s: dict, t: float, updating: bool = False) -> None:
+        down = {n: d for n, d in s["down"].items() if not d.get("ups") and self._due(d, t)
+                and not (updating and t - d["first"] < UPDATE_GRACE)}
+        back = {n: d for n, d in s["down"].items() if d.get("ups", 0) >= 2 and d["told"]}
         faults = {k: f for k, f in s["faults"].items()
                   if f["count"] and not k.startswith(DOWN) and t - f["first"] >= GATHER and self._due(f, t)}
         if not (down or back or faults):
