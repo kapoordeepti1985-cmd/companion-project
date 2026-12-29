@@ -25,6 +25,7 @@ import SiteLayout from '@shared/site/Layout.jsx'
 import { get, post } from '@shared/api.js'
 import { Err, useAction, useLoad } from '@shared/ui.jsx'
 import { BecomeHelper, ForBusiness, HelperHome, OurServices } from './helpers/HelperSite.jsx'
+import BrowseHelpers from './helpers/Browse.jsx'
 import { BookPopupProvider, OpenBooking } from './helpers/BookPopup.jsx'
 import { BookHome, MyTasks, TaskDetail } from './helpers/Customer.jsx'
 import { FamilyPage, JoinFamily, RegularVisits } from './helpers/Care.jsx'
@@ -57,10 +58,10 @@ const helperSite = () => ({
   quietHeader: true,   // the text size button is in the footer
   ticker: null,
   home: { ...site.home, safety: helperPages.about.values, finalTitle: 'What do you need help with?', ctas: [['/book', 'Book a helper'], ['/become-a-helper', 'Work with us']] },
-  nav: [['/', 'Home'], ['/about', 'About'], ['/our-services', 'Services'], ['/#how', 'How it works'], ['/become-a-helper', 'Work with us'], ['/contact', 'Contact']],
+  nav: [['/', 'Home'], ['/about', 'About'], ['/our-services', 'Services'], ...(feature('helper_browse') ? [['/browse-helpers', 'Helpers']] : []), ['/#how', 'How it works'], ['/become-a-helper', 'Work with us'], ['/contact', 'Contact']],
   footerTagline: `Verified local helpers for everyday tasks${hireStaff() ? ', and staff for your business' : ''}.`,
   footerColumns: [
-    ['For you', [['/our-services', 'Services'], ['/#how', 'How it works'], ['/#trust', 'Safety'], ['/#faq', 'Questions']]],
+    ['For you', [['/our-services', 'Services'], ...(feature('helper_browse') ? [['/browse-helpers', 'Browse helpers']] : []), ['/#how', 'How it works'], ['/#trust', 'Safety'], ['/#faq', 'Questions']]],
     ...(hireStaff() ? [['Hire staff', [['/for-business', 'Hire staff by the shift'], ['/contact', 'Talk to us']]]] : []),
     ['For helpers', [['/become-a-helper', 'Work with us'], ['/signin?role=companion', 'Helper sign-in']]],
     ['Company', [['/about', 'About'], ['/contact', 'Contact'], ['/staying-safe', 'Staying safe'], ['/legal/terms', 'Terms'], ['/legal/privacy', 'Privacy'], ['/legal/grievance', 'Grievance']]],
@@ -133,6 +134,7 @@ function Site() {
       {siteRoutes(w)}
       {marketplace() && [
         <Route key="svc" path="/our-services" element={page(OurServices)} />,
+        ...(feature('helper_browse') ? [<Route key="browse" path="/browse-helpers" element={page(BrowseHelpers)} />] : []),
         <Route key="biz" path="/for-business" element={page(ForBusiness)} />,
         <Route key="join" path="/become-a-helper" element={page(BecomeHelper)} />,
       ]}

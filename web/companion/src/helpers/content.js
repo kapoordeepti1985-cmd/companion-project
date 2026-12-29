@@ -23,6 +23,7 @@ export const servicePhotos = {
   biz_promoters: P.eventHost, biz_event_staff: P.tableSetting, biz_sales: P.marketShop, biz_warehouse: P.warehouse, biz_office: P.callCentre,
 }
 const categoryPhotos = { home: P.vegetables, care: '/hero-care.webp', pets: P.dogWalk, events: P.birthday, tech: P.phoneMan, business: P.workPair }
+export const servicesPhoto = P.womanOutdoors   // the banner of the services page
 // An address for a photo: an Unsplash id (web/shared/site/photos.js) or a file of ours in web/companion/public.
 export const photoUrl = (id, w, h) => (id.startsWith('/') ? id : `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}${h ? `&h=${h}` : ''}&q=70`)
 export const servicePhoto = (s, w, h) => photoUrl(servicePhotos[s.slug] || categoryPhotos[s.category] || P.vegetables, w, h)
@@ -159,6 +160,7 @@ export function helperLegal(legal, online) {
       ['SOS', 'Pressing SOS sends an alert to the people on the visit, the family following it and our team, with your position if you allow it.'],
       ['Background checks on helpers', 'For helpers, we record which checks our team did, the result, the date and how long it counts. Customers see the checks a helper passed.'],
       ['ID, PAN and bank details of helpers', 'To check who a helper is and to pay them, we ask helpers who agree for the last 4 digits and a photo of their Aadhaar with the first 8 digits covered (or another government ID), their PAN with a photo, and a bank account in the same name. We never ask for or keep the full Aadhaar number. The photos, PAN and account number are stored encrypted. Only our team can open them, and each look is recorded. Bank details go to our payment partner to send the money. Photos we refuse are deleted at once, and everything is deleted when the account is deleted for good.'],
+      ['The Browse helpers page', 'Helpers we approved are listed on a public page that anyone can open: first name, city, rating, jobs done, the checks they passed, their services and what they wrote about themselves. A helper\'s photo is on it only if they agree, and they can take it off at any time. We never show a surname, phone number or address there.'],
       ['Phone numbers and addresses in bookings', 'Once a helper accepts your booking, they see your address and phone number and you see theirs, so you can reach each other. Before that, helpers see only your area.'],
     ]),
     terms: online ? {

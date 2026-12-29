@@ -910,8 +910,9 @@ def _helper_app(user: CurrentUser = Depends(_companion_app)) -> CurrentUser:
 @router.get("/helpers/me")
 def my_helper_profile(user: CurrentUser = Depends(_helper_app)):
     h = _helper(user.user_id)
+    from . import browse
     prof = _names([user.user_id]).get(str(user.user_id), {})
-    return {"profile": jsonable(h) if h else None, "trust": _trust(h, prof),
+    return {"photo_state": browse.photo_state(h) if h else "none", "profile": jsonable(h) if h else None, "trust": _trust(h, prof),
             "selfie_verified": bool(prof.get("is_verified")), "services": [_service_out(r) for r in _services()],
             "prices": {},   # for a page opened before prices moved to Admin
             "margin_percent": margin_percent() if features.on("online_payment") else 0,   # what is taken today
@@ -1552,13 +1553,15 @@ def save_service(slug: str, body: ServiceIn, request: Request, admin: CurrentUse
 @router.get("/admin/helpers")
 def admin_helpers(status: str = "pending", admin: CurrentUser = Depends(require_admin)):
     """status "kyc": everyone whose ID, PAN and bank details wait for our check, also helpers approved long ago."""
-    from . import kyc
+    from . import browse, kyc
     ask = features.on("helper_kyc")
     states = {}
     rows = get_store().scan("helper_profiles", limit=20000)
     if status == "kyc":
         states = {h["user_id"]: kyc.state(h["user_id"]) for h in rows}
         rows = [h for h in rows if states[h["user_id"]]["status"] == "submitted" and not states[h["user_id"]]["missing"]]
+    elif status == "photo":   # they agreed to show a photo on the Browse helpers page and nobody looked at it yet
+        rows = [h for h in rows if h["status"] == "approved" and browse.photo_state(h) == "waiting"]
     elif status != "all":
         rows = [h for h in rows if h["status"] == status]
     names = _names([h["user_id"] for h in rows])
@@ -1566,7 +1569,7 @@ def admin_helpers(status: str = "pending", admin: CurrentUser = Depends(require_
     for h in rows:
         p = names.get(str(h["user_id"])) or {}
         out.append({**jsonable(h), "name": p.get("display_name"), "selfie_verified": bool(p.get("is_verified")),
-                    "trust": _trust(h, p), "checks": checks.listing(h["user_id"], notes=True), "checks_missing": checks.missing(h["user_id"]),
+                    "trust": _trust(h, p), "photo_state": browse.photo_state(h), "checks": checks.listing(h["user_id"], notes=True), "checks_missing": checks.missing(h["user_id"]),
                     "kyc": (states.get(h["user_id"]) or kyc.state(h["user_id"])) if ask else None})
     out.sort(key=lambda r: r.get("applied_at") or "", reverse=True)
     return out

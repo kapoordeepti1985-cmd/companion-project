@@ -8,6 +8,7 @@ import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
 import { indiaDay } from '@shared/format.js'
 import { Alerts, Photos, Wellbeing } from './Care.jsx'
 import { KycCheck } from './Kyc.jsx'
+import { PhotoCheck } from './Browse.jsx'
 import { CATEGORY_ICONS } from './icons.jsx'
 import { Status, VisitFor } from './Customer.jsx'
 import './helpers.css'
@@ -224,7 +225,7 @@ export function HelpersTab() {
     <div className="stack">
       <p className="small muted" style={{ margin: 0 }}>Before approving: the selfie check should be done, and check their ID, PAN and bank account below (approving these also records the ID check). Call the helper if something is unclear. Record each other background check with its date; don't write ID numbers in the notes. Care tasks (elders, children, pets) need a passed ID check and police check, and then your care clearance. When a check runs out, the helper gets no more care tasks until you renew it.</p>
       <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 300 }}>
-        <option value="pending">Waiting for approval</option><option value="kyc">ID and bank details to check</option><option value="approved">Approved</option><option value="paused">Paused</option><option value="rejected">Rejected</option><option value="all">Everyone</option>
+        <option value="pending">Waiting for approval</option><option value="kyc">ID and bank details to check</option><option value="photo">Photos to look at</option><option value="approved">Approved</option><option value="paused">Paused</option><option value="rejected">Rejected</option><option value="all">Everyone</option>
       </select>
       {err && <Err>{err}</Err>}
       {!rows ? <Loading /> : !rows.length ? <p className="muted">Nobody here.</p> : rows.map((h) => <HelperRow key={h.user_id} h={h} badgeable={badgeable} act={act} reload={reload} />)}
@@ -246,6 +247,7 @@ function HelperRow({ h, badgeable, act, reload }) {
       </div>
       <p className="small" style={{ margin: 0 }}>Skills: {(h.skills || []).join(', ').replaceAll('_', ' ')}</p>
       {h.about && <p className="small muted" style={{ margin: 0 }}>{h.about}</p>}
+      <PhotoCheck h={h} reload={reload} />
       <KycCheck h={h} reload={reload} />
       <CheckList h={h} reload={reload} />
       {badgeable.length > 0 && (

@@ -14,6 +14,9 @@ PUBLIC = {
     ("POST", "/auth/otp/request"), ("POST", "/auth/otp/verify"), ("POST", "/auth/signup"),
     ("POST", "/auth/refresh"), ("POST", "/auth/logout"), ("POST", "/auth/password/login"),
     ("GET", "/helpers/for/{slug}"),              # choosing a helper before signing in: first name, rating and price only
+    ("GET", "/helpers/browse"),                  # the Browse helpers page: first name, city, rating and services
+    ("GET", "/helpers/card/{user_id}"),          # one of them
+    ("GET", "/helpers/photo/{user_id}"),         # their photo, only when they agreed and our team looked at it
     ("GET", "/activities"), ("GET", "/cities"), ("GET", "/services"), ("GET", "/site/settings"),
     ("GET", "/site/states"), ("POST", "/site/pincode"), ("POST", "/site/contact"),
     ("GET", "/membership-plans"), ("POST", "/payments/razorpay/webhook"), ("GET", "/health"),
