@@ -109,7 +109,7 @@ jobs:
 
   # The newest test app at one fixed address, to open on a phone: Releases → "Saathi test app"
   share:
-    needs: [android, try-android]
+    needs: [android, try-android, iphone]
     if: always() && needs.android.result == 'success'
     runs-on: ubuntu-latest
     permissions:
