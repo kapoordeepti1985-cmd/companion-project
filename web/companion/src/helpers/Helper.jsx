@@ -152,7 +152,7 @@ export function JobDetail() {
         <p style={{ margin: 0 }}>{when(t.starts_at)}{t.hours ? ` · ${t.hours} h` : t.duration_minutes ? ` · ${howLong(t.duration_minutes)}` : ''} · for {t.customer_name || 'the customer'}{t.company_name ? ` (${t.company_name})` : ''}</p>
         <p style={{ margin: 0 }}>📍 {[t.address, t.area, t.landmark, t.city, t.pincode].filter(Boolean).join(', ') || 'Address shown once you take the task'}</p>
         {t.details && <p style={{ margin: 0 }}>{t.details}</p>}
-        <b className="ok">{direct ? `The customer pays you ${rupees(t.my_share_paise)} after the job` : `You earn ${rupees(t.my_share_paise)}`}</b>
+        <b className="ok">{direct ? `The customer pays you ${rupees(t.my_share_paise)} when the service is complete` : `You earn ${rupees(t.my_share_paise)}`}</b>
         {!direct && ['assigned', 'started', 'finished'].includes(st) && ['open', 'assigned', 'in_progress', 'done', 'disputed'].includes(t.status) && <p className="small" style={{ margin: 0 }}>{t.status === 'disputed' ? '🔒 The customer reported a problem, so your pay is on hold. Our team will contact you.' : <>✓ <b>The customer has paid and the booking is confirmed.</b> 🔒 Your {rupees(t.my_share_paise)} is locked in <Link to="/wallet">your wallet</Link> until the job is done and you enter their happy code.</>}</p>}
         <CustomerScore s={t.customer_score} />
         {t.customer_phone && <CallLink name={t.customer_name || 'the customer'} phone={t.customer_phone} />}
@@ -185,7 +185,7 @@ export function JobDetail() {
       {st === 'finished' && !t.my_code_ok && ['in_progress', 'done'].includes(t.status) && (
         <form className="card stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await post(`/tasks/${id}/finish-code`, { otp }); setOtp(''); reload() }) }}>
           <b>Enter the customer's happy code</b>
-          <p className="small muted" style={{ margin: 0 }}>{direct ? `Collect ${rupees(t.my_share_paise)} from the customer, by UPI or cash, and ask for their happy code.` : `We sent it to the customer by email, and it's on their booking. It completes the job and unlocks your ${rupees(t.my_share_paise)}.`}</p>
+          <p className="small muted" style={{ margin: 0 }}>{direct ? `Collect ${rupees(t.my_share_paise)} from the customer, by UPI or cash, and ask for their happy code. The job is complete only when you enter it.` : `We sent it to the customer by email, and it's on their booking. It completes the job and unlocks your ${rupees(t.my_share_paise)}.`}</p>
           <div className="row">
             <input inputMode="numeric" autoComplete="off" aria-label="Happy code" maxLength={4} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="0000" style={{ width: 120, fontSize: '1.4rem', letterSpacing: '.3em' }} />
             <button disabled={act.busy || otp.length !== 4}>Complete the job</button>
@@ -323,13 +323,14 @@ export function StartWorking() {
 
 // The services to choose from. The fee, the standard prices and their limits come from
 // Admin → Services & prices; a helper sets their own price within the limits.
-function Offers({ services, fee, chosen, onToggle, rupeesOf, onPrice }) {
+function Offers({ services, fee: percent, chosen, onToggle, rupeesOf, onPrice }) {
   const per = (s) => s.price_type === 'hourly' && <i>/hour</i>
+  const fee = payOnline() ? percent : 0   // paid directly: nothing is taken
   return (
     <fieldset className="tk-offers">
       <legend>Services and what you earn</legend>
-      <p className="small muted" style={{ margin: 0 }}>Tick a service to set your price. You can change it any time; bookings already made keep their price. We keep {fee}% of what the customer pays, and the rest is yours.</p>
-      {!payOnline() && <p className="small" style={{ margin: 0 }}><b>For now you keep the full price.</b> The customer pays you directly after the job. The {fee}% is taken only once customers pay on the website.</p>}
+      <p className="small muted" style={{ margin: 0 }}>Tick a service to set your price. You can change it any time; bookings already made keep their price.{payOnline() && ` We keep ${fee}% of what the customer pays, and the rest is yours.`}</p>
+      {!payOnline() && <p className="tk-free"><b>It's free for now: you keep the full amount.</b> The customer pays you directly when the service is complete. A fee may come later, and we'll tell you before it starts.</p>}
       {services.map((s) => {
         const on = chosen.includes(s.slug)
         const edit = on && !s.for_business
@@ -343,7 +344,7 @@ function Offers({ services, fee, chosen, onToggle, rupeesOf, onPrice }) {
               {edit && <span className="small muted">You can ask {rupees(s.min_price_paise)} to {rupees(s.max_price_paise)}</span>}</span>
             <span className="tk-offer-sum"><small>{edit ? 'Your price' : 'Price'}{edit && per(s)}</small>
               {edit ? <span className="tk-offer-in">₹<input type="number" inputMode="numeric" required step={1} min={s.min_price_paise / 100} max={s.max_price_paise / 100} aria-label={`Your price for ${s.name}`} value={rupeesOf[s.slug]} onChange={(e) => onPrice(s.slug, e.target.value)} /></span> : <>{rupees(price)}{per(s)}</>}</span>
-            <span className="tk-offer-sum"><small>Our fee {fee}%</small>−{rupees(cut)}</span>
+            <span className="tk-offer-sum"><small>Our fee{fee > 0 && ` ${fee}%`}</small>{fee > 0 ? <>−{rupees(cut)}</> : 'Free for now'}</span>
             <span className="tk-offer-sum get"><small>You earn</small>{rupees(price - cut)}{per(s)}</span>
           </label>
         )

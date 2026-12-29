@@ -1,0 +1,32 @@
+/* Admin → Growth. Blue and orange stay easy to tell apart for colour-blind people. */
+.growth { --gr-a: #0b5fd0; --gr-b: #e8511f; }
+.growth h2 { margin: 0 0 .6rem; }
+.gr-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+@media (max-width: 700px) { .gr-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; } .gr-tiles .card { padding: .7rem; } }
+.gr-tiles .card { margin: 0; }
+.gr-label { font-weight: 600; }
+.gr-big { font-size: 2.3rem; font-weight: 700; line-height: 1.2; }
+.gr-tiles dl { display: grid; grid-template-columns: 1fr auto; gap: .15rem .5rem; margin: .4rem 0; font-size: .9rem; }
+.gr-tiles dt { color: var(--muted); }
+.gr-tiles dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.gr-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .6rem; }
+.gr-bar h2 { margin: 0; }
+.gr-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.gr-chart { margin: 0; min-width: 0; display: flex; flex-direction: column; }
+.gr-chart figcaption { margin-bottom: .4rem; }
+.gr-legend { display: flex; gap: 1rem; font-size: .85rem; }
+.gr-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: .35rem; }
+.gr-plot { position: relative; margin-top: auto; }
+.gr-plot svg { display: block; max-width: 100%; }
+.gr-a { fill: var(--gr-a); background: var(--gr-a); }
+.gr-b { fill: var(--gr-b); background: var(--gr-b); }
+.gr-grid { stroke: var(--line); }
+.gr-base { stroke: #a9b3c9; }
+.gr-tick { font-size: 11px; fill: var(--muted); }
+.gr-hit { fill: transparent; }
+.gr-plot g:focus { outline: none; }
+.gr-on .gr-hit { fill: rgba(11, 95, 208, .08); }
+.gr-empty { position: absolute; inset: 35% 0 auto 34px; text-align: center; margin: 0; pointer-events: none; }
+.gr-tip { position: absolute; top: 0; z-index: 2; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(16, 26, 63, .14); padding: .45rem .65rem; font-size: .9rem; white-space: nowrap; pointer-events: none; }
+.gr-tip i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: .4rem; vertical-align: middle; }
+.growth summary { cursor: pointer; font-weight: 600; }

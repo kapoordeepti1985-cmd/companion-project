@@ -199,10 +199,12 @@ const NOTIFY = {
 }
 // bookings the customer pays for directly, after the job
 const NOTIFY_DIRECT = {
-  task_booked: "Booking placed. We're asking helpers near you. You pay the helper after the job.",
-  task_requested: 'Request sent to your helper. You pay them after the job.',
+  task_booked: "Booking placed. We're asking helpers near you. You pay when the service is complete.",
+  task_requested: 'Request sent to your helper. You pay when the service is complete.',
   task_declined: "The helper you picked can't come. You can ask the other helpers near you; you haven't paid anything.",
   task_done: 'Your helper finished the job. Pay them, then give them the happy code on your booking.',
+  task_code_wanted: 'Is the job done? Pay your helper and give them the happy code on your booking.',
+  task_code_wanted_helper: "A job isn't complete yet. Collect your payment and enter the customer's happy code.",
   task_completed: 'Job completed. Please rate your helper.',
   task_cancelled: 'A booking was cancelled. There is nothing to pay.',
   task_expired: "No helper accepted your booking in time. You haven't paid anything.",
