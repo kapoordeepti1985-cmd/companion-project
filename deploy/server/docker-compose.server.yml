@@ -12,6 +12,9 @@ x-one: &one
   image: saathi-services:live   # GitHub makes it after the tests pass; auto-update.sh fetches it
 
 services:
+  postgres:   # only its password, not the whole .env: otherwise any change in .env (a new mail password) restarts the database
+    env_file: !reset []
+    environment: { POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?}" }
   auth:    { <<: *one, environment: { WORKERS: "1" } }
   # MAIN_DOMAINS: the main website's own domains (Caddy may get HTTPS certificates for them; www. is included).
   # deploy/server/set-domain.sh writes them in .env
