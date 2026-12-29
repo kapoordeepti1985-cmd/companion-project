@@ -1,4 +1,6 @@
 // Opens Razorpay Checkout. Resolves with Razorpay's payment ids and signature, or rejects if closed.
+import { inApp } from './native.js'
+
 let loading = null
 
 function loadScript() {
@@ -20,6 +22,7 @@ export async function payWithRazorpay({ key, order_id, amount, currency = 'INR',
   return new Promise((resolve, reject) => {
     const rz = new window.Razorpay({
       key, order_id, amount, currency, name, description, prefill,
+      ...(inApp() ? { webview_intent: true } : {}),   // in the app: UPI opens the person's own UPI app
       theme: { color: color || '#d63aa0' },
       handler: (res) => resolve(res),
       modal: { ondismiss: () => reject(new Error('Payment was cancelled')) },

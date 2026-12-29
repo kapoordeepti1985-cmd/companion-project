@@ -1,0 +1,20 @@
+{
+  "appId": "com.merasaathi.app",
+  "appName": "Saathi",
+  "webDir": "www",
+  "zoomEnabled": false,
+  "server": {
+    "url": "https://mera-saathi.com",
+    "errorPath": "offline.html"
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "LIGHT"
+    },
+    "SplashScreen": {
+      "launchShowDuration": 1500,
+      "backgroundColor": "#ffffff"
+    }
+  },
+  "backgroundColor": "#ffffff"
+}

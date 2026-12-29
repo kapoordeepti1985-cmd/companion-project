@@ -9,15 +9,18 @@ import { helperHome, helperPages } from './helpers/content.js'
 import App from './App.jsx'
 import ErrorBoundary from '@shared/ErrorBoundary.jsx'
 import { watchErrors } from '@shared/errors.js'
+import { inApp, startApp } from '@shared/native.js'
 
 setApp('companion')
+startApp()   // inside the Android and iPhone app only
 watchErrors()   // crashes in the browser go to Admin → Error log
 // Brand name and contact details are set in Admin → Website settings.
 Promise.all([applyBrand('companion', site, helperHome, helperPages), applyTheme(), initAuth()]).finally(() => {
   createRoot(document.getElementById('root')).render(<StrictMode><ErrorBoundary><App /></ErrorBoundary></StrictMode>)
 })
 
-if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
+// not in the app: it has its own "We can't connect" page
+if ('serviceWorker' in navigator && !inApp() && window.location.protocol !== 'file:') {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {})
   })

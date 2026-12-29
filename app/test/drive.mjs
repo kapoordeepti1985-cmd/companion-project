@@ -1,0 +1,145 @@
+// Opens the test app on an Android emulator or iPhone simulator and uses it like a person: node test/drive.mjs android|ios
+// The app shows the website built from this branch (web/dist/companion) with the live website's public data.
+// Read-only: nothing is ever sent to the live website, only public pages are read.
+import { createServer } from 'node:http'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { extname, join } from 'node:path'
+
+const platform = process.argv[2]
+const LIVE = 'https://mera-saathi.com'
+const here = new URL('.', import.meta.url).pathname
+const dist = join(here, '../../web/dist/companion')
+const shots = join(here, 'shots')
+mkdirSync(shots, { recursive: true })
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/json' }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+// ---- the page asks here what to do next, and answers
+let todo = null, waiting = null
+const REMOTE = `<script>(async () => { for (;;) { try {
+  const r = await fetch('/__next'); const js = await r.text()
+  if (!js) { await new Promise((x) => setTimeout(x, 200)); continue }
+  let out; try { out = await (0, eval)(js) } catch (e) { out = 'ERROR ' + e.message }
+  await fetch('/__done', { method: 'POST', body: JSON.stringify(out ?? null) })
+} catch { await new Promise((x) => setTimeout(x, 500)) } } })()</script>`
+function page(js, ms = 20000) {
+  return new Promise((ok, no) => {
+    const t = setTimeout(() => { todo = waiting = null; no(new Error(`The page did not answer: ${js}`)) }, ms)
+    waiting = (v) => { clearTimeout(t); waiting = null; ok(v) }
+    todo = js
+  })
+}
+async function until(what, js, ms = 30000) {
+  const end = Date.now() + ms
+  let last
+  while (Date.now() < end) {
+    last = await page(js, 25000).catch((e) => e.message)
+    if (last === true) { console.log(`✓ ${what}`); return }
+    await sleep(400)
+  }
+  shot('failed')
+  throw new Error(`✗ ${what} (last answer: ${last})`)
+}
+
+const server = createServer(async (req, res) => {
+  const path = req.url.split('?')[0]
+  if (path === '/__next') { const js = todo; todo = null; return res.end(js || '') }
+  if (path === '/__done') { let b = ''; for await (const c of req) b += c; waiting?.(JSON.parse(b)); return res.end() }
+  const file = path !== '/' && extname(path) && TYPES[extname(path)]
+  const wantsPage = (req.headers.accept || '').includes('text/html')
+  try {
+    if (file && !path.startsWith('/media/')) { const body = readFileSync(join(dist, path)); res.setHeader('Content-Type', file); return res.end(body) }
+    if (wantsPage) { res.setHeader('Content-Type', 'text/html'); return res.end(readFileSync(join(dist, 'index.html'), 'utf8').replace('<head>', `<head>${REMOTE}`)) }
+    if (path.startsWith('/auth/')) { res.statusCode = 401; return res.end('{"detail":"Sign in first"}') }
+    if (req.method !== 'GET') { res.statusCode = 204; return res.end() }
+    const r = await fetch(LIVE + req.url, { headers: { 'X-Requested-With': 'fetch' }, signal: AbortSignal.timeout(15000) })
+    res.statusCode = r.status
+    res.setHeader('Content-Type', r.headers.get('content-type') || 'application/json')
+    res.end(Buffer.from(await r.arrayBuffer()))
+  } catch (e) { res.statusCode = 502; res.end(JSON.stringify({ detail: e.message })) }
+})
+const listen = () => new Promise((ok) => server.listen(5180, '0.0.0.0', ok))
+const stop = () => new Promise((ok) => { server.close(ok); server.closeAllConnections() })
+
+// ---- the phone
+const APP = platform === 'ios' ? 'com.merasaathi.app' : 'com.merasaathi.app.test'
+const sh = (cmd, ...a) => execFileSync(cmd, a, { maxBuffer: 1e8 })
+const adb = (...a) => sh('adb', ...a)
+const sim = (...a) => sh('xcrun', 'simctl', ...a)
+const open = () => (platform === 'ios' ? sim('launch', '--terminate-running-process', 'booted', APP)
+  : (adb('shell', 'am', 'force-stop', APP), adb('shell', 'am', 'start', '-W', '-n', `${APP}/com.merasaathi.app.MainActivity`)))
+const shot = (name) => {
+  const f = join(shots, `${platform}-${name}.png`)
+  if (platform === 'ios') sim('io', 'booted', 'screenshot', f)
+  else writeFileSync(f, adb('exec-out', 'screencap', '-p'))
+}
+const back = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+const inFront = () => String(adb('shell', 'dumpsys', 'activity', 'activities')).match(/(topResumedActivity|ResumedActivity).*/)?.[0].includes(APP)
+
+const tap = (href) => page(`document.querySelector('.app-tabs a[href="${href}"]').click()`)
+try {
+  await listen()
+  if (platform === 'android') adb('reverse', 'tcp:5180', 'tcp:5180')
+  open()
+  await until('the app opens the website', `!!document.querySelector('.app-tabs') && document.querySelectorAll('.app-tabs a').length === 4`, 120000)
+  await until('the page knows which phone it is on', `Capacitor.getPlatform() === '${platform}'`)
+  await until('the phone tools are connected', `['App', 'Share', 'Browser'].every((p) => Capacitor.Plugins[p])`)
+  await until('the phone answers the page', `Capacitor.Plugins.App.getInfo().then((i) => i.id === '${APP}')`)
+  await page(`localStorage.setItem('cookie-consent-v1', '{"essential":true}')`)
+  await sleep(3000)
+  shot('0-first-open')
+  open()
+  await until('it opens again', `!!document.querySelector('.app-tabs')`, 60000)
+  console.log('safe area:', await page(`JSON.stringify({ top: getComputedStyle(document.body).paddingTop, bottom: getComputedStyle(document.body).paddingBottom, h: innerHeight, w: innerWidth, bar: document.querySelector('.app-tabs').getBoundingClientRect().bottom })`))
+  await sleep(4000)
+  shot('1-home')
+  await tap('/our-services')
+  await until('the Services button works', `location.pathname === '/our-services'`)
+  await sleep(4000)
+  shot('2-services')
+  if (platform === 'android') { back(); await until('back goes to the page before', `location.pathname === '/'`) }
+  await tap('/book')
+  await until('the Book button opens the booking', `!!document.querySelector('.bp-back')`)
+  await sleep(4000)
+  shot('3-book')
+  if (platform === 'android') {
+    await page(`document.querySelector('.bp [class^="sp-"] button, .bp button[class^="sp-"], .bp .sp-list button')?.click()`)
+    back()
+    await until('back closes the booking or its step', `!document.querySelector('.bp-back') || !document.querySelector('.bp-at-confirm')`)
+    await page(`document.querySelector('.bp-ico[aria-label=Close]')?.click()`)
+    await until('the booking is closed', `!document.querySelector('.bp-back') && location.pathname === '/'`)
+  }
+  await tap(platform === 'android' ? '/signin' : '/')
+  if (platform === 'ios') { await page(`document.querySelector('.bp-ico[aria-label=Close]')?.click()`); await tap('/signin') }
+  await until('the Sign in button works', `location.pathname === '/signin'`)
+  await sleep(1500)
+  shot('4-sign-in')
+  if (platform === 'android') {
+    await tap('/')
+    await until('home again', `location.pathname === '/'`)
+    back()
+    await sleep(2500)
+    if (inFront()) throw new Error('✗ back on the home page should leave the app')
+    console.log('✓ back on the home page leaves the app')
+  }
+  await stop()
+  open()
+  await sleep(9000)
+  shot('5-no-connection')
+  await listen()
+  if (platform === 'android') {   // "Try again" (the only button in the middle of the page)
+    adb('shell', 'uiautomator', 'dump', '/sdcard/w.xml')
+    const xml = String(adb('shell', 'cat', '/sdcard/w.xml'))
+    const m = xml.match(/Try again[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)
+    if (!m) throw new Error('✗ no "Try again" on the page without a connection')
+    adb('shell', 'input', 'tap', String((+m[1] + +m[3]) / 2 | 0), String((+m[2] + +m[4]) / 2 | 0))
+    await until('"Try again" brings the website back', `!!document.querySelector('.app-tabs')`)
+  }
+  console.log('All good')
+  process.exit(0)
+} catch (e) {
+  console.error(e.message)
+  try { shot('failed') } catch { /* no phone */ }
+  process.exit(1)
+}

@@ -33,6 +33,7 @@ import { FeaturesTab, HelpersTab, ServicesTab, TasksTab } from './helpers/AdminH
 import { SitesTab, SiteSwitcher } from './helpers/AdminSites.jsx'
 import { TestSiteBar } from './helpers/TestSiteBar.jsx'
 import { Icon } from './helpers/icons.jsx'
+import AppTabs from './helpers/AppTabs.jsx'
 import ServicesMenu from './helpers/ServicesMenu.jsx'
 import { CareHome, CarePlansPage } from './helpers/CareSite.jsx'
 
@@ -140,6 +141,7 @@ function Site() {
       {feature('ai_saathi') && <Route path="/saathi-chat" element={<SiteLayout site={w}><AiList site={w} /></SiteLayout>} />}
       <Route path="*" element={<Gate />} />
     </Routes>
+    {marketplace() && <AppTabs />}
     </BookPopupProvider>
   )
 }

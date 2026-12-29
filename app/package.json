@@ -1,0 +1,23 @@
+{
+  "name": "saathi-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "The Saathi app for Android and iPhone. See README.md.",
+  "scripts": {
+    "sync": "cap sync",
+    "icons": "node icons/make.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.2",
+    "@capacitor/app": "^8.1.3",
+    "@capacitor/browser": "^8.0.6",
+    "@capacitor/core": "^8.7.2",
+    "@capacitor/ios": "^8.7.2",
+    "@capacitor/share": "^8.0.4",
+    "@capacitor/splash-screen": "^8.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.2",
+    "sharp": "^0.35.6"
+  }
+}
