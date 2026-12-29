@@ -106,7 +106,7 @@ function Home({ site }) {
         <div className="lp-wrap">
           <p className="lp-kicker">Regular visits</p>
           <h2 className="lp-h2">Want someone to come every week?</h2>
-          <p className="lp-muted">Set it up yourself: <Link to="/book/elder_company">book a visit</Link> and choose "Every week". Or let us help you on a call.</p>
+          <p className="lp-muted">Set it up yourself: <Link to="/book/elder_company">book a visit</Link> and choose "Every week" under "More options". Or let us help you on a call.</p>
           <Plans onPick={pick} />
         </div>
       </section>
@@ -164,7 +164,7 @@ export function CarePlansPage({ site }) {
   const [plan, setPlan] = useState('')
   return (
     <>
-      <PageHead eyebrow="Regular visits" title="Visits that fit your parents' week" lead={'Book a visit, choose "Every week" and pick the days and the companion. Or tell us what would help and we call you; nothing starts until you agree.'} />
+      <PageHead eyebrow="Regular visits" title="Visits that fit your parents' week" lead={'Book a visit, choose "Every week" under "More options" and pick the days and the companion. Or tell us what would help and we call you; nothing starts until you agree.'} />
       <section className="lp-sec lp-pt0"><div className="lp-wrap"><Plans onPick={(n) => { setPlan(n); toForm() }} /></div></section>
       <CallBack plan={plan} setPlan={setPlan} />
       <CtaBand title="Prefer to book one visit first?" text="See companions near your parents and book one visit." to="/our-services" label="See services" />

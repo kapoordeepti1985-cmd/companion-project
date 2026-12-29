@@ -26,7 +26,7 @@ import { get, post } from '@shared/api.js'
 import { Err, useAction, useLoad } from '@shared/ui.jsx'
 import { BecomeHelper, ForBusiness, HelperHome, OurServices } from './helpers/HelperSite.jsx'
 import { BookPopupProvider, OpenBooking } from './helpers/BookPopup.jsx'
-import { BookHome, BookTask, MyTasks, TaskDetail } from './helpers/Customer.jsx'
+import { BookHome, MyTasks, TaskDetail } from './helpers/Customer.jsx'
 import { FamilyPage, JoinFamily, RegularVisits } from './helpers/Care.jsx'
 import { HelperProfile, JobDetail, Jobs, MyJobs } from './helpers/Helper.jsx'
 import { FeaturesTab, HelpersTab, ServicesTab, TasksTab } from './helpers/AdminHelpers.jsx'
@@ -46,9 +46,9 @@ const helperSite = () => ({
   ...site,
   navMenus: feature('service_catalogue') ? { '/our-services': ServicesMenu } : null,   // the drop-down under "Services"
   registerLabel: 'Book a helper',
-  ticker: ['🪪 Every helper checked by our team', '🔢 Helpers start only with your code', payOnline() ? '💰 Money held until the job is done' : '💰 Pay the helper after the job', ...(hireStaff() ? ['🏢 Staff for your business, by the shift'] : []), '🎓 Students: earn near your home'],
+  ticker: null,
   home: { ...site.home, ctas: [['/book', 'Book a helper'], ['/become-a-helper', 'Become a helper']] },
-  nav: [['/', 'Home'], ['/our-services', 'Services'], ...(hireStaff() ? [['/for-business', 'Hire staff']] : []), ['/become-a-helper', 'Become a helper'], ['/contact', 'Contact']],
+  nav: [['/our-services', 'Services'], ...(hireStaff() ? [['/for-business', 'Hire staff']] : []), ['/become-a-helper', 'Become a helper']],
   footerTagline: `Verified local helpers for everyday tasks${hireStaff() ? ', and staff for your business' : ''}.`,
   footerColumns: [
     ['For you', [['/our-services', 'Services and prices'], ['/#how', 'How it works'], ['/#trust', 'Safety'], ['/#faq', 'Questions']]],
@@ -187,14 +187,13 @@ function Gate() {
 function MarketplaceApp({ user, isHelper }) {
   const links = isHelper
     ? [['/', 'Tasks near me'], ['/my-jobs', 'My jobs'], ...(isOn('visit_plans') ? [['/regular-visits', 'Regular visits']] : []), ['/chats', 'Chats'], ...(payOnline() ? [['/wallet', 'Earnings']] : []), ['/helper-profile', 'Helper profile'], ['/profile', 'Profile']]
-    : [['/', 'Book help'], ['/my-tasks', 'My bookings'], ...(isOn('visit_plans') ? [['/regular-visits', 'Regular visits']] : []), ...(isOn('family_sharing') ? [['/family', 'My family']] : []), ['/chats', 'Chats'], ...(payOnline() ? [['/wallet', 'Wallet']] : []), ['/profile', 'Profile']]
+    : [['/', 'Book help'], ['/my-tasks', 'My bookings'], ['/chats', 'Chats'], ...(payOnline() ? [['/wallet', 'Wallet']] : []), ['/profile', 'Profile']]
   const old = (key, el) => (isOn(key) ? el : <Navigate to="/" replace />)
   return (
     <Shell title={site.brand} links={links}>
       <Routes>
         <Route path="/" element={isHelper ? <Jobs /> : <BookHome />} />
-        {!isHelper && <Route path="/book" element={<OpenPopup />} />}
-        {!isHelper && <Route path="/book/:slug" element={<BookTask />} />}
+        {!isHelper && ['/book', '/book/:slug'].map((p) => <Route key={p} path={p} element={<OpenPopup />} />)}
         {!isHelper && <Route path="/my-tasks" element={<MyTasks />} />}
         {!isHelper && <Route path="/my-tasks/:id" element={<TaskDetail />} />}
         {isOn('visit_plans') && <Route path="/regular-visits" element={<RegularVisits />} />}

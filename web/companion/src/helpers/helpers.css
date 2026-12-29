@@ -120,86 +120,48 @@ label > .small { font-weight: 400; }
 .tk-check { display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: center; padding: .5rem 0; border-top: 1px solid var(--line); }
 .tk-check-form { grid-column: 1 / -1; }
 
-/* The services slider on the homepage (HeroSlider.jsx). --tone: each slide's own dark colour, behind white text. */
-.hs { position: relative; overflow: hidden; background: #2b1038; color: #fff; }
-.hs-empty { padding: 5rem 0; }
-.hs-top { position: absolute; z-index: 2; inset: 0 0 auto; padding-top: 1.4rem; pointer-events: none; }
-.hs-h1 { margin: 0; font-size: 1rem; line-height: 1.4; font-weight: 700; letter-spacing: 0; color: #fff; }
-.hs-track { display: flex; transition: transform .6s cubic-bezier(.3, .7, .2, 1); }
-.hs-slide { position: relative; flex: 0 0 100%; min-width: 0; display: flex; background: var(--tone); }
-.hs-photo { position: absolute; inset: 0 0 0 auto; width: min(65%, 62rem); height: 100%; object-fit: cover; -webkit-mask-image: linear-gradient(90deg, transparent 10%, #000 60%); mask-image: linear-gradient(90deg, transparent 10%, #000 60%); }
-/* starts where the service cards (40rem wide) end, less a little for the fade */
-@media (min-width: 861px) { .hs-side { width: calc(100% - max(0px, (100% - 1180px) / 2) - 38.5rem); -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%); mask-image: linear-gradient(90deg, transparent, #000 22%); } }
-.hs-in { position: relative; z-index: 1; width: 100%; display: flex; flex-direction: column; justify-content: center; padding-top: 3.4rem; padding-bottom: 1.4rem; }
-.hs-title { margin: 0 0 .4rem; font-size: clamp(1.9rem, 3.2vw, 2.5rem); line-height: 1.08; letter-spacing: -.03em; font-weight: 800; text-wrap: balance; }
-.hs-text { max-width: 33rem; margin: 0 0 1rem; font-size: 1.02rem; line-height: 1.45; color: rgba(255, 255, 255, .9); }
-.hs-list { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; max-width: 40rem; }
-.hs-list li { min-width: 0; }
-.hs-svc { display: flex; align-items: center; gap: .8rem; height: 100%; min-height: 56px; padding: .45rem .8rem; border-radius: 14px; background: #fff; color: #1d1b1a; transition: transform .15s ease; }
-.hs-svc:hover { transform: translateY(-2px); }
-.hs-svc:hover b { text-decoration: underline; }
-.hs-ico { flex: none; font-size: 1.4rem; line-height: 1; }
-.hs-name { min-width: 0; display: grid; gap: .1rem; }
-.hs-name b { font-size: 1rem; line-height: 1.25; }
-
-.hs-name > span { font-size: .88rem; color: #5b5560; }
-.hs-wait { height: 56px; border-radius: 14px; background: rgba(255, 255, 255, .16); }
-.hs .lp-btn { box-shadow: none; padding: .75rem 1.4rem; }
-.hs .lp-btn-light { color: #1d1b1a; }
-.hs-ghost { background: transparent; border: 1px solid rgba(255, 255, 255, .6); }
-.hs a:focus-visible, .hs button:focus-visible { outline: 3px solid #ffd166; outline-offset: 2px; }
-.hs-bar { position: relative; z-index: 2; background: #1a0b22; }
-.hs-bar-in { display: flex; align-items: center; gap: 1rem; }
-.hs-tabs { position: relative; flex: 1; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; }
-.hs-tabs::-webkit-scrollbar { display: none; }
-.hs-tabs button { flex: 1 0 auto; display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 56px; padding: 0 .9rem; border: 0; border-top: 4px solid transparent; border-radius: 0; background: none; color: rgba(255, 255, 255, .78); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
-.hs-tabs button:hover { color: #fff; }
-.hs-tabs button.on { color: #fff; border-top-color: #ff9ecd; background: rgba(255, 255, 255, .09); }
-.hs-tabs button:focus-visible { outline-offset: -4px; }
-.hs-ctl { flex: none; display: flex; gap: .4rem; }
-.hs-ctl button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .35); background: none; color: #fff; font-size: 1.6rem; line-height: 1; cursor: pointer; }
-.hs-ctl button:hover { background: rgba(255, 255, 255, .14); }
-.hs + .lp-trustbar { margin-top: 0; padding-top: 1.6rem; }
-@media (max-width: 1120px) { .hs-tabs button { padding: 0 .6rem; font-size: .95rem; } }
-@media (max-width: 860px) {
-  .hs-top { padding-top: .8rem; }
-  .hs-h1 { font-size: .9rem; text-shadow: 0 1px 8px rgba(0, 0, 0, .7); }
-  /* the photo fills what the services leave free, so a slide with two services has a bigger photo, not a gap */
-  .hs-slide { flex-direction: column; }
-  .hs-photo { position: static; flex: 1 0 200px; width: 100%; height: 200px; min-height: 0; -webkit-mask-image: linear-gradient(#000 45%, transparent 99%); mask-image: linear-gradient(#000 45%, transparent 99%); }
-  .hs-slide::after { content: ''; position: absolute; inset: 0 0 auto; height: 90px; background: linear-gradient(rgba(0, 0, 0, .5), transparent); }
-  .hs-in { flex: none; min-height: 0; margin-top: -52px; padding-top: 0; padding-bottom: 1.1rem; }
-  .hs-list { margin-bottom: .8rem; }
-  /* on a phone the kinds of service come first; swipe or tap to change, so there are no arrows */
-  .hs { display: flex; flex-direction: column; }
-  .hs-bar { order: -1; }
-  .hs-bar-in { gap: 0; padding-left: 0; padding-right: .6rem; }
-  .hs-tabs button { min-height: 54px; padding: 0 .85rem; }
-  .hs-step { display: none !important; }
-  .hs-top { top: 54px; }
-}
+/* choosing a service (ServicePicker.jsx): search, kinds, services */
+.sp { display: grid; gap: 1rem; }
+.sp-search { width: 100%; min-height: 54px; margin: 0; padding: 0 1.1rem; border: 1.5px solid var(--line); border-radius: 16px; background: var(--card); color: var(--text); font: inherit; font-size: 1.05rem; }
+.sp-search:focus { outline: 2px solid var(--brand); outline-offset: 0; border-color: var(--brand); }
+.sp-kinds { display: flex; flex-wrap: wrap; gap: .5rem; }
+.sp-kinds button { display: inline-flex; align-items: center; gap: .45rem; min-height: 46px; padding: 0 1rem; border: 1.5px solid var(--line); border-radius: 999px; background: var(--card); color: var(--text); font: inherit; font-size: .95rem; font-weight: 600; box-shadow: none; cursor: pointer; }
+.sp-kinds button:hover { border-color: var(--brand); }
+.sp-kinds button.on { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 12%, var(--card)); color: var(--brand); }
+.sp-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; align-content: start; }
+.sp-list > p { grid-column: 1 / -1; margin: .5rem 0; }
+.sp-svc { display: flex; align-items: center; gap: .85rem; min-height: 68px; padding: .6rem .9rem; border: 1.5px solid var(--line); border-radius: 16px; background: var(--card); color: var(--text); text-decoration: none; }
+.sp-svc:hover, .sp-svc.on { border-color: var(--brand); }
+.sp-ico { flex: none; font-size: 1.6rem; line-height: 1; }
+.sp-name { flex: 1; min-width: 0; display: grid; gap: .1rem; }
+.sp-name b { font-size: 1rem; line-height: 1.25; }
+.sp-name small { color: var(--muted); font-size: .88rem; }
+.sp-go { flex: none; color: var(--brand); font-size: 1.5rem; line-height: 1; }
+.sp :is(a, button):focus-visible { outline: 3px solid color-mix(in srgb, var(--brand) 55%, transparent); outline-offset: 2px; }
 @media (max-width: 560px) {
-  .hs-title { font-size: 1.5rem; }
-  .hs-text { display: none; }
-  .hs-svc { position: relative; padding: .5rem .7rem; }
-  .hs-ico { position: absolute; right: .6rem; bottom: .55rem; font-size: 1.15rem; }
-  .hs-name b { font-size: .92rem; }
-  .hs-name > span { font-size: .82rem; }
-  .hs-name > span > span + span { display: none; }   /* the shortest time and the length are on the booking page */
-  .hs .lp-ctas .lp-btn { flex: 1; justify-content: center; padding: .75rem .8rem; white-space: nowrap; }
+  .sp-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sp-kinds button { flex-direction: column; justify-content: center; gap: .2rem; min-height: 74px; padding: .4rem .3rem; border-radius: 16px; font-size: .84rem; line-height: 1.15; text-align: center; }
+  .sp-kinds button span { font-size: 1.4rem; }
+  .sp-list { grid-template-columns: 1fr; }
 }
-@media (prefers-reduced-motion: reduce) { .hs-track, .hs-svc { transition: none; } }
 
-/* the rest of the homepage */
-.hm-trust { grid-template-columns: repeat(3, 1fr); }
-.hm-steps-row { grid-template-columns: repeat(4, 1fr); }
-.hm-steps-row li { flex-direction: column; padding: 1.4rem; }
-.hm-for-photo { padding: 0; overflow: hidden; transition: transform .2s ease, border-color .2s ease; }
-.hm-for-photo:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--brand) 40%, var(--line)); }
-.hm-for-photo img { display: block; width: 100%; height: 210px; object-fit: cover; object-position: 50% 25%; }
-.hm-for-photo > div { padding: 1.3rem 1.5rem 1.5rem; }
-@media (max-width: 960px) { .hm-trust, .hm-steps-row { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 600px) { .hm-trust, .hm-steps-row { grid-template-columns: 1fr; } .hm-steps-row li { flex-direction: row; padding: 1rem 1.2rem; } }
+/* the homepage */
+.hp { background: var(--soft); padding: 2rem 0 2.4rem; }
+.hp-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.4rem; align-items: start; }
+.hp-h1 { margin: 0 0 1.1rem; font-size: clamp(1.7rem, 3.4vw, 2.5rem); line-height: 1.1; letter-spacing: -.03em; font-weight: 800; }
+.hp-photo { display: block; width: 100%; height: 440px; object-fit: cover; border-radius: 28px; }
+.hp-wait { height: 380px; }
+@media (min-width: 961px) { .hp-in { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); } .hp-in > div { min-height: 440px; } }
+@media (max-width: 560px) { .hp { padding: 1.2rem 0 1.6rem; } }
+.hp-how { padding: 2.4rem 0; }
+.hp-how ol, .hp-trust { list-style: none; margin: 0; padding: 0; }
+.hp-how ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.6rem; }
+.hp-how ol li { display: flex; gap: .9rem; }
+.hp-how ol li > span { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--brand); color: var(--brand-ink, #fff); font-weight: 800; }
+.hp-how ol p { margin: .2rem 0 0; color: var(--muted); line-height: 1.5; }
+.hp-trust { display: flex; flex-wrap: wrap; gap: .5rem 1.8rem; margin-top: 1.8rem; padding-top: 1.3rem; border-top: 1px solid var(--line); font-weight: 600; font-size: .95rem; }
+@media (max-width: 760px) { .hp-how ol { grid-template-columns: 1fr; gap: 1.1rem; } .hp-trust { flex-direction: column; } }
+.tk-also { display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; margin: 0; font-size: .95rem; }
 
 /* the drop-down under "Services" (ServicesMenu.jsx): categories, then the services of one of them */
 .sm-cat > button { display: flex; align-items: center; gap: .7rem; width: 100%; min-height: 46px; padding: .4rem .8rem; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }

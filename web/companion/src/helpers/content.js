@@ -21,59 +21,26 @@ export function forPayMode(text, online) {
   return out
 }
 
-// The slider at the top of the homepage: one slide for each kind of service (key = category). The services and prices
-// on a slide, and the order of the slides, come from Admin → Services & prices. tone: a dark colour, white text sits on it. focus: the part of the
+// The photo beside the services on the homepage, one for each kind of service (key = category). focus: the part of the
 // photo to keep in view. zoom: [across, down, how much], for a photo where the person is small.
-// side: the photo stays beside the services, for a photo where everyone must be seen.
-export const heroSlides = [
-  { key: 'home', tab: 'Home and errands', title: 'Give someone else the to-do list', text: 'Groceries, queues, unpacking, wedding shopping. A verified helper does the running around.', photo: P.vegetables, focus: '50% 50%', tone: '#123b2c' },
-  { key: 'care', tab: 'Care and company', title: 'Good company for your parents', text: 'Hospital visits, outings, pension work or just a chat, with helpers cleared for care work.', photo: P.elderCouple, side: true, zoom: [0.5, 0.42, 1], focus: '50% 25%', tone: '#4a1338' },
-  { key: 'pets', tab: 'Pets', title: 'Your pet, looked after while you\'re out', text: 'A walk around the block, dinner on time and someone to play with.', photo: P.dogWalk, focus: '30% 40%', tone: '#4b2a10' },
-  { key: 'events', tab: 'Events', title: 'Enjoy your own party', text: 'Helpers set up, welcome guests, serve, take the photos and clear up after.', photo: P.wedding, focus: '50% 25%', tone: '#4b1029' },
-  { key: 'tech', tab: 'Tech and study', title: 'New phone? We\'ll set it up.', text: 'WhatsApp, smart TV, Wi-Fi, online forms and typing, explained patiently.', photo: P.phoneMan, zoom: [0.5, 0.85, 1.7], focus: '50% 60%', tone: '#14305a' },
-  { key: 'business', tab: 'Hire staff', title: 'Staff for a day or a festive rush', text: 'Book one person or a whole team by the shift, for your shop, event, warehouse or office.', photo: P.workPair, focus: '50% 25%', tone: '#1f2544', cta: 'Hire staff', to: '/for-business' },
-]
+export const categoryPhotos = {
+  home: { id: P.vegetables, focus: '50% 50%' },
+  care: { id: P.elderCouple, zoom: [0.5, 0.42, 1], focus: '50% 25%' },
+  pets: { id: P.dogWalk, focus: '30% 40%' },
+  events: { id: P.wedding, focus: '50% 25%' },
+  tech: { id: P.phoneMan, zoom: [0.5, 0.85, 1.7], focus: '50% 60%' },
+  business: { id: P.workPair, focus: '50% 25%' },
+}
 
 export const helperHome = {
   titleTag: 'Verified local helpers for everyday tasks',
-  eyebrow: 'Verified helpers near you',
-  headline: ['Too much on your plate?', 'Get a verified helper.'],
   sub: 'Errands, company for your parents, pets, parties, tech setup and staff for your business. Book and pay in a minute. Your helper gets the money only after the job is done.',
-  stats: [['ID & selfie', 'checked for every helper'], ['Pay safely', 'money held until the job is done'], ['Start code', 'helper starts only with your code'], ['Help in Hindi & English', 'WhatsApp support']],
-  problemTitle: 'You can do it all yourself. You just don\'t have to.',
-  problem: [
-    ['⏰', 'The to-do list never ends', 'Pharmacy, bank, repairs, returns, gifts. Small jobs eat the whole weekend.'],
-    ['🏠', 'Family needs you, from far away', 'Parents alone at home, a dog that needs a walk, kids who need help with homework.'],
-    ['📈', 'Your business needs hands, for a day', 'A stall, a launch, a festive rush or a stock count. Hiring for one day is hard.'],
-  ],
-  forTitle: 'Where do you want to start?',
-  forCards: [
-    [P.familyOutside, 'For you and your family', 'Book a helper for errands, elders, kids, pets, events and tech.', '/our-services', 'See services'],
-    [P.workPair, 'For your business', 'Book several helpers for a shift: events, sales, packing, calling.', '/for-business', 'Hire staff'],
-    [P.networking, 'Become a helper', 'Students and locals: earn on your own time, near your home.', '/become-a-helper', 'Join as a helper'],
-  ],
-  trustTitle: 'Trust built in',
-  trust: [
-    ['🪪', 'Checked helpers', 'Selfie check, ID and college check, and a call with our team before anyone is approved.'],
-    ['🔢', 'Start code', 'The helper starts only with the 4-digit code on your booking, so you know it\'s the right person.'],
-    ['💰', 'Money held, not paid', 'You pay online when you book and we hold the money. The helper gets it only when you give them your happy code.'],
-    ['⭐', 'Ratings and trust score', 'Every helper shows tasks done, ratings and badges for care work.'],
-    ['🧓', 'Extra checks for care', 'Elder, child and pet care only by helpers our team has cleared for it.'],
-    ['🛟', 'Support that answers', 'Report a problem from the booking; we hold the payment while we sort it out.'],
-  ],
-  howTitle: 'Built so you get your time back',
   steps: [
-    ['Pick a service and a helper', 'Choose what you need, compare helpers near you by rating and price, and pick one. Signing up is free.'],
-    ['Pay online', 'You pay on the website when you book. We hold the money until the job is done. If your helper can\'t do it, it all comes back.'],
-    ['Share the start code', 'When the helper arrives, read out your 4-digit code. The job starts.'],
-    ['Give your happy code', 'When the helper finishes, we email you a happy code. Happy with the work? Give it to them, and only then are they paid.'],
+    ['Choose the service', 'Tap what you need. You see the price before you book.'],
+    ['Confirm and pay', 'Give the time and address. We pick the best rated helper near you, and hold your money until the job is done.'],
+    ['Your helper comes', 'Read out your start code when they arrive. When you are happy, give them your happy code.'],
   ],
-  usesTitle: 'What people book',
-  uses: [
-    ['Every Sunday for papa', 'Two hours of company: a walk in the park and the newspaper read out loud.'],
-    ['Diwali, sorted', 'Gift wrapping for 30 boxes and rangoli at the door, done in an afternoon.'],
-    ['Launch day staff', 'Four helpers for a store opening: welcome desk, samples and queue help.'],
-  ],
+  trust: ['Every helper checked by our team', 'You see the price before you book', 'Your money is safe until the job is done'],
   faq: [
     ['Who are the helpers?', 'College students and local people who passed our checks: a selfie check, ID and college details, and a call with our team. Care tasks (elders, children, pets) need an extra clearance.'],
     ['How do I pay?', 'On the website when you book, by UPI, card or net banking through Razorpay. We hold the money. When the helper finishes, you get a happy code by email. They are paid only when you give them that code.'],
@@ -84,19 +51,13 @@ export const helperHome = {
     ['How do helpers get paid?', 'Their share (the price minus our platform fee) shows in their wallet as soon as they accept, but locked. When the job is done and they enter the customer\'s happy code, it unlocks and they can withdraw it to their bank account.'],
     ['Something went wrong. What now?', 'Use "Report a problem" on the booking. The payment stays on hold while our team looks into it and decides on a refund or the payout.'],
   ],
-  finalTitle: 'Get your time back today',
-  finalText: 'Book a verified helper in a minute. Pay only for a job done.',
   direct: {
     sub: 'Errands, company for your parents, pets, parties, tech setup and staff for your business. Book in a minute and pay the helper after the job is done.',
-    stats: { 1: ['Pay after the job', 'nothing to pay when you book'] },
-    trust: {
-      2: ['💰', 'Pay after the job', 'You see the price before you book and pay the helper directly once the job is done.'],
-      5: ['🛟', 'Support that answers', 'Report a problem from the booking and our team calls you and the helper.'],
-    },
     steps: {
-      1: ['The helper accepts', 'You get a message as soon as they accept, with their phone number. If they can\'t do it, pick someone else.'],
-      3: ['Pay, give your code and rate', 'The helper sends a short report. Pay them by UPI or cash, give them the happy code we email you, and rate them.'],
+      1: ['Confirm your booking', 'Give the time and address. We pick the best rated helper near you. Nothing to pay now.'],
+      2: ['Your helper comes', 'Read out your start code when they arrive. Pay by UPI or cash when the job is done.'],
     },
+    trust: { 2: 'Pay only after the job' },
     faq: {
       1: ['How do I pay?', 'You pay nothing when you book. After the job, pay the helper directly by UPI or cash: the amount shown on your booking, nothing more.'],
       3: ['What if the helper can\'t do it?', 'They usually have 4 daytime hours to accept, or until the start if that is sooner. If they decline, don\'t answer or can\'t come, you pay nothing and can pick someone else.'],
@@ -212,9 +173,9 @@ export const careHome = {
     ['Do you give medical care?', 'No. Companions are not nurses or doctors. In a medical emergency call 112 or 108.'],
     ['How much does it cost?', 'Each companion sets their own charge, and you see the full price before you book.'],
     ['How do I pay?', 'Online, when you book. We hold the money. When the visit is over you get a happy code by email, and the companion is paid only when you or your parent give them that code.'],
-    ['Can I book for my parents from abroad?', 'Yes. Sign up with your own email and phone number, and choose "Someone else" when you book.'],
-    ['Can the same companion come every week?', 'Yes. Choose "Every week" when you book, pick the days and the companion. Once they accept, the visits of the next two weeks are always in your bookings. You can skip one, pause or end at any time.'],
-    ['Do I get photos?', 'If you ask for them when you book. Please check with your parent first. Only you, the family you share the visits with and our team can see them.'],
+    ['Can I book for my parents from abroad?', 'Yes. Sign up with your own email and phone number, and choose "Someone else" under "More options" when you book.'],
+    ['Can the same companion come every week?', 'Yes. Choose "Every week" under "More options" when you book, pick the days and the companion. Once they accept, the visits of the next two weeks are always in your bookings. You can skip one, pause or end at any time.'],
+    ['Do I get photos?', 'If you ask for them when you book, under "More options". Please check with your parent first. Only you, the family you share the visits with and our team can see them.'],
     ['What if something goes wrong during a visit?', 'In an emergency call 112 first, or 108 for an ambulance. The SOS button on the visit then alerts everyone on it and our team, in the app and by email. We can\'t send an ambulance ourselves.'],
     ['What is included in a hospital visit?', 'A companion goes with your parent from home, helps with the queue, papers and pharmacy, brings them back and writes you a short report, for up to 4 hours. Travel, medicines and hospital fees are extra. If it may take longer, book "Company for elders" by the hour instead.'],
     ['Which cities?', 'Enter your parents\' pincode when you book and you\'ll see who is nearby.'],

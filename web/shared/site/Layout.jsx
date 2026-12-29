@@ -96,7 +96,7 @@ function CookieConsent() {
         <span className="lp-cookie-ico" aria-hidden="true">🛡️</span>
         <div>
           <h3>Your privacy, your choice</h3>
-          <p>We use essential cookies to keep you signed in and secure. With your OK we also use simple analytics to see which pages help people. We never sell your data or follow you around other websites.</p>
+          <p>We use essential cookies to keep you signed in. Simple page counts only with your OK. We never sell your data.</p>
         </div>
       </div>
       {custom && (

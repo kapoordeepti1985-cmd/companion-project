@@ -1,13 +1,14 @@
 // Public pages of the helper marketplace: home, services, for business, become a helper.
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import SiteLayout, { CtaBand, PageHead, useMeta } from '@shared/site/Layout.jsx'
+import SiteLayout, { PageHead, useMeta } from '@shared/site/Layout.jsx'
 import { get } from '@shared/api.js'
-import { brandSettings, payOnline } from '@shared/brand.js'
+import { payOnline } from '@shared/brand.js'
 import { howLong, rupees } from '@shared/format.js'
-import { useLoad } from '@shared/ui.jsx'
-import { becomeHelper as joinText, business as businessText, CATEGORY_ICONS, forPayMode, helperHome, SERVICE_ICONS } from './content.js'
-import HeroSlider from './HeroSlider.jsx'
+import { Err, useLoad } from '@shared/ui.jsx'
+import { becomeHelper as joinText, business as businessText, categoryPhotos, CATEGORY_ICONS, forPayMode, helperHome, SERVICE_ICONS } from './content.js'
 import LeadForm from './LeadForm.jsx'
+import ServicePicker from './ServicePicker.jsx'
 import './helpers.css'
 
 export function priceLine(s) {
@@ -68,74 +69,46 @@ function Home({ site }) {
   const c = forPayMode(helperHome, payOnline())
   useMeta(`${site.brand} — ${c.titleTag}`, c.sub)
   const [cat, err] = useCatalogue()
+  const [kind, setKind] = useState(null)
+  const shown = kind || Object.keys(cat?.categories || {}).find((k) => cat.services.some((s) => s.category === k))
   return (
     <>
-      <HeroSlider title={c.headline.join(' ')} catalogue={cat} failed={!!err} priceLine={priceLine} />
-
-      <section className="lp-trustbar">
-        <div className="lp-wrap lp-trustbar-in">
-          {c.stats.map(([title, text]) => <div key={title}><span className="lp-ticon">✓</span><div><b>{title}</b><span>{text}</span></div></div>)}
+      <section className="hp">
+        <div className="lp-wrap hp-in">
+          <div>
+            <h1 className="hp-h1">What do you need help with?</h1>
+            {err ? <Err>{err}</Err> : cat ? <ServicePicker cat={cat} onCategory={setKind} /> : <div className="hp-wait" aria-hidden="true" />}
+          </div>
+          <CategoryPhoto photo={categoryPhotos[shown]} />
         </div>
       </section>
 
-      <section className="lp-sec">
+      <section className="lp-sec hp-how" id="how">
         <div className="lp-wrap">
-          <h2 className="lp-h2">{c.problemTitle}</h2>
-          <div className="lp-feats">{c.problem.map(([i, t, x]) => <div key={t} className="lp-feat"><span className="lp-ficon">{i}</span><h3>{t}</h3><p>{x}</p></div>)}</div>
+          <ol>{c.steps.map(([t, x], n) => <li key={t}><span>{n + 1}</span><div><b>{t}</b><p>{x}</p></div></li>)}</ol>
+          <ul className="hp-trust" id="trust">{c.trust.map((t) => <li key={t}>✓ {t}</li>)}</ul>
         </div>
       </section>
 
       <TopHelpers />
 
-      <section className="lp-sec">
-        <div className="lp-wrap">
-          <h2 className="lp-h2">{c.forTitle}</h2>
-          <div className="hm-for">
-            {c.forCards.filter((x) => x[3] !== '/for-business' || brandSettings().hire_staff !== false).map(([photo, t, x, to, label]) => (
-              <Link key={t} to={to} className="hm-for-card hm-for-photo">
-                <img src={`https://images.unsplash.com/${photo}?auto=format&fit=crop&w=700&q=70`} alt="" loading="lazy" />
-                <div><h3>{t}</h3><p>{x}</p><b>{label} →</b></div>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="lp-sec lp-alt" id="trust">
-        <div className="lp-wrap">
-          <p className="lp-kicker">Safety</p>
-          <h2 className="lp-h2">{c.trustTitle}</h2>
-          <div className="lp-feats hm-trust">{c.trust.map(([i, t, x]) => <div key={t} className="lp-feat"><span className="lp-ficon">{i}</span><h3>{t}</h3><p>{x}</p></div>)}</div>
-        </div>
-      </section>
-
-      <section className="lp-sec" id="how">
-        <div className="lp-wrap">
-          <p className="lp-kicker">How it works</p>
-          <h2 className="lp-h2">{c.howTitle}</h2>
-          <ol className="hm-steps hm-steps-row">{c.steps.map(([t, x], n) => <li key={t}><span>{n + 1}</span><div><b>{t}</b><p>{x}</p></div></li>)}</ol>
-        </div>
-      </section>
-
-      <section className="lp-sec lp-alt">
-        <div className="lp-wrap">
-          <p className="lp-kicker">Examples</p>
-          <h2 className="lp-h2">{c.usesTitle}</h2>
-          <div className="lp-feats">{c.uses.map(([t, x]) => <div key={t} className="lp-feat"><h3>{t}</h3><p>{x}</p></div>)}</div>
-        </div>
-      </section>
-
-      <section className="lp-sec" id="faq">
+      <section className="lp-sec lp-pt0" id="faq">
         <div className="lp-wrap lp-narrow">
-          <p className="lp-kicker">Questions, answered</p>
-          <h2 className="lp-h2">Good to know</h2>
+          <h2 className="lp-h3">Questions</h2>
           <div>{c.faq.map(([q, a]) => <details key={q} className="lp-faq"><summary>{q}</summary><p>{a}</p></details>)}</div>
         </div>
       </section>
-
-      <CtaBand title={c.finalTitle} text={c.finalText} to="/book" label="Book a helper" />
     </>
   )
+}
+
+// beside the services on a computer; not loaded on a phone, where the services come first
+function CategoryPhoto({ photo }) {
+  const [wide] = useState(() => window.matchMedia('(min-width: 961px)').matches)
+  if (!wide || !photo) return null
+  const { id, zoom, focus } = photo
+  const src = (w) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&h=${w}&q=70${zoom ? `&crop=focalpoint&fp-x=${zoom[0]}&fp-y=${zoom[1]}&fp-z=${zoom[2]}` : ''}`
+  return <img className="hp-photo" alt="" src={src(900)} srcSet={`${src(600)} 600w, ${src(1000)} 1000w`} sizes="460px" style={{ objectPosition: focus }} />
 }
 
 export function OurServices({ site }) {

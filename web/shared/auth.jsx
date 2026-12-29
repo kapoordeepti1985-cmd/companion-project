@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { appName, getAuth, logout, onAuth, post, put, setAuth } from './api.js'
 import { brandSettings } from './brand.js'
@@ -23,10 +23,11 @@ const GENDERS = [['woman', 'Woman'], ['man', 'Man'], ['non-binary', 'Non-binary'
 
 // The sign-in itself: an email with a 6-digit code, or with a password for people who have set one. Someone new gets
 // onNew(token) after the code. sentTo, onSent: the address a code went to, when the parent has to remember it.
-export function EmailSignIn({ onNew, sentTo, onSent, intro }) {
+// start: an email typed on the page before: its code is sent at once
+export function EmailSignIn({ onNew, sentTo, onSent, intro, start }) {
   const [mode, setMode] = useState('code')
-  const [email, setEmail] = useState(sentTo || '')
-  const [sent, setSentState] = useState(sentTo || null)
+  const [email, setEmail] = useState(start || sentTo || '')
+  const [sent, setSentState] = useState((start ? sentTo === start && start : sentTo) || null)
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
   const [devCode, setDevCode] = useState(null)
@@ -34,14 +35,16 @@ export function EmailSignIn({ onNew, sentTo, onSent, intro }) {
   const app = appName()
   const setSent = (to) => { setSentState(to); onSent?.(to) }
   const sendCode = (e) => {
-    e.preventDefault()
-    run(async () => {
+    e?.preventDefault()
+    return run(async () => {
       const r = await post('/auth/otp/request', { app, email })
       setDevCode(r.dev_code || null)
       setCode('')
       setSent(email)
     })
   }
+  const asked = useRef(false)
+  useEffect(() => { if (start && !sent && !asked.current) { asked.current = true; sendCode() } }, [])   // eslint-disable-line react-hooks/exhaustive-deps
   const verify = (e) => {
     e.preventDefault()
     run(async () => {
@@ -59,6 +62,7 @@ export function EmailSignIn({ onNew, sentTo, onSent, intro }) {
         <label>Code<input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} /></label>
         <button disabled={busy}>{busy ? 'Checking…' : 'Continue'}</button>
         <button type="button" className="ghost" onClick={() => { setError(null); setSent(null) }}>Send a new code, or use another email</button>
+        <button type="button" className="ghost" onClick={() => { swap('password'); setSent(null) }}>Use my password instead</button>
         <Err>{error}</Err>
       </form>
     )

@@ -315,6 +315,7 @@
 .lp-cookie-all { background: var(--g); color: #fff; border: 0; box-shadow: 0 10px 24px -10px var(--brand); }
 .lp-cookie-ess { background: rgba(255,255,255,.06); color: #fff; border: 1px solid rgba(255,255,255,.16); }
 .lp-cookie-link { margin-left: auto; background: none; border: 0; color: #bdb5c4; text-decoration: underline; padding: .7rem .2rem !important; }
+@media (max-width: 640px) { .lp-cookie { bottom: .6rem; width: calc(100% - 1.2rem); padding: .8rem .9rem; border-radius: 16px; } .lp-cookie-ico, .lp-cookie h3 { display: none; } .lp-cookie p { font-size: .84rem; line-height: 1.4; } .lp-cookie-btns { margin-top: .6rem; gap: .4rem; flex-wrap: nowrap; } .lp-cookie-btns button { padding: .55rem .8rem; font-size: .85rem; white-space: nowrap; } .lp-cookie-link { padding: .55rem .2rem !important; } }
 .lp-cookie-opts { margin-top: 1rem; display: grid; gap: .6rem; }
 .lp-cookie-opts label { display: flex; justify-content: space-between; gap: 1rem; align-items: center; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); border-radius: 14px; padding: .75rem 1rem; color: #fff; font-weight: 600; }
 .lp-cookie-opts small { display: block; color: #a9a1b0; font-weight: 400; }
