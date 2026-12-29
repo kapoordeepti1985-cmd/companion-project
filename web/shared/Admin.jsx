@@ -135,9 +135,9 @@ function Overview({ tabs, counts, open }) {
   )
 }
 
-const TOPICS = { general: 'General', account: 'Account', safety: 'Safety', payments: 'Payments', companions: 'Becoming a companion', press: 'Press', quote: 'Staff quote (business)', callback: 'Call-back (parent care)' }
+const TOPICS = { general: 'General', account: 'Account', safety: 'Safety', payments: 'Payments', companions: 'Becoming a companion', press: 'Press', quote: 'Staff quote (business)', callback: 'Call-back (parent care)', new_service: 'New service to add' }
 
-// Messages sent from the website's Contact page.
+// Messages sent from the website's Contact page, and services that helpers would like us to add.
 function Messages() {
   const [rows, err, reload] = useLoad(() => get('/admin/contact'))
   const act = useAction()

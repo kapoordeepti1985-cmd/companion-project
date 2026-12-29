@@ -42,7 +42,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from common import audit, crypto, features, internal, kyc as common_kyc, phones, pincodes, test_site
+from common import audit, crypto, features, inbox, internal, kyc as common_kyc, phones, pincodes, test_site
 from common.config import settings
 from common.security import CurrentUser, current_user, require_admin, visitor_or_user
 from common.request_context import site as current_site
@@ -63,6 +63,7 @@ SETTLE_AGAIN_MINUTES = 2   # a payment or refund that failed is tried again afte
 MIN_PRICE, MAX_PRICE = 1_000, 10_000_000   # what a service can cost: ₹10 to ₹1,00,000
 TOP_MIN_RATINGS = 3   # ratings needed to be shown as top rated, so one friend's 5 stars isn't enough
 MAX_DIRECT_OPEN = 5   # bookings a customer can have waiting or upcoming when nothing is paid in advance
+SUGGESTIONS_PER_HOUR = 5   # services not in our list that one helper can name
 MAX_PEOPLE = 10       # people a customer can book for
 LATE_MINUTES = 30     # after the start time without a start code: ask both sides what happened
 NO_SHOW_MINUTES = 15  # after the start time the customer can say that nobody came
@@ -1009,7 +1010,8 @@ class CustomerRatingIn(BaseModel):
 # ---------------- helpers: profile, job board, take, start, finish ----------------
 
 class HelperIn(BaseModel):
-    skills: list[str] = Field(min_length=1, max_length=30)
+    skills: list[str] = Field(max_length=30)
+    other_service: str | None = Field(None, max_length=80)   # "Other": a service that isn't in our list; "" = none, None = leave it
     prices: dict[str, int] | None = None   # {service: paise}, their own prices; None = leave them as they are
     pincode: str = Field(pattern=r"^\d{6}$")
     college: str = Field("", max_length=120)
@@ -1044,7 +1046,11 @@ def save_helper_profile(body: HelperIn, user: CurrentUser = Depends(_helper_app)
     h = _helper(user.user_id)
     if h:   # a service the admin has hidden isn't on the form: the helper still offers it when it comes back
         skills |= {x for x in h.get("skills") or () if x not in known}
-    if not skills:
+    had = (h or {}).get("other_service") or ""
+    other = had if body.other_service is None else " ".join(body.other_service.split())
+    if other and sum(c.isalpha() for c in other) < 2:
+        raise HTTPException(400, "Type the name of the other service")
+    if not skills and not other:
         raise HTTPException(400, "Pick at least one service you can do")
     pin = pincodes.lookup(body.pincode)
     if not pin:
@@ -1055,7 +1061,13 @@ def save_helper_profile(body: HelperIn, user: CurrentUser = Depends(_helper_app)
         if not lo <= v <= hi:
             raise HTTPException(400, f"Your price for {items[k]['name']} must be between ₹{lo / 100:,.0f} and ₹{hi / 100:,.0f}")
     s = get_store()
-    vals = {"skills": skills, "pincode": body.pincode, "city": pin.get("district") or pin.get("city"), "state": pin["state"],
+    suggested = other if other.lower() != had.lower() else ""   # new to us: tell our team
+    if suggested:
+        sender = f"service:{user.user_id}"
+        if len(s.select("contact_rate", {"sender": sender}, ranges=[("created_at", ">", now() - dt.timedelta(hours=1))])) >= SUGGESTIONS_PER_HOUR:
+            raise HTTPException(429, "You changed the other service many times. Please try again in an hour.")
+        s.insert("contact_rate", {"sender": sender, "created_at": now()}, ttl=86400)
+    vals = {"skills": skills, "other_service": other or None, "pincode": body.pincode, "city": pin.get("district") or pin.get("city"), "state": pin["state"],
             "college": body.college.strip() or None, "about": mask_contacts(body.about)[0] or None}
     if h:
         s.update("helper_profiles", {"user_id": user.user_id}, vals)
@@ -1070,6 +1082,9 @@ def save_helper_profile(body: HelperIn, user: CurrentUser = Depends(_helper_app)
                     s.insert("helper_prices", {"user_id": user.user_id, "service_slug": k, "price_paise": prices[k], "updated_at": now()})
             elif k in old:   # the same as the standard price: from now on it follows that one
                 s.delete("helper_prices", {"user_id": user.user_id, "service_slug": k})
+    if suggested:
+        name = (_names([user.user_id]).get(str(user.user_id)) or {}).get("display_name")
+        inbox.add(user.app, "new_service", name or "A helper", user.email, suggested)
     return my_helper_profile(user)
 
 

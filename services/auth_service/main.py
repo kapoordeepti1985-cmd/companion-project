@@ -666,7 +666,7 @@ def _send_account_job(p: dict):
 
 CONTACT_TOPICS = {"general": "General question", "safety": "Safety", "account": "Account", "payments": "Payments",
                   "companions": "Becoming a companion", "press": "Press", "quote": "Staff quote (business)",
-                  "callback": "Call-back (parent care)"}
+                  "callback": "Call-back (parent care)", "new_service": "New service to add"}
 REPLY_TO_RE = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
 
 
@@ -685,10 +685,15 @@ def _send_contact_job(p: dict):
     facts = [("Name", name), ("Email", m["email"]), ("Phone", m.get("phone") or ""), ("About", topic), ("Sent", _when(m["created_at"]))]
     note = (f"Reply to this email to answer {name}." if can_reply else "Their email address looks wrong, so a reply may not reach them.") \
         + " The message is also in Admin, under Messages."
-    subject = f"{'[Test website] ' if test_site.on() else ''}{topic}: message from {name} · {brand}"
-    why = f"This was sent with the contact form on the {brand} website."
-    html = layout(brand=brand, site_url=url, title=f"New message from {name}", greeting=m["message"], paragraphs=[], facts=facts,
-                  cta=("Open in Admin", url + "/admin#messages"), note=note, why=why,
+    subject, title = f"{topic}: message from {name} · {brand}", f"New message from {name}"
+    why, button = f"This was sent with the contact form on the {brand} website.", ("Open in Admin", url + "/admin#messages")
+    if m["topic"] == "new_service":   # a helper picked "Other": the message is the service they named
+        subject, title = f"{topic}: {' '.join(m['message'].split())} · {brand}", "A helper suggests a new service"
+        note += " To offer this service, add it in Admin, under Services & prices. The helper can then tick it."
+        why, button = f"{name} chose \"Other\" in their helper registration on the {brand} website.", ("Add it in Admin", url + "/admin#services")
+    subject = f"{'[Test website] ' if test_site.on() else ''}{subject}"
+    html = layout(brand=brand, site_url=url, title=title, greeting=m["message"], paragraphs=[], facts=facts,
+                  cta=button, note=note, why=why,
                   tone="danger" if m["topic"] == "safety" else "info", preheader=m["message"][:120])
     text = "\n".join([m["message"], "", *(f"{k}: {v}" for k, v in facts if v), "", note, "", why]) + "\n"
     mailer.send(settings.contact_email, subject, text, html, reply_to=m["email"] if can_reply else None)

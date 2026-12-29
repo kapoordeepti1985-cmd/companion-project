@@ -251,7 +251,7 @@ export function HelperProfile() {
   if (err) return <Err>{err}</Err>
   if (!d) return <Loading />
   const p = d.profile
-  const v = f || { skills: [...(p?.skills || [])], pincode: p?.pincode || user.pincode || '', college: p?.college || '', about: p?.about || '', phone: phoneText(d.phone), rupees: Object.fromEntries(d.services.map((s) => [s.slug, String((d.prices[s.slug] ?? s.price_paise) / 100)])) }
+  const v = f || { skills: [...(p?.skills || [])], pincode: p?.pincode || user.pincode || '', college: p?.college || '', about: p?.about || '', other: !!p?.other_service, otherName: p?.other_service || '', phone: phoneText(d.phone), rupees: Object.fromEntries(d.services.map((s) => [s.slug, String((d.prices[s.slug] ?? s.price_paise) / 100)])) }
   const prices = Object.fromEntries(d.services.filter((s) => v.skills.includes(s.slug) && !s.for_business).map((s) => [s.slug, Math.round(+v.rupees[s.slug] * 100)]))
   const toggle = (slug) => setF({ ...v, skills: v.skills.includes(slug) ? v.skills.filter((x) => x !== slug) : [...v.skills, slug] })
   const trust = (
@@ -277,15 +277,16 @@ export function HelperProfile() {
       {p && <KycCards />}
       {p && trust}
       {p && partOn('helper_browse') && <PhotoChoice state={d.photo_state} photo={d.trust.photo} onDone={reload} />}
-      <form className="card stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { if (v.phone !== phoneText(d.phone)) await savePhone(v.phone); await put('/helpers/me', { skills: v.skills, pincode: v.pincode, college: v.college, about: v.about, prices }); setF(null); reload() }) }}>
-        <Offers services={d.services} fee={d.fee_percent} chosen={v.skills} onToggle={toggle} rupeesOf={v.rupees} onPrice={(slug, r) => setF({ ...v, rupees: { ...v.rupees, [slug]: r } })} />
+      <form className="card stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { if (v.phone !== phoneText(d.phone)) await savePhone(v.phone); await put('/helpers/me', { skills: v.skills, other_service: v.other ? v.otherName.trim() : '', pincode: v.pincode, college: v.college, about: v.about, prices }); setF(null); reload() }) }}>
+        <Offers services={d.services} fee={d.fee_percent} chosen={v.skills} onToggle={toggle} rupeesOf={v.rupees} onPrice={(slug, r) => setF({ ...v, rupees: { ...v.rupees, [slug]: r } })}
+          other={v.other} onOther={(other) => setF({ ...v, other })} otherName={v.otherName} onOtherName={(otherName) => setF({ ...v, otherName })} />
         <div className="row">
           <PincodeInput required label="Your pincode (tasks near it)" value={v.pincode} onChange={(pincode) => setF({ ...v, pincode })} />
           <label>College and course (if you study)<input maxLength={120} value={v.college} onChange={(e) => setF({ ...v, college: e.target.value })} /></label>
         </div>
         <PhoneField value={v.phone} onChange={(phone) => setF({ ...v, phone })} hint="Customers see it only after you accept their job." />
         <label>About you<textarea rows={3} maxLength={600} value={v.about} onChange={(e) => setF({ ...v, about: e.target.value })} placeholder="Languages, experience, the hours you're usually free." /></label>
-        <button disabled={act.busy || !v.skills.length}>{p ? 'Save' : 'Send for approval'}</button>
+        <button disabled={act.busy || !(v.skills.length || v.other)}>{p ? 'Save' : 'Send for approval'}</button>
         <Err>{act.error}</Err>
       </form>
       {!p && trust}
@@ -323,7 +324,7 @@ export function StartWorking() {
 
 // The services to choose from. The fee, the standard prices and their limits come from
 // Admin → Services & prices; a helper sets their own price within the limits.
-function Offers({ services, fee: percent, chosen, onToggle, rupeesOf, onPrice }) {
+function Offers({ services, fee: percent, chosen, onToggle, rupeesOf, onPrice, other, onOther, otherName, onOtherName }) {
   const per = (s) => s.price_type === 'hourly' && <i>/hour</i>
   const fee = payOnline() ? percent : 0   // paid directly: nothing is taken
   return (
@@ -349,6 +350,16 @@ function Offers({ services, fee: percent, chosen, onToggle, rupeesOf, onPrice })
           </label>
         )
       })}
+      <div className={other ? 'tk-offer tk-other on' : 'tk-offer tk-other'}>
+        <input id="other-service" type="checkbox" checked={other} onChange={(e) => onOther(e.target.checked)} />
+        <label htmlFor="other-service" className="tk-offer-name"><b>➕ Other</b><span className="small muted">A service that isn't in this list</span></label>
+        {other && (
+          <label className="tk-other-name">Which service can you provide? (required)
+            <input required autoFocus={!otherName} maxLength={80} pattern=".*\S.*\S.*" title="Type the name of the service" value={otherName} onChange={(e) => onOtherName(e.target.value)} placeholder="For example: yoga teacher" />
+            <span className="small muted">We send this to our team. If we add the service, you can tick it here and set your price.</span>
+          </label>
+        )}
+      </div>
     </fieldset>
   )
 }
