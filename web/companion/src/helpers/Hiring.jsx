@@ -177,7 +177,7 @@ export function NotOpenYet({ onClose }) {
   const act = useAction()
   const ask = (e) => { e.preventDefault(); act.run(async () => { await post('/service-area/requests', { pincode }); setAsked(true) }) }
   return (
-    <div className="stack">
+    <div className="stack" style={{ display: 'grid', gap: '.9rem', marginTop: '.6rem' }}>
       <p style={{ margin: 0 }}>We are adding helpers first, so that someone can come when you book. Then booking opens area by area.</p>
       {asked ? <p className="ok" role="status" style={{ margin: 0 }}>Thank you. We tell you by email when booking opens at {pincode}.</p>
         : user?.role === 'seeker' ? (

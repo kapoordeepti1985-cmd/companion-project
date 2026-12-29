@@ -79,7 +79,7 @@ const helperSite = () => ({
 // ...while we are only hiring helpers (Admin → Helpers by area): every page speaks to helpers, and nothing can be booked
 const hiringSite = () => ({
   ...helperSite(),
-  about: { ...hiringPages.about, team: site.about.team },
+  about: { ...hiringPages.about, picture: helperPages.about.picture, team: site.about.team },
   contact: { ...site.contact, ...hiringPages.contact, email: contactEmail() },
   safetyPage: hiringPages.safetyPage,
   navMenus: null,
@@ -87,7 +87,7 @@ const hiringSite = () => ({
   registerIcon: null,
   workLink: null,
   tagline: 'Work near your home',
-  home: { ...site.home, safety: hiringPages.about.values, ctas: [[JOIN, 'Join as a helper']] },
+  home: { ...site.home, safety: hiringPages.about.values, finalTitle: 'Choose your own work', ctas: [[JOIN, 'Join as a helper']] },
   nav: [['/', 'Home'], ['/our-services', 'Work and prices'], ['/#how', 'How to join'], ['/#faq', 'Questions'], ['/about', 'About'], ['/contact', 'Contact us']],
   footerTagline: 'Work near your home. Choose your own services, prices and regions.',
   footerBand: ['Become a helper', 'Choose your own work. Joining is free.', JOIN, 'Join as a helper'],

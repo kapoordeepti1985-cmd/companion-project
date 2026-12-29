@@ -47,8 +47,8 @@ export function AreasTab() {
               <tr key={id(r)}>
                 <td><label className="row" style={{ gap: '.4rem' }}><input type="checkbox" aria-label={`Open booking in ${r.district}`} checked={on.includes(id(r))} disabled={act.busy || !r.ready} onChange={() => toggle(r)} />{!d.hiring && <span className="small">{OPEN[r.open]}</span>}</label></td>
                 <td><b>{r.district}</b><div className="small muted">{r.state}</div>{r.pincodes.length > 0 && <div className="small muted">{r.pincodes.map((p) => `${p.pincode}${p.helpers > 1 ? ` (${p.helpers})` : ''}`).join(', ')}</div>}</td>
-                <td><b>{r.ready}</b>{r.approved > r.ready && <span className="small muted"> of {r.approved} approved</span>}</td>
-                <td>{r.waiting}</td><td>{r.people}</td>
+                <td data-l="Can work now"><b>{r.ready}</b>{r.approved > r.ready && <span className="small muted"> of {r.approved} approved</span>}</td>
+                <td data-l="Waiting for approval">{r.waiting}</td><td data-l="Customers asking">{r.people}</td>
                 <td className="small">{r.services.length ? r.services.map((s) => <span key={s.slug} className={s.helpers >= 3 ? 'ar-svc enough' : 'ar-svc'}>{s.name} <b>{s.helpers}</b></span>) : <span className="muted">none yet</span>}</td>
               </tr>
             ))}</tbody></table>

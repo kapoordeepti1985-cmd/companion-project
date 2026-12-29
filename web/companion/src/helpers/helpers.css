@@ -433,4 +433,14 @@ label > .small { font-weight: 400; }
 .tk-regions li button { display: grid; place-items: center; width: 40px; height: 40px; min-height: 0; margin-left: auto; padding: 0; }
 .ar-table td { vertical-align: top; }
 .ar-svc { display: inline-block; margin: 0 .3rem .3rem 0; padding: .1rem .55rem; border: 1px solid var(--line); border-radius: 999px; }
+@media (max-width: 640px) {
+  .ar-table thead { display: none; }
+  .ar-table, .ar-table tbody { display: block; }
+  .ar-table tr { display: grid; grid-template-columns: auto 1fr; gap: .1rem .4rem; padding: .7rem 0; border-top: 1px solid var(--line); }
+  .ar-table td, .tk-cat .ar-table td:nth-child(4) { display: block; padding: 0; border: 0; }
+  .ar-table td:nth-child(1) { grid-row: span 5; }
+  .ar-table td:nth-child(n+3) { grid-column: 2; }
+  .ar-table td[data-l]::before { content: attr(data-l) ": "; color: var(--muted); }
+  .ar-table td:last-child { margin-top: .3rem; }
+}
 .ar-svc.enough { border-color: var(--ok); }
