@@ -516,6 +516,13 @@ def customer_score(customer_id) -> dict:
     return {"rating": round(sum(got) / len(got), 1) if got else None, "ratings": len(got)}
 
 
+def need_name(user_id) -> None:
+    """A new customer signs in with only an email; the first booking asks for the rest."""
+    profile = _names([user_id]).get(str(user_id))
+    if profile is not None and not (profile.get("display_name") or "").strip():
+        raise HTTPException(400, "Add your name so the helper knows who to ask for")
+
+
 def _phone(user_id) -> str | None:
     return crypto.decrypt((get_store().get("users", {"user_id": user_id}) or {}).get("phone"))
 
@@ -765,6 +772,7 @@ def book_task(body: TaskIn, user: CurrentUser = Depends(_companion_app)):
         fee = 0   # no money passes through the platform, so there is no margin to take
         if not _phone(user.user_id):
             raise HTTPException(400, "Add your phone number so the helper can reach you")
+        need_name(user.user_id)
         if _waiting(user.user_id) >= MAX_DIRECT_OPEN:
             raise HTTPException(409, f"You already have {MAX_DIRECT_OPEN} upcoming bookings. Finish or cancel one before booking another.")
     else:

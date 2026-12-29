@@ -239,7 +239,7 @@ export function CustomerProfile() {
     <div className="ac ac-narrow">
       <h1>My profile</h1>
       <div className="card ac-photo">
-        <Avatar src={pic?.url} name={me.display_name} size={84} />
+        <Avatar src={pic?.url} name={me.display_name || user.email} size={84} />
         <div><b>{me.display_name}</b><span className="muted">{user.email}</span>
           <div className="row">
             <button type="button" className="ghost small" disabled={photo.busy} onClick={() => file.current.click()}>{photo.busy ? 'Please wait…' : pic ? 'Change photo' : 'Add a photo'}</button>

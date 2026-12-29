@@ -14,7 +14,7 @@ import { payWithRazorpay } from '@shared/razorpay.js'
 import { site } from '../site.js'
 import { RechargeModal } from '../Wallet.jsx'
 import { Checks, DAYS, partOn } from './Care.jsx'
-import { PhoneField, savePhone } from './Customer.jsx'
+import { PhoneField, saveName, savePhone } from './Customer.jsx'
 import './helpers.css'
 
 function HelperRow({ h, price }) {
@@ -192,6 +192,7 @@ export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confi
   const [cat, err] = useLoad(() => get('/service-catalogue'))
   const auth = useAuth()
   const user = auth.user?.role === 'seeker' ? auth.user : null   // null: a visitor
+  const nameless = user?.display_name === ''   // new: signed in with only an email
   const online = payOnline()
   const [wallet, , reloadWallet] = useLoad(() => (online && user ? get('/wallet/me') : Promise.resolve(null)), [user?.user_id])
   const [people, peopleErr, reloadPeople] = useLoad(() => (user ? get('/tasks/people') : Promise.resolve([])), [user?.user_id])
@@ -269,7 +270,7 @@ export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confi
   const forName = who !== 'me' && person.name.trim()
   // what still stops the booking, in words, or null
   const problem = () => (
-    !freeTimes(f.day, cat).includes(f.start) ? 'That start time has just gone. Please choose another one.'
+    nameless && !contact.name.trim() ? 'Enter your name.' : !freeTimes(f.day, cat).includes(f.start) ? 'That start time has just gone. Please choose another one.'
       : !phoneOk(phone) ? "Enter a 10-digit mobile number, or a number with its country code (like +1…) if it's outside India."
         : notHere ? `We don't work at ${f.pincode} yet.`
           : one && !pick ? 'Please check the pincode, then try again.'
@@ -286,6 +287,7 @@ export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confi
   const book = () => {
     act.run(async () => {
       if (phone !== phoneText(user?.phone)) await savePhone(phone)
+      if (nameless) await saveName(contact.name)
       let personId = null
       if (!item.for_business && who !== 'me') {
         const details = { ...person, ...Object.fromEntries(PLACE_KEYS.map((k) => [k, f[k]])) }
@@ -342,7 +344,7 @@ export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confi
       <div className="hm-two">
         <PincodeInput required value={f.pincode} onChange={setPin} />
         <PhoneField value={phone} onChange={setPhone} />
-        {!user && <label>Your name<input required maxLength={40} autoComplete="name" value={contact.name} onChange={(e) => setContact({ ...contact, name: e.target.value })} /></label>}
+        {(!user || nameless) && <label>Your name<input required maxLength={40} autoComplete="name" value={contact.name} onChange={(e) => setContact({ ...contact, name: e.target.value })} /></label>}
         {!user && <label>Your email<input type="email" required maxLength={200} autoComplete="email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} placeholder="you@example.com" /></label>}
       </div>
       {notHere && <NotHere pincode={f.pincode} slug={slug} canAsk={!!user} />}

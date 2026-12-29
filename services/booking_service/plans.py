@@ -124,6 +124,7 @@ def ask(body: PlanIn, user: CurrentUser = Depends(T._customer)):
         raise HTTPException(400, f"You can have up to {MAX_PLANS} regular visit plans")
     if not T._phone(user.user_id):
         raise HTTPException(400, "Add your phone number so the helper can reach you")
+    T.need_name(user.user_id)
     first = T._local(body.starts_on, body.start)
     if body.person_id:
         T._person(user.user_id, body.person_id)

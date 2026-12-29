@@ -171,3 +171,44 @@ def test_accounts_that_shared_a_number_before_the_rule_keep_working(clients):
     rows = {u["email"]: u["phone_repeated"] for u in a.post("/admin/users/search", json={"q": "er@test.in"}, headers=H(admin)).json()["users"]}
     assert rows["newer@test.in"] and not rows["older@test.in"]
     assert old["user"]["user_id"] == str(one["user_id"])
+
+
+# ---------------- email and code are enough, also the first time ----------------
+
+def _code_only(a, email, app="companion"):
+    code = a.post("/auth/otp/request", json={"app": app, "email": email}).json()["dev_code"]
+    return a.post("/auth/otp/verify", json={"app": app, "email": email, "code": code, "adult": True}).json()
+
+
+def test_a_new_email_is_signed_in_by_the_code_alone(clients):
+    a, p = clients["auth_service"], clients["profile_service"]
+    first = _code_only(a, "justemail@test.in")
+    assert not first["needs_signup"] and first["user"]["role"] == "seeker" and first["user"]["display_name"] == "" and not first["user"]["admin"]
+    assert _code_only(a, "JustEmail@test.in")["user"]["user_id"] == first["user"]["user_id"]
+    assert p.put("/profiles/me", json={"display_name": "Asha"}, headers=H(first)).status_code == 200
+    assert a.get("/auth/me", headers=H(first)).json()["display_name"] == "Asha"
+    # a page that didn't show the 18+ sentence, and the dating website, still ask
+    assert _enter(a, "nosentence@test.in")["needs_signup"]
+    assert _code_only(a, "justemail@test.in", app="dating")["needs_signup"]
+
+
+def test_the_first_booking_needs_a_name_and_a_number(clients):
+    from tests.test_direct_booking import ORDER
+    a, b, p = clients["auth_service"], clients["booking_service"], clients["profile_service"]
+    u = _code_only(a, "firstbooking@test.in")
+    r = b.post("/tasks", headers=H(u), json=ORDER)
+    assert r.status_code == 400 and "phone" in r.json()["detail"]
+    a.put("/auth/me/phone", json={"phone": phone_of("firstbooking@test.in")}, headers=H(u))
+    r = b.post("/tasks", headers=H(u), json=ORDER)
+    assert r.status_code == 400 and "name" in r.json()["detail"]
+    p.put("/profiles/me", json={"display_name": "Asha"}, headers=H(u))
+    r = b.post("/tasks", headers=H(u), json=ORDER)
+    assert "Add your" not in r.text
+
+
+def test_someone_new_becomes_a_helper_with_the_same_sign_in(clients):
+    a = clients["auth_service"]
+    u = _code_only(a, "newhelper@test.in")
+    r = a.post("/auth/me/become-helper", headers=H(u), json={"pincode": "201301", "phone": phone_of("newhelper@test.in"), "date_of_birth": "1995-05-05", "gender": "man"})
+    assert r.status_code == 200 and r.json()["user"]["role"] == "companion"
+    assert _code_only(a, "newhelper@test.in")["user"]["role"] == "companion"

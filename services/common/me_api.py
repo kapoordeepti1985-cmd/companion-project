@@ -18,6 +18,8 @@ def public_user(u: dict, admin: bool = False) -> dict:
     out["address_line"] = crypto.decrypt(u.get("address_line"))
     out["phone"] = crypto.decrypt(u.get("phone"))
     out["admin"] = admin
+    # empty for someone who signed in with only an email: the first booking asks for it
+    out["display_name"] = (get_store().get("profiles", {"user_id": u["user_id"]}) or {}).get("display_name") or ""
     return out
 
 

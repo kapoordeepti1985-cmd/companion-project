@@ -35,6 +35,12 @@ export async function savePhone(phone) {
   if (a) setAuth({ ...a, user: { ...a.user, ...u } })
 }
 
+export async function saveName(name) {
+  await put('/profiles/me', { display_name: name.trim() }, { again: true })
+  const a = getAuth()
+  if (a) setAuth({ ...a, user: { ...a.user, display_name: name.trim() } })
+}
+
 // who the visit is for, when it isn't the customer: on the booking, on the helper's job and in Admin
 export function VisitFor({ p }) {
   if (!p) return null

@@ -14,7 +14,7 @@ import { PhotoChoice } from './Browse.jsx'
 import { Alerts, partOn, PhotoUpload, PlanRequests, SosButton, WellbeingForm } from './Care.jsx'
 import { SERVICE_ICONS } from './icons.jsx'
 import { KycCards, KycReminder } from './Kyc.jsx'
-import { CallLink, PhoneField, savePhone, StarForm, Stars, Status, VisitFor } from './Customer.jsx'
+import { CallLink, PhoneField, saveName, savePhone, StarForm, Stars, Status, VisitFor } from './Customer.jsx'
 import { HelperMoney } from '../Wallet.jsx'
 import './helpers.css'
 import './account.css'
@@ -297,18 +297,23 @@ export function HelperProfile() {
 // "Work with us" for someone signed in as a customer: the same email becomes a helper account; then they choose services.
 export function StartWorking() {
   const { user } = useAuth()
-  const [f, setF] = useState({ date_of_birth: '', gender: '', pincode: user.pincode || '', phone: phoneText(user.phone) })
+  const [f, setF] = useState({ name: '', date_of_birth: '', gender: '', pincode: user.pincode || '', phone: phoneText(user.phone) })
   const act = useAction()
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const save = (e) => {
     e.preventDefault()
-    act.run(async () => setAuth(await post('/auth/me/become-helper', { ...f, date_of_birth: f.date_of_birth || null, gender: f.gender || null })))
+    const { name, ...rest } = f
+    act.run(async () => {
+      if (!user.display_name) await saveName(name)
+      setAuth(await post('/auth/me/become-helper', { ...rest, date_of_birth: f.date_of_birth || null, gender: f.gender || null }))
+    })
   }
   return (
     <div className="stack" style={{ maxWidth: 560 }}>
       <h1 style={{ margin: 0 }}>Work with us</h1>
       <p style={{ margin: 0 }}>Earn by helping people near your home. Next, you choose your services and see what you earn for each one.</p>
       <form className="card stack" onSubmit={save}>
+        {!user.display_name && <label>Your name<input required maxLength={40} autoComplete="name" value={f.name} onChange={set('name')} /></label>}
         {!user.date_of_birth && <label>Date of birth<input type="date" required value={f.date_of_birth} onChange={set('date_of_birth')} /></label>}
         {!user.gender && <label>I am<select required value={f.gender} onChange={set('gender')}><option value="" disabled>Choose</option>{GENDERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
         <PhoneField value={f.phone} onChange={(phone) => setF({ ...f, phone })} hint="Customers see it only after you accept their job." />

@@ -4,9 +4,8 @@
 // Any link to /book opens it, and any link to /book/<service> opens it at the second step.
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { get, post, setAuth } from '@shared/api.js'
+import { get } from '@shared/api.js'
 import { EmailSignIn, useAuth } from '@shared/auth.jsx'
-import { payOnline } from '@shared/brand.js'
 import { Err, Loading, useAction, useLoad } from '@shared/ui.jsx'
 import BookForm from './BookForm.jsx'
 import { servicePhoto } from './content.js'
@@ -120,24 +119,11 @@ function Popup({ title, choice, setChoice, onClose }) {
   )
 }
 
-// Only the code from the email is left to type (or a password). A new customer's account is made from the name, phone and
-// email they gave on the booking.
+// Only the code from the email is left to type (or a password). A new email gets its account from the code; the name and
+// mobile number they gave on the booking are saved with it (BookForm).
 function Login({ choice, set }) {
   const { user, logout } = useAuth()
   const { busy, error, run } = useAction()
-  const { name, email } = choice.form.contact
-  // a code that was right stays good when they go back to change something else, such as the mobile number
-  const token = choice.proof?.email === email ? choice.proof.token : null
-  const signup = (signup_token) => run(async () => {
-    try {
-      setAuth(await post('/auth/signup', { signup_token, role: 'seeker', adult: true, display_name: name, phone: choice.form.phone }))
-    } catch (e) {
-      if (e.status === 401) { set({ proof: null, email: null }); throw new Error('That took a while. Please ask for a new code.') }
-      throw e
-    }
-  })
-  const started = useRef(false)
-  useEffect(() => { if (token && !started.current) { started.current = true; signup(token) } }, [token])   // eslint-disable-line react-hooks/exhaustive-deps
   if (user) {   // signed in, but as a helper
     return (
       <div className="stack">
@@ -149,11 +135,7 @@ function Login({ choice, set }) {
   }
   return (
     <div className="bp-login">
-      {!token && <EmailSignIn start={email} sentTo={choice.email} onSent={(to) => set({ email: to })} onNew={(t, to) => set({ proof: { token: t, email: to } })} />}
-      {token && error && <Err>{error}</Err>}
-      {token && (busy ? <Loading what="Confirming your booking" /> : <button type="button" onClick={() => signup(token)}>{payOnline() ? 'Continue to pay' : 'Confirm my booking'}</button>)}
-      {token && !busy && error && <button type="button" className="ghost" style={{ marginTop: '.7rem' }} onClick={() => set({ confirm: false })}>Change my mobile number or email</button>}
-      {!token && <Err>{error}</Err>}
+      <EmailSignIn quick start={choice.form.contact.email} sentTo={choice.email} onSent={(to) => set({ email: to })} />
     </div>
   )
 }

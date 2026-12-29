@@ -59,6 +59,7 @@ class OtpVerify(BaseModel):
     app: str
     email: str
     code: str = Field(min_length=6, max_length=6)
+    adult: bool = False   # the page said "By continuing you confirm you are 18 or older": no sign-up form is needed
 
 
 class PasswordLogin(BaseModel):
@@ -184,7 +185,7 @@ def request_code(body: OtpRequest, request: Request):
 def verify_code(body: OtpVerify, request: Request, response: Response):
     app_name, email = _norm(body.app, body.email)
     _use_code(app_name, email, body.code, client_ip(request))
-    user = _account(app_name, email) or _new_admin(app_name, email)
+    user = _account(app_name, email) or _new_admin(app_name, email) or (_new_customer(app_name, email) if body.adult else None)
     if user:
         return {"needs_signup": False, **_issue(user, response)}
     return {"needs_signup": True, "signup_token": make_signup_token(app_name, email)}
@@ -195,6 +196,14 @@ def _new_admin(app_name: str, email: str) -> dict | None:
     if app_name != "companion" or email not in settings.admin_emails:
         return None
     return _create({"app": app_name, "role": "seeker", "email": email, "is_fake": _signups_are_test(app_name)}, "Admin")
+
+
+def _new_customer(app_name: str, email: str) -> dict | None:
+    """A new email on the helper marketplace: the right code makes a customer account, with no form. The name and the
+    mobile number are asked once, when they confirm their first booking; helpers add theirs under "Work with us"."""
+    if app_name != "companion" or features.on("companion_listing"):
+        return None
+    return _create({"app": app_name, "role": "seeker", "email": email, "is_fake": _signups_are_test(app_name)}, "")
 
 
 def _create(values: dict, display_name: str) -> dict:
