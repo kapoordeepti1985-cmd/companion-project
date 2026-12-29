@@ -12,7 +12,8 @@ x-one: &one
 
 services:
   auth:    { <<: *one, environment: { WORKERS: "1" } }
-  profile: { <<: *one, environment: { WORKERS: "1" } }
+  # MAIN_DOMAINS: the main website's own domains (Caddy may get HTTPS certificates for them; www. is included)
+  profile: { <<: *one, environment: { WORKERS: "1", MAIN_DOMAINS: "mera-saathi.com" } }
   match:   { <<: *one, environment: { WORKERS: "1" } }
   booking: { <<: *one, environment: { WORKERS: "1" } }
   payment: { <<: *one, environment: { WORKERS: "1" } }

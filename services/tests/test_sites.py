@@ -113,3 +113,13 @@ def test_quote_and_callback_requests_need_a_phone(clients):
     admin = sign_up(clients, "companion", "admin@test.in", "seeker", "Admin")
     got = [m for m in p.get("/admin/contact", headers=H(admin)).json() if m["email"] == "ravi@shop.in"]
     assert {m["topic"] for m in got} == {"quote", "callback"} and {m["phone"] for m in got} == {"+919876543210", "9876543210"}
+
+
+def test_main_domain_may_have_a_certificate(clients, monkeypatch):
+    p = clients["profile_service"]
+    assert p.get("/site/domain-allowed?domain=main-brand.com").status_code == 404
+    monkeypatch.setenv("MAIN_DOMAINS", "main-brand.com, other-brand.in")
+    for d in ("main-brand.com", "www.main-brand.com", "other-brand.in"):
+        assert p.get(f"/site/domain-allowed?domain={d}").status_code == 200
+    for d in ("someone-else.com", "x.main-brand.com", ""):
+        assert p.get(f"/site/domain-allowed?domain={d}").status_code == 404

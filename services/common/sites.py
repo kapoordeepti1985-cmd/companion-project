@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import re
 import threading
 import time
@@ -84,8 +85,10 @@ def site_for_host(host: str) -> str:
 
 
 def allowed_domain(domain: str) -> bool:
-    """For Caddy: HTTPS certificates only for addresses added in Admin."""
+    """For Caddy: HTTPS certificates only for addresses added in Admin, and the main website's own (MAIN_DOMAINS)."""
     d = normalise(domain)
+    if d and d in {normalise(x) for x in os.environ.get("MAIN_DOMAINS", "").split(",") if x.strip()}:
+        return True
     return any(r.get("active") is not False and d in (r.get("domains") or ()) for r in rows().values())
 
 

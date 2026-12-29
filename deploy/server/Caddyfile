@@ -13,6 +13,15 @@
 	reverse_proxy web:80
 }
 
+# www goes to the plain domain, so people stay signed in on one address
+www.mera-saathi.com {
+	tls {
+		on_demand
+	}
+	redir https://mera-saathi.com{uri} permanent
+}
+
+# the main website's own domain (MAIN_DOMAINS in docker-compose.server.yml) and
 # every other address that points at this server and is listed in Admin → Websites
 https:// {
 	tls {
