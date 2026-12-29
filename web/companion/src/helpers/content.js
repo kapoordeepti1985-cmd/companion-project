@@ -93,6 +93,8 @@ export const helperPages = {
   about: {
     title: 'A helping hand, near your home.',
     photo: P.vegetables,
+    // One picture of all 22 services, with their names in it: make it again when services are added or renamed.
+    picture: { wide: '/all-services.webp', phone: '/all-services-phone.webp', alt: 'Everything Saathi can help with: errands, home setup, gift wrapping and shopping; company for elders, hospital visits, outings, bank and pension work, and kids; dog walking and pet sitting; party help and event photos; phones, laptops, TVs, research and typing; and staff for events, shops, warehouses and offices.' },
     lead: 'Saathi finds you a checked local helper for the things you don\'t have the time, the hands or the company for.',
     story: [
       ['Why Saathi exists', ['Some days need one more person: someone to stand in the queue, go along to the doctor with your mother, walk the dog, or welcome guests at a party. And many students and local people have a few free hours and want to earn.',
