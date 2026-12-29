@@ -9,7 +9,7 @@ export const proxy = {
   '^/admin/users': svc(8001),
   '^/admin/deletion-requests': svc(8001),
   '^/client-errors': svc(8002),
-  '^/admin/(verifications|photos|reports|contact|site-settings|audit|errors|profile-clicks|site-visits|features|sites)': svc(8002),
+  '^/admin/(verifications|photos|reports|contact|site-settings|audit|errors|profile-clicks|site-visits|growth|features|sites)': svc(8002),
   '^/site/': svc(8002),
   '^/(discovery|swipes|likes|matches)(/|$|\\?)': svc(8003),
   '^/(conversations|notifications|config|chat)(/|$|\\?)': svc(8004),
