@@ -8,7 +8,9 @@ import { useAuth } from './auth.jsx'
 import * as ws from './ws.js'
 
 // Top bar with the app's links, a bell for new replies and updates, and sign out.
-export default function Shell({ title, links, extra, children }) {
+// side: [address, label, icon] of a menu on the left instead of the links at the top; on a phone its first five are a bar
+// at the bottom of the screen.
+export default function Shell({ title, links = [], side, sideOut, extra, children }) {
   const { user, logout } = useAuth()
   const { pathname } = useLocation()
   const [chats, setChats] = useState([])
@@ -47,16 +49,16 @@ export default function Shell({ title, links, extra, children }) {
   }
   const all = user?.admin ? [...links, ['/admin', 'Admin']] : links
   return (
-    <div className="shell">
+    <div className={side ? 'shell with-side' : 'shell'}>
       <header className="top">
         <Link to="/" className="brand" aria-label={title}><BrandLogo brand={title} size={28} /></Link>
-        <nav>
+        {!side && <nav>
           {all.map(([to, label]) => (
             <NavLink key={to} to={to} end={to === '/'}>
               {label}{to === '/chats' && unreadMsgs > 0 && <span className="badge">{unreadMsgs}</span>}
             </NavLink>
           ))}
-        </nav>
+        </nav>}
         {extra}
         <div className="bell-wrap" ref={box}>
           <button type="button" className={count ? 'bell has-new' : 'bell'} onClick={toggle}
@@ -89,10 +91,20 @@ export default function Shell({ title, links, extra, children }) {
           )}
         </div>
         <TextSize />
-        <button className="ghost small" onClick={logout}>Sign out</button>
+        <button className="ghost small top-out" onClick={logout}>Sign out</button>
       </header>
-      {toast && <div className="card" style={{ position: 'fixed', bottom: '1rem', right: '1rem', zIndex: 40, maxWidth: 320 }}>{toast}</div>}
-      {children}
+      {toast && <div className="card shell-toast" style={{ position: 'fixed', bottom: '1rem', right: '1rem', zIndex: 40, maxWidth: 320 }}>{toast}</div>}
+      {side ? (
+        <div className="side-body">
+          <nav className="side" aria-label="My account">
+            {side.map(([to, label, icon]) => (
+              <NavLink key={to} to={to} end={to === '/'}>{icon}<span>{label}</span>{to === '/chats' && unreadMsgs > 0 && <span className="badge">{unreadMsgs}</span>}</NavLink>
+            ))}
+            <button type="button" onClick={logout}>{sideOut}<span>Sign out</span></button>
+          </nav>
+          <main className="side-main">{children}</main>
+        </div>
+      ) : children}
       <SupportButton brand={title} />
     </div>
   )

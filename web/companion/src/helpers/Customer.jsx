@@ -1,4 +1,4 @@
-// Customers: pick a service (booking itself is in BookPopup.jsx and BookForm.jsx), follow the task, share the start code, confirm the job, rate the helper.
+// Customers: follow a booking (the dashboard and the lists are in Account.jsx, booking is in BookPopup.jsx and BookForm.jsx), share the start code, confirm the job, rate the helper.
 // Online payment on (Admin → Features): the customer pays when booking, and the happy code they give the helper at the end
 // completes the job and pays the helper.
 // Off: nothing is paid when booking; the customer pays the helper directly after the job (task.pay_mode 'direct').
@@ -7,9 +7,7 @@ import { Link, useParams } from 'react-router-dom'
 import { del, get, getAuth, post, put, setAuth } from '@shared/api.js'
 import { howLong, phoneText, rupees, when } from '@shared/format.js'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
-import { Alerts, Checks, partOn, Photos, SosButton, Wellbeing } from './Care.jsx'
-import { useCatalogue } from './HelperSite.jsx'
-import ServicePicker from './ServicePicker.jsx'
+import { Alerts, Checks, Photos, SosButton, Wellbeing } from './Care.jsx'
 import './helpers.css'
 
 export const TASK_STATUS = {
@@ -30,7 +28,7 @@ export function PhoneField({ value, onChange, hint, label = 'Your mobile number'
 }
 
 export async function savePhone(phone) {
-  const u = await put('/auth/me/phone', { phone })
+  const u = await put('/auth/me/phone', { phone }, { again: true })
   const a = getAuth()
   if (a) setAuth({ ...a, user: { ...a.user, ...u } })
 }
@@ -45,44 +43,6 @@ export function VisitFor({ p }) {
       {p.notes && <p style={{ margin: 0 }}><b>Good to know:</b> {p.notes}</p>}
       {p.phone && <CallLink name={p.name} phone={p.phone} />}
       {p.emergency_phone && <CallLink name={`${p.emergency_name || 'family'} in an emergency`} phone={p.emergency_phone} />}
-    </div>
-  )
-}
-
-const unrated = (t) => t.status === 'completed' && t.helpers.some((h) => h.my_rating == null)
-
-// signed-in home for customers: tap a service to book it
-export function BookHome() {
-  const [cat, err] = useCatalogue()
-  const [mine] = useLoad(() => get('/tasks/mine'))
-  if (err) return <Err>{err}</Err>
-  if (!cat) return <Loading />
-  const rate = (mine || []).find(unrated)
-  return (
-    <div className="stack">
-      {rate && <Link to={`/my-tasks/${rate.task_id}`} className="card tk-card"><b>★ How was {rate.service_name}?</b> <span className="muted">Rate {rate.helpers.find((h) => h.my_rating == null).name}</span></Link>}
-      <h1 style={{ margin: 0 }}>What do you need help with?</h1>
-      <ServicePicker cat={cat} />
-    </div>
-  )
-}
-
-export function MyTasks() {
-  const [rows, err] = useLoad(() => get('/tasks/mine'))
-  if (err) return <Err>{err}</Err>
-  if (!rows) return <Loading />
-  return (
-    <div className="stack">
-      <div className="tk-head"><h1 style={{ margin: 0 }}>My bookings</h1><Link to="/book"><button>Book a helper</button></Link></div>
-      {(partOn('visit_plans') || partOn('family_sharing')) && <p className="tk-also">{partOn('visit_plans') && <Link to="/regular-visits">🔁 Weekly visits</Link>}{partOn('family_sharing') && <Link to="/family">👪 Share visits with family</Link>}</p>}
-      {!rows.length && <p className="muted">No bookings yet. <Link to="/book">Book your first helper →</Link></p>}
-      {rows.map((t) => (
-        <Link key={t.task_id} to={`/my-tasks/${t.task_id}`} className="card tk-card">
-          <div className="spread"><b>{t.service_name}</b><Status s={t.status} asked={t.chosen_name} /></div>
-          <div className="small muted">{when(t.starts_at)} · {t.area || t.city} · {rupees(t.amount_paise)}{t.kind === 'shift' && ` · ${t.helpers_needed} helpers`}{t.chosen_name && ` · ${t.chosen_name}`}{t.visit_for && ` · for ${t.visit_for.name}`}</div>
-          {unrated(t) && <b className="small ok">★ Rate your helper</b>}
-        </Link>
-      ))}
     </div>
   )
 }
@@ -109,9 +69,10 @@ export function TaskDetail() {
         <p className="muted" style={{ margin: 0 }}>{[t.address, t.area, t.landmark, t.city, t.pincode].filter(Boolean).join(', ')}</p>
         {t.details && <p style={{ margin: 0 }}>{t.details}</p>}
         <div className="tk-price">
-          <span>{direct ? 'Pay the helper after the job' : t.status === 'completed' ? 'You paid' : ['cancelled', 'expired'].includes(t.status) ? 'Price' : 'Paid. We hold it until you give your happy code'}</span><b>{rupees(t.amount_paise)}</b>
+          <span>{direct && t.status === 'completed' ? 'You paid the helper' : direct && !['cancelled', 'expired'].includes(t.status) ? 'Pay the helper after the job' : t.status === 'completed' ? 'You paid' : ['cancelled', 'expired'].includes(t.status) ? 'Price' : 'Paid. We hold it until you give your happy code'}</span><b>{rupees(t.amount_paise)}</b>
           {t.refund_paise > 0 && <><span>Returned to your wallet</span><b>{rupees(t.refund_paise)}</b></>}
         </div>
+        <p className="small muted" style={{ margin: 0 }}>Booked on {when(t.created_at)}{t.completed_at && ` · Completed on ${when(t.completed_at)}`}</p>
         {t.company_name && <p className="small muted" style={{ margin: 0 }}>{t.company_name}{t.gstin && ` · GSTIN ${t.gstin}`}</p>}
       </div>
 
@@ -142,7 +103,7 @@ export function TaskDetail() {
           {missed && h.status === 'assigned' && <button className="ghost small" disabled={act.busy} onClick={() => window.confirm(`Did ${h.name} not come? They will be taken off this booking${t.helpers.length === 1 ? ' and it will be closed. You can then pick someone else' : ''}.`) && run(() => post(`/tasks/${id}/no-show`, { helper_id: h.helper_id }))}>{h.name} didn't come</button>}
           {h.finish_note && <p style={{ margin: 0 }}><b>Report:</b> {h.finish_note}</p>}
           <Wellbeing w={h.wellbeing} />
-          {t.status === 'completed' && (h.my_rating != null ? <p className="small muted" style={{ margin: 0 }}>You gave {h.name} {h.my_rating} ★. Thank you!</p> : <RateHelper taskId={id} h={h} onDone={reload} />)}
+          {t.status === 'completed' && (h.my_rating != null ? <p style={{ margin: 0 }}>You gave {h.name} <Stars n={h.my_rating} />{h.my_review && <span className="small muted"> “{h.my_review}”</span>}</p> : <RateHelper taskId={id} h={h} onDone={reload} />)}
         </div>
       ))}
 
@@ -191,20 +152,26 @@ export function TaskDetail() {
   )
 }
 
-// asked as soon as the job is confirmed
-function RateHelper({ taskId, h, onDone }) {
+// Stars and a few words. For the helper, asked as soon as the job is confirmed; and for the customer (Helper.jsx).
+export function StarForm({ title, hint, onSend }) {
   const [stars, setStars] = useState(0)
   const [text, setText] = useState('')
   const act = useAction()
   return (
-    <form className="stack tk-rate" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await post(`/tasks/${taskId}/review`, { helper_id: h.helper_id, rating: stars, body: text }); onDone() }) }}>
-      <b>How was {h.name}?</b>
-      <div className="tk-stars" role="radiogroup" aria-label="Your rating">
+    <form className="stack tk-rate" onSubmit={(e) => { e.preventDefault(); act.run(() => onSend(stars, text)) }}>
+      <b>{title}</b>
+      <div className="tk-stars" role="radiogroup" aria-label={title}>
         {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" role="radio" aria-checked={n === stars} aria-label={`${n} star${n > 1 ? 's' : ''}`} className={n <= stars ? 'on' : ''} onClick={() => setStars(n)}>★</button>)}
       </div>
-      {stars > 0 && <label>A few words (optional)<textarea rows={2} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} /></label>}
+      {stars > 0 && <label>A few words (optional)<textarea rows={2} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} />{hint && <span className="small muted">{hint}</span>}</label>}
       <button disabled={act.busy || !stars}>{stars ? 'Send rating' : 'Tap a star to rate'}</button>
       <Err>{act.error}</Err>
     </form>
   )
 }
+
+export function RateHelper({ taskId, h, onDone }) {
+  return <StarForm title={`How was ${h.name}?`} hint="Your helper can read this." onSend={async (rating, body) => { await post(`/tasks/${taskId}/review`, { helper_id: h.helper_id, rating, body }); onDone() }} />
+}
+
+export const Stars = ({ n }) => <span className="tk-given" role="img" aria-label={`${n} out of 5 stars`}>{'★'.repeat(n)}<i>{'★'.repeat(5 - n)}</i></span>

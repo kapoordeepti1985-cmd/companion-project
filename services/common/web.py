@@ -96,7 +96,9 @@ def create_app(name: str) -> FastAPI:
                 try:
                     response = await call_next(request)
                 except PoolTimeout:
-                    log.warning("database busy request_id=%s", rid)
+                    # the numbers tell why: no free connection (many waiting) or the server too slow to open one
+                    log.warning("database busy request_id=%s svc=%s path=%s ms=%.0f pool=%s", rid, name, request.url.path,
+                                (time.perf_counter() - start) * 1000, _pool_numbers())
                     response = _busy(rid, processed=request.method not in ("GET", "HEAD"))
                 except Exception as e:
                     log.exception("unhandled error request_id=%s", rid)
@@ -233,6 +235,15 @@ class _Gate:
 
     def leave(self):
         self.sem.release()
+
+
+def _pool_numbers() -> dict:
+    try:
+        from .store import get_store
+        s = get_store().raw_pool.get_stats()
+        return {k: s.get(k, 0) for k in ("pool_size", "pool_available", "requests_waiting", "requests_errors", "connections_errors")}
+    except Exception:
+        return {}
 
 
 def _busy(rid: str, processed: bool) -> JSONResponse:

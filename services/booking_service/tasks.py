@@ -69,6 +69,7 @@ DAY_STARTS, DAY_ENDS = 8, 22   # helpers are not expected to answer at night
 LATE_MINUTES = 30     # after the start time without a start code: ask both sides what happened
 NO_SHOW_MINUTES = 15  # after the start time the customer can say that nobody came
 OVERDUE_HOURS = 2     # after the end time without a report: remind both sides
+WORKED = ("started", "finished", "paid")   # a helper who did the job
 CLOSE_HOURS = 24      # then a job the customer pays for directly closes by itself
 MAX_ALERTED = 200     # helpers told about one open job, best rated first
 LIVE = ("open", "assigned", "in_progress", "done", "disputed")
@@ -352,8 +353,8 @@ def _rank(h: dict) -> tuple:
     return ((h.get("rating_sum") or 0) + 20) / (n + 5), h.get("tasks_done") or 0
 
 
-def _first_name(profile: dict | None) -> str:
-    return ((profile or {}).get("display_name") or "Helper").split()[0]
+def _first_name(profile: dict | None, nobody: str = "Helper") -> str:
+    return ((profile or {}).get("display_name") or nobody).split()[0]
 
 
 def _trust(h: dict | None, profile: dict | None) -> dict:
@@ -393,7 +394,8 @@ def _task_out(t: dict, user: CurrentUser | None = None) -> dict:
         if me_customer and a["status"] == "finished" and not a.get("code_ok_at") and t["status"] in ("in_progress", "done"):
             row["finish_otp"] = a.get("finish_otp")   # the happy code: given to the helper if the customer is happy
         if me_customer and t["status"] == "completed":
-            row["my_rating"] = (get_store().get("task_reviews", {"task_id": t["task_id"], "helper_id": a["helper_id"]}) or {}).get("rating")
+            mine = get_store().get("task_reviews", {"task_id": t["task_id"], "helper_id": a["helper_id"]}) or {}
+            row["my_rating"], row["my_review"] = mine.get("rating"), mine.get("body")
         if (me_customer and t["status"] in LIVE) or (user and user.admin):
             row["phone"] = _phone(a["helper_id"])   # so they can call each other on the day
         if not me_customer and user and user.user_id != a["helper_id"]:
@@ -415,6 +417,9 @@ def _task_out(t: dict, user: CurrentUser | None = None) -> dict:
         out["my_share_paise"] = mine["share_paise"] if mine else _slot_share(t)
         out["my_status"] = mine["status"] if mine else None
         out["my_code_ok"] = bool(mine and mine.get("code_ok_at"))
+        out["customer_score"] = customer_score(t["customer_id"])   # private: never sent to the customer
+        if mine and t["status"] == "completed":
+            out["customer_rated"] = (_customer_rating(t, user.user_id) or {}).get("rating")
         if not mine:
             for k in ("address", "landmark", "company_name", "gstin", "visit_for"):
                 out[k] = None
@@ -431,7 +436,22 @@ def _task_out(t: dict, user: CurrentUser | None = None) -> dict:
         out.pop("unit_price_paise", None)
     elif user and user.admin:
         out["customer_phone"] = _phone(t["customer_id"])
+    if user and user.admin and not me_customer:
+        out["customer_score"] = customer_score(t["customer_id"])
+        for h in helpers:
+            got = _customer_rating(t, uuid.UUID(h["helper_id"])) or {}
+            h["rated_customer"], h["rated_customer_note"] = got.get("rating"), got.get("body")
     return out
+
+
+def _customer_rating(t: dict, helper_id) -> dict | None:
+    return get_store().get("customer_ratings", {"customer_id": t["customer_id"], "task_id": t["task_id"], "helper_id": helper_id})
+
+
+def customer_score(customer_id) -> dict:
+    """What helpers think of a customer: the average only. For helpers and admins, never for the customer."""
+    got = [r["rating"] for r in get_store().select("customer_ratings", {"customer_id": customer_id}, limit=500)]
+    return {"rating": round(sum(got) / len(got), 1) if got else None, "ratings": len(got)}
 
 
 def _phone(user_id) -> str | None:
@@ -565,6 +585,8 @@ def erase_people(user_id) -> None:
         s.update("tasks", {"task_id": r["task_id"]}, {"visit_for": None})
         for a in _assignments(r["task_id"]):
             s.update("task_assignments", {"task_id": r["task_id"], "helper_id": a["helper_id"]}, {"wellbeing": None})
+    for r in s.select("customer_ratings", {"customer_id": user_id}):
+        s.delete("customer_ratings", {"customer_id": user_id, "task_id": r["task_id"], "helper_id": r["helper_id"]})
     for r in s.select("helper_checks", {"user_id": user_id}):
         s.delete("helper_checks", {"user_id": user_id, "kind": r["kind"]})
     kyc.erase(user_id)
@@ -592,6 +614,7 @@ class TaskIn(BaseModel):
     photos_ok: bool = False                              # the customer (and the person visited) agreed to photos
     helper_id: uuid.UUID | None = None                   # the helper the customer picked
     unit_price_paise: int | None = Field(None, ge=0)     # the price they were shown, to catch a change in between
+    request_id: uuid.UUID | None = None                  # made by the page: the same booking sent twice is made once
 
 
 def price(item: dict, hours: int, helpers: int) -> tuple[int, int]:
@@ -627,6 +650,12 @@ def _visit_box(person: dict | None) -> str | None:
 def book_task(body: TaskIn, user: CurrentUser = Depends(_companion_app)):
     if user.role != "seeker":
         raise HTTPException(403, "Sign in as a customer to book. Helpers take tasks from their job board.")
+    task_id = uuid.uuid5(user.user_id, str(body.request_id)) if body.request_id else new_id()
+    if body.request_id:
+        before = get_store().get("tasks", {"task_id": task_id})
+        if before:   # the page sends a booking again when the first answer was lost or the server was busy
+            _announce(before)
+            return _task_out(before, user)
     item = _service(body.service_slug)
     shift = bool(item.get("for_business"))
     if shift:
@@ -658,7 +687,6 @@ def book_task(body: TaskIn, user: CurrentUser = Depends(_companion_app)):
         raise HTTPException(409, f"The price just changed to ₹{item['price_paise'] / 100:,.0f}. Please check it and book again.")
     hours = body.hours if item["price_type"] == "hourly" else 0
     amount, fee = price(item, hours, body.helpers)
-    task_id = new_id()
     visit_for = None
     if body.person_id:
         if shift:
@@ -696,16 +724,24 @@ def book_task(body: TaskIn, user: CurrentUser = Depends(_companion_app)):
            "respond_by": _answer_by(t, starts_at) if chosen else None,
            "created_at": t, "updated_at": t}
     s = get_store()
-    s.insert("tasks", row)
-    s.insert("tasks_by_customer", {"customer_id": user.user_id, "created_at": t, "task_id": task_id})
-    _notify(user.user_id, "task_requested" if chosen else "task_booked",
-            {"task_id": str(task_id), "title": item["name"], "amount_paise": amount, "by": _by_text(row)})
-    if not chosen:
-        _tell_later(s.get("tasks", {"task_id": task_id}), item)
-    if chosen:
-        _notify(body.helper_id, "task_request", {"task_id": str(task_id), "title": item["name"],
-                                                 "amount_paise": _slot_share(row), "by": _by_text(row)})
+    s.insert("tasks", row, if_not_exists=True)   # exists: the same booking, sent again while the first try was still running
+    _announce(row)
     return _task_out(s.get("tasks", {"task_id": task_id}), user)
+
+
+def _announce(t: dict) -> None:
+    """Puts a new booking on the customer's list and tells everyone. Does nothing the second time."""
+    s, task_id, chosen = get_store(), t["task_id"], t.get("chosen_helper")
+    if not s.insert("tasks_by_customer", {"customer_id": t["customer_id"], "created_at": t["created_at"], "task_id": task_id},
+                    if_not_exists=True):
+        return
+    _notify(t["customer_id"], "task_requested" if chosen else "task_booked",
+            {"task_id": str(task_id), "title": t["service_name"], "amount_paise": t["amount_paise"], "by": _by_text(t)})
+    if chosen:
+        _notify(chosen, "task_request", {"task_id": str(task_id), "title": t["service_name"],
+                                         "amount_paise": _slot_share(t), "by": _by_text(t)})
+    else:
+        _tell_later(s.get("tasks", {"task_id": task_id}))
 
 
 def _waiting(user_id) -> int:
@@ -892,6 +928,11 @@ def review(task_id: uuid.UUID, body: ReviewIn, user: CurrentUser = Depends(_comp
     return {"ok": True}
 
 
+class CustomerRatingIn(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    body: str = Field("", max_length=1000)
+
+
 # ---------------- helpers: profile, job board, take, start, finish ----------------
 
 class HelperIn(BaseModel):
@@ -1047,6 +1088,43 @@ def my_jobs(user: CurrentUser = Depends(_helper_app)):
             out.append(_task_out(t, user))
     out.sort(key=lambda j: j["starts_at"], reverse=True)
     return out
+
+
+@router.get("/tasks/jobs/ratings")
+def job_ratings(user: CurrentUser = Depends(_helper_app)):
+    """The helper's ratings page: for each completed job, the customer's rating of them and theirs of the customer."""
+    s, jobs = get_store(), []
+    for r in s.select("assignments_by_helper", {"helper_id": user.user_id}, limit=500):
+        t = s.get("tasks", {"task_id": r["task_id"]})
+        a = s.get("task_assignments", {"task_id": r["task_id"], "helper_id": user.user_id})
+        if t and a and t["status"] == "completed" and a["status"] in WORKED:
+            jobs.append(t)
+    names, out = _names({t["customer_id"] for t in jobs}), []
+    for t in sorted(jobs, key=lambda t: t["starts_at"], reverse=True):
+        got = s.get("task_reviews", {"task_id": t["task_id"], "helper_id": user.user_id}) or {}
+        gave = _customer_rating(t, user.user_id) or {}
+        out.append({"task_id": str(t["task_id"]), "service_name": t["service_name"], "service_slug": t["service_slug"], "starts_at": _iso(t["starts_at"]),
+                    "customer_name": _first_name(names.get(str(t["customer_id"])), "Customer"),
+                    "rating": got.get("rating"), "review": got.get("body"), "rated_at": _iso(got.get("created_at")),
+                    "gave_rating": gave.get("rating"), "gave_note": gave.get("body")})
+    h = _helper(user.user_id) or {}
+    n = h.get("rating_count") or 0
+    return {"rating": round((h.get("rating_sum") or 0) / n, 1) if n else None, "ratings": n, "jobs": out}
+
+
+@router.post("/tasks/{task_id}/rate-customer")
+def rate_customer(task_id: uuid.UUID, body: CustomerRatingIn, user: CurrentUser = Depends(_helper_app)):
+    t = _get(task_id)
+    a = get_store().get("task_assignments", {"task_id": task_id, "helper_id": user.user_id})
+    if not a or a["status"] not in WORKED:
+        raise HTTPException(404, "You weren't on this task")
+    if t["status"] != "completed":
+        raise HTTPException(400, "You can rate the customer once the job is completed")
+    if not get_store().insert("customer_ratings", {"customer_id": t["customer_id"], "task_id": task_id, "helper_id": user.user_id,
+                                                   "rating": body.rating, "body": mask_contacts(body.body)[0].strip() or None,
+                                                   "created_at": now()}, if_not_exists=True):
+        raise HTTPException(409, "You've already rated this customer for this job")
+    return {"ok": True}
 
 
 @router.post("/tasks/{task_id}/take")
