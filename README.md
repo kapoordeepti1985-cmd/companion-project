@@ -381,7 +381,10 @@ Add HTTPS (for example with certbot) before going live. Photos and selfies are s
 ### On a server: install once, then update from GitHub by itself
 
 * **Install**: `bash deploy/server/setup.sh` on a fresh Ubuntu server (adds swap on a small one).
-* **Sign-in email**: `bash deploy/server/set-mail-password.sh` saves the Gmail App password on the server only.
+* **Sign-in email**: `bash deploy/server/set-mail-password.sh info@mera-saathi.com` asks for the mailbox password, sends a
+  test email to the admin, and saves it on the server only. Works with Hostinger mailboxes, Gmail (App password) and others.
+* **Website address**: point the DNS to the server, then `bash deploy/server/set-domain.sh mera-saathi.com`. Older addresses
+  keep working. Domains and their certificates: `MAIN_DOMAINS` in `.env`, `deploy/server/Caddyfile`.
 * **Automatic updates**: `bash deploy/server/enable-auto-update.sh` once. Every 5 minutes the server looks for a new
   commit on the `provider-pricing` branch, backs up the database to `~/backups` (last 7 kept), builds, restarts and
   checks the website. If the check fails it goes back to the previous version and waits for the next commit. Undoing
