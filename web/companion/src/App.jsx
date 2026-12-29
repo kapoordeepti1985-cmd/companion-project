@@ -1,5 +1,5 @@
 import Saved from './Saved.jsx'
-import { brandSettings, payOnline } from '@shared/brand.js'
+import { brandSettings, payOnline, testSite } from '@shared/brand.js'
 import { useEffect } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AfterSignIn, AuthProvider, SignIn, useAuth } from '@shared/auth.jsx'
@@ -31,6 +31,7 @@ import { FamilyPage, JoinFamily, RegularVisits } from './helpers/Care.jsx'
 import { HelperProfile, JobDetail, Jobs, MyJobs, StartWorking } from './helpers/Helper.jsx'
 import { FeaturesTab, HelpersTab, ServicesTab, TasksTab } from './helpers/AdminHelpers.jsx'
 import { SitesTab, SiteSwitcher } from './helpers/AdminSites.jsx'
+import { TestSiteBar } from './helpers/TestSiteBar.jsx'
 import { Icon } from './helpers/icons.jsx'
 import ServicesMenu from './helpers/ServicesMenu.jsx'
 import { CareHome, CarePlansPage } from './helpers/CareSite.jsx'
@@ -101,7 +102,7 @@ const companionSite = () => ({
 const webSite = () => (layout() === 'care' ? careSite() : marketplace() ? helperSite() : companionSite())
 
 export default function App() {
-  return <AuthProvider><BrowserRouter><Site /></BrowserRouter></AuthProvider>
+  return <AuthProvider><BrowserRouter>{testSite() && <TestSiteBar />}<Site /></BrowserRouter></AuthProvider>
 }
 
 // Public website pages work signed in or out; everything else is the app.

@@ -38,7 +38,7 @@ export function SitesTab() {
         <div key={s.site_key} className="card stack">
           <div className="spread">
             <b>{s.label}</b>
-            <span className="small muted">{s.site_key === 'main' ? 'Main website (schema public)' : s.db_name ? `Own database ${s.db_name}` : `Schema ${s.schema_name}`}{s.layout ? ` · design: ${s.layout}` : ''}{s.active ? '' : ' · switched off'}</span>
+            <span className="small muted">{s.site_key === 'main' ? 'Main website (schema public)' : s.db_name ? `Own database ${s.db_name}` : `Schema ${s.schema_name}`}{s.layout ? ` · design: ${s.layout}` : ''}{s.test_site ? ' · 🧪 test website' : ''}{s.active ? '' : ' · switched off'}</span>
           </div>
           <div className="small">{s.domains.length ? s.domains.map((x) => <code key={x} style={{ marginRight: '.5rem' }}>{x}</code>) : <span className="muted">{s.site_key === 'main' ? 'Every address not used by another website' : 'No address yet'}</span>}</div>
           <div className="row">
@@ -82,16 +82,17 @@ function LayoutPicker({ value, onChange }) {
 }
 
 function NewSite({ onClose, onDone }) {
-  const [f, setF] = useState({ site_key: '', label: '', domains: '', own_database: false, layout: 'helpers' })
+  const [f, setF] = useState({ site_key: '', label: '', domains: '', own_database: false, layout: 'helpers', test_site: false })
   const act = useAction()
   return (
     <Modal title="Add a website" onClose={onClose}>
-      <form className="stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await post('/admin/sites', { site_key: f.site_key, label: f.label, domains: f.domains.split(/[\s,]+/).filter(Boolean), own_database: f.own_database, layout: f.layout }); onDone() }) }}>
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await post('/admin/sites', { site_key: f.site_key, label: f.label, domains: f.domains.split(/[\s,]+/).filter(Boolean), own_database: f.own_database, layout: f.layout, test_site: f.test_site }); onDone() }) }}>
         <label>Brand name<input required minLength={2} maxLength={60} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value, site_key: f.site_key || '' })} placeholder="e.g. Pet Pals" /></label>
         <label>Short name (small letters, digits, _; can't change later)<input required pattern="[a-z][a-z0-9_]{1,30}" value={f.site_key} onChange={(e) => setF({ ...f, site_key: e.target.value.toLowerCase() })} placeholder="e.g. petpals" /></label>
         <label>Addresses (optional now; comma or space between them)<input value={f.domains} onChange={(e) => setF({ ...f, domains: e.target.value })} placeholder="petpals.in" /></label>
         <LayoutPicker value={f.layout} onChange={(v) => setF({ ...f, layout: v })} />
         <label className="row small"><input type="checkbox" checked={f.own_database} onChange={(e) => setF({ ...f, own_database: e.target.checked })} /> Its own database (only for a very big business; uses more server connections)</label>
+        <label className="row small"><input type="checkbox" checked={f.test_site} onChange={(e) => setF({ ...f, test_site: e.target.checked })} /> Test website: pretend payments with any card number, only admins can sign in, and a test helper is ready. It can't become a real website later.</label>
         <p className="small muted" style={{ margin: 0 }}>The website gets its own, empty data (schema <code>site_{f.site_key || 'name'}</code>), with the built-in services and the default feature switches. Its accounts are separate from your other websites.</p>
         <button disabled={act.busy}>{act.busy ? 'Creating…' : 'Create the website'}</button>
         <Err>{act.error}</Err>

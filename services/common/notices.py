@@ -15,6 +15,11 @@ SITE = {"companion": "PUBLIC_URL_COMPANION", "dating": "PUBLIC_URL_DATING"}
 
 def _site_url(app: str) -> str:
     import os
+    from . import request_context, sites
+    key = request_context.site.get()
+    own = sorted((sites.get(key) or {}).get("domains") or ()) if app == "companion" and key != sites.MAIN else ()
+    if own:   # a website added in Admin: its own address, not the main one's
+        return f"https://{own[0]}"
     return (os.environ.get(SITE.get(app, "")) or ("http://companion.localhost" if app == "companion" else "http://dating.localhost")).rstrip("/")
 
 

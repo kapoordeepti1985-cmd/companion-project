@@ -14,7 +14,7 @@ from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from common import audit, catalogue, errorlog, geo, internal, pincodes, sample_data
+from common import audit, catalogue, errorlog, geo, internal, pincodes, sample_data, test_site
 from common.config import settings
 from common.security import CurrentUser, current_user, current_user_for_files, require_admin, require_internal
 from common.store import get_store
@@ -959,6 +959,7 @@ def _site_settings(app_name: str, admin: bool = False) -> dict:
     if app_name == "companion":
         from common import request_context, sites
         out["layout"] = sites.layout(request_context.site.get())   # Admin → Websites → Design
+        out["test_site"] = test_site.on()
         off = (get_store().get("task_settings", {"app": app_name}) or {}).get("categories_off") or ""
         out["hire_staff"] = "business" not in off.split()   # Admin → Services & prices: no menu link while hidden
     if admin:
@@ -1034,7 +1035,7 @@ def set_feature(body: FeatureIn, admin: CurrentUser = Depends(require_admin)):
         raise HTTPException(400, "This part is used by the whole website and stays on")
     if body.enabled and body.key in features.RISKS and not body.confirm_risk:
         raise HTTPException(409, "This part carries a legal risk: " + features.RISKS[body.key])
-    if body.enabled and body.key == "online_payment" and settings.production:
+    if body.enabled and body.key == "online_payment" and settings.production and not test_site.on():
         st = get_store().get("payment_settings", {"app": admin.app}) or {}
         if not st.get("razorpay_enabled") or st.get("razorpay_mode") != "live":
             raise HTTPException(409, "Turn on Razorpay in live mode first (Admin → Payments & Razorpay). Without it nobody could pay, so nobody could book.")
@@ -1105,6 +1106,7 @@ class NewSiteIn(BaseModel):
     domains: list[str] = Field(default_factory=list, max_length=10)
     own_database: bool = False    # usually its own schema in the main database; True only for a very big business
     layout: str | None = Field(None, pattern="^(helpers|care|companion)$")
+    test_site: bool = False       # private, with pretend payments (common/test_site.py)
 
 
 @app.post("/admin/sites")
@@ -1121,11 +1123,11 @@ def create_site(body: NewSiteIn, request: Request, admin: CurrentUser = Depends(
     if body.own_database:
         sites.create_database(name)
     audit.record(admin, "site.create", "site", body.site_key, {"label": body.label, "domains": sorted(domains),
-                                                               "own_database": body.own_database}, request)
+                                                               "own_database": body.own_database, "test_site": body.test_site}, request)
     main_store().insert("sites", {"site_key": body.site_key, "label": body.label.strip(), "domains": domains,
                                   "schema_name": None if body.own_database else name,
                                   "db_name": name if body.own_database else None,
-                                  "layout": body.layout, "active": True, "dark_mode": "auto", "created_at": now(),
+                                  "layout": body.layout, "active": True, "test_site": body.test_site, "dark_mode": "auto", "created_at": now(),
                                   "updated_by": admin.user_id, "updated_at": now()}, if_not_exists=True)
     sites.clear_cache()
     with sites.use(body.site_key):      # the new database: tables, cities, services, brand name
@@ -1134,6 +1136,8 @@ def create_site(body: NewSiteIn, request: Request, admin: CurrentUser = Depends(
         site_store().insert("site_settings", {"app": "companion", "brand_name": body.label.strip(),
                                               "updated_by": admin.user_id, "updated_at": now()})
         internal.post(settings.booking_url, "/internal/site-setup")
+        if body.test_site:
+            test_site.set_up(admin)
     return sites.admin_out(sites.rows(fresh=True)[body.site_key])
 
 

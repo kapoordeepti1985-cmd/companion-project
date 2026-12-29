@@ -25,6 +25,9 @@ export const brandSettings = () => current
 // Admin → Features → "Online payment for bookings". Off: the customer pays the helper directly after the job.
 export const payOnline = () => (current.features || {}).online_payment === true
 
+// Admin → Websites → "Test website": a private copy with pretend payments.
+export const testSite = () => current.test_site === true
+
 async function fetchSettings(app) {
   const r = await fetch(`/site/settings?app=${encodeURIComponent(app)}`)
   if (!r.ok) throw new Error(String(r.status))

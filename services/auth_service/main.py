@@ -11,7 +11,7 @@ import logging
 from fastapi import Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from common import audit, crypto, features, internal, jobs, mailer, phones, pincodes
+from common import audit, crypto, features, internal, jobs, mailer, phones, pincodes, test_site
 from common.config import settings
 from common.security import (REFRESH_COOKIE, CurrentUser, clear_auth_cookies, current_user, require_admin, set_auth_cookies, decode, hash_password, check_password, hash_secret, make_access_token,
                              make_signup_token, new_otp, new_refresh_token, require_internal)
@@ -158,9 +158,15 @@ def _note_failure(subject: str, limit: int):
         s.insert("login_locks", {"subject": subject, "locked_until": now() + dt.timedelta(minutes=settings.login_lock_minutes)})
 
 
+def _check_test_site(email: str) -> None:
+    if test_site.on() and not test_site.may_sign_in(email):
+        raise HTTPException(403, "This is a private test website. Only its owner can sign in here.")
+
+
 @app.post("/auth/otp/request")
 def request_code(body: OtpRequest, request: Request):
     app_name, email = _norm(body.app, body.email)
+    _check_test_site(email)
     ip = client_ip(request)
     _check_locks(f"ip:{ip}", f"email:{app_name}:{email}")
     if _count(f"codes-ip:{ip}", 60) >= settings.code_requests_per_ip_hour:
@@ -259,6 +265,7 @@ def set_password(body: NewPassword, request: Request, response: Response, user: 
 def signup(body: Signup, response: Response):
     data = decode(body.signup_token, "signup")
     app_name, email = data["app"], data["email"]
+    _check_test_site(email)
     if body.role not in APPS[app_name]:
         raise HTTPException(400, f"Role must be one of {sorted(APPS[app_name])}")
     # A customer of the helper marketplace signs up with a name and a mobile number, and confirms being 18+; the

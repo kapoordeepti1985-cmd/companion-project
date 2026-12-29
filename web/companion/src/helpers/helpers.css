@@ -289,3 +289,8 @@ label > .small { font-weight: 400; }
   .sm-list { padding: .2rem 0 .5rem 1.4rem; }
 }
 .tk-more summary { padding: .7rem 0; color: var(--brand); font-weight: 600; font-size: .92rem; cursor: pointer; }
+
+/* the notice on a test website */
+.test-bar { background: #fffbea; color: #4a3b00; border-bottom: 1px solid #f5d77a; padding: .5rem 1rem; font-size: .9rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .35rem .9rem; }
+.test-bar button { color: inherit; border-color: #d9b84a; background: transparent; }
+.test-bar ol { flex-basis: 100%; max-width: 760px; margin: .25rem auto .35rem; padding-left: 1.3rem; line-height: 1.5; }
