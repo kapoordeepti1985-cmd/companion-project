@@ -709,6 +709,16 @@ def internal_erase(user_id: uuid.UUID):
             os.remove(os.path.join(settings.media_dir, row["storage_key"]))
         except OSError:
             pass
+    for v in s.select("verifications_by_user", {"user_id": user_id}):   # a selfie nobody decided on yet
+        if v.get("evidence_key"):
+            s.update("verifications_by_user", {"user_id": user_id, "created_at": v["created_at"], "verification_id": v["verification_id"]},
+                     {"status": "deleted", "evidence_key": None})
+            s.delete("verification_queue", {"status": "pending", "day": v["created_at"].date(),
+                                            "created_at": v["created_at"], "verification_id": v["verification_id"]})
+            try:
+                os.remove(os.path.join(settings.media_dir, v["evidence_key"]))
+            except OSError:
+                pass
     if p:
         _reindex(p, {**p, "geohash5": None})
         s.update("profiles", {"user_id": user_id}, {"display_name": "Deleted user", "bio": None, "job_title": None,

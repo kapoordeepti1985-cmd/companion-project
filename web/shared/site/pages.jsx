@@ -1,3 +1,4 @@
+import { inHindi } from '../i18n/index.js'
 import { useLiveProfiles } from '../presence.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, Route, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -721,7 +722,8 @@ function Legal({ site }) {
   return (
     <div className="lp-wrap lp-narrow lp-legal lp-prose">
       <h1 className="lp-h2">{doc.title}</h1>
-      <p className="lp-draft">Draft for review. Replace the bracketed details and have a lawyer check this page before launch.</p>
+      {inHindi() && <p className="lp-draft">This page is in English for now.</p>}
+      {doc.body.some(([, p]) => /\[[A-Za-z ]+\]/.test(p)) && <p className="lp-draft">Draft for review. Replace the bracketed details and have a lawyer check this page before launch.</p>}
       {doc.body.map(([h, p]) => <section key={h}><h2 className="lp-h3">{h}</h2><p>{p}</p></section>)}
     </div>
   )

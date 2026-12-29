@@ -190,7 +190,7 @@ function ServiceEdit({ s, categories, onClose, onSaved }) {
     e.preventDefault()
     act.run(async () => {
       const body = {
-        name: f.name, category: f.category, description: f.description, price_type: f.price_type,
+        name: f.name, name_hi: f.name_hi || '', category: f.category, description: f.description, price_type: f.price_type,
         price_paise: Math.round(+f.price_rupees * 100), min_hours: f.price_type === 'hourly' ? +f.min_hours || 1 : null,
         duration_minutes: f.price_type === 'fixed' ? +f.duration_minutes || null : null,
         needs_badge: !!f.needs_badge, for_business: !!f.for_business, active: !!f.active, sort: +f.sort || 0,
@@ -204,6 +204,7 @@ function ServiceEdit({ s, categories, onClose, onSaved }) {
       <form className="stack" onSubmit={save}>
         {s.isNew && <label>Short name (small letters and _)<input required pattern="[a-z0-9_]{2,40}" value={f.slug} onChange={set('slug')} placeholder="e.g. plant_care" /></label>}
         <label>Name<input required minLength={2} maxLength={80} value={f.name} onChange={set('name')} /></label>
+        <label>Name in Hindi (for the Hindi website)<input lang="hi" maxLength={80} value={f.name_hi || ''} onChange={set('name_hi')} placeholder="e.g. पौधों की देखभाल" /></label>
         <label>Category<select value={f.category} onChange={set('category')}>{Object.entries(categories).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
         <label>Description<textarea rows={2} maxLength={400} value={f.description} onChange={set('description')} /></label>
         <div className="row">

@@ -96,6 +96,17 @@ export async function applyBrand(app, ...texts) {
   const merged = { ...envDefaults(), ...(s || {}) }
   // Fallbacks so the public site never shows a raw [placeholder] for these: the company name falls back to the
   // brand, the privacy and grievance emails to the support email. Admin → Website settings lists what is missing.
+  if (app === 'companion') {   // the owner's choice: no person's name on the website, only the brand and the shared mailbox
+    if (!merged.company_name) merged.company_name = 'Mera Saathi'
+    if (!merged.support_email) merged.support_email = 'info@mera-saathi.com'
+    const plain = (t) => [
+      [merged.grievance_officer, '[Full name], [designation], [company name].', 'The complaints team of [company name].'],
+      [merged.registered_address, '[company name], [registered address], India', '[company name], India'],
+      [merged.postal_address || merged.registered_address, ' Address: [postal address].', ''],
+      [merged.jurisdiction_city, 'Courts in [city] have', 'The courts of India have'],
+    ].reduce((s, [known, from, to]) => (known ? s : s.split(from).join(to)), t)
+    texts.forEach((t) => rewrite(t, plain))
+  }
   if (!merged.company_name && (merged.brand_name || defaultBrand)) merged.company_name = merged.brand_name || defaultBrand
   for (const k of ['privacy_email', 'grievance_email']) if (!merged[k] && merged.support_email) merged[k] = merged.support_email
   current = merged

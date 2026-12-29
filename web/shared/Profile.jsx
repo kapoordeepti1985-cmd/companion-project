@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { appName, del, get, getAuth, put, setAuth, upload } from './api.js'
+import { brandSettings } from './brand.js'
 import { Avatar, Chips, Err, Loading, useAction, useLoad } from './ui.jsx'
 import { PasswordCard, useAuth } from './auth.jsx'
 import DeleteAccount from './DeleteAccount.jsx'
@@ -11,6 +12,8 @@ const GENDERS = [['man', 'Man'], ['woman', 'Woman'], ['non-binary', 'Non-binary'
 const GENDER_LABEL = Object.fromEntries(GENDERS)
 const PREFERS = [['women', 'Women'], ['men', 'Men'], ['anyone', 'Anyone']]
 const PREFER_LABEL = Object.fromEntries(PREFERS)
+// Admin → Features: without the old companion pages an account is a helper's or a customer's
+const helpersOnly = () => appName() === 'companion' && brandSettings().features?.companion_listing === false
 const ROLE_LABEL = { seeker: 'Book companions', companion: 'Companion', member: 'Member' }
 
 export default function ProfileEditor() {
@@ -185,7 +188,7 @@ export default function ProfileEditor() {
           {!editing ? (
             <div className="pf-card">
               <div className="pf-section-head">
-                <h2>About</h2>
+                <h2>About me</h2>
                 <button type="button" className="ghost small" onClick={openEdit}>Edit</button>
               </div>
               <p className="pf-bio">{me.bio || <span className="muted">No bio added yet.</span>}</p>
@@ -201,9 +204,9 @@ export default function ProfileEditor() {
                 </div>
                 <div>
                   <span className="pf-fact-label">Account type</span>
-                  <span className="pf-fact-val">{ROLE_LABEL[user?.role] || user?.role || <span className="muted">Member</span>}</span>
+                  <span className="pf-fact-val">{(helpersOnly() && { seeker: 'Customer', companion: 'Helper' }[user?.role]) || ROLE_LABEL[user?.role] || user?.role || <span className="muted">Member</span>}</span>
                 </div>
-                {app === 'companion' && (
+                {app === 'companion' && !helpersOnly() && (
                   <div>
                     <span className="pf-fact-label">Interested in</span>
                     <span className="pf-fact-val">{PREFER_LABEL[user?.prefers] || <span className="muted">Not set</span>}</span>
@@ -235,14 +238,14 @@ export default function ProfileEditor() {
                   <div className="pf-pills">{languages.map((l) => <span key={l} className="pf-pill neutral">{l}</span>)}</div>
                 ) : <span className="muted small">None added yet.</span>}
               </div>
-              <div style={{ marginTop: '.9rem' }}>
+              {!helpersOnly() && <div style={{ marginTop: '.9rem' }}>
                 <span className="pf-fact-label">{app === 'dating' ? 'Things you enjoy' : 'Activities you like'}</span>
                 {activitySlugs.length > 0 ? (
                   <div className="pf-pills">
                     {activitySlugs.map((slug) => <span key={slug} className="pf-pill">{actNameBySlug[slug] || slug.replaceAll('_', ' ')}</span>)}
                   </div>
                 ) : <span className="muted small">None selected yet.</span>}
-              </div>
+              </div>}
             </div>
           ) : (
             <form className="pf-card stack" onSubmit={submit}>
@@ -267,7 +270,7 @@ export default function ProfileEditor() {
                     {cities.map((c) => <option key={c.city_id} value={c.city_id}>{c.name}</option>)}
                   </select>
                 </label>
-                {app === 'companion' && (
+                {app === 'companion' && !helpersOnly() && (
                   <label>Interested in
                     <select value={f.prefers} onChange={(e) => set('prefers', e.target.value)}>
                       <option value="">Choose</option>
@@ -290,10 +293,10 @@ export default function ProfileEditor() {
                   </select>
                 </label>
               )}
-              <div>
+              {!helpersOnly() && <div>
                 <b className="small">{app === 'dating' ? 'Things you enjoy' : 'Activities you like'}</b>
                 <Chips options={acts} value={f.activity_slugs} onChange={(v) => set('activity_slugs', v)} max={app === 'dating' ? 3 : 10} />
-              </div>
+              </div>}
               <div className="row" style={{ marginTop: '.4rem' }}>
                 <button disabled={save.busy}>{save.busy ? 'Saving…' : 'Save changes'}</button>
                 <button type="button" className="ghost" onClick={cancelEdit}>Cancel</button>

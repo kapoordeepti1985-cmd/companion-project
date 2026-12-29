@@ -1172,6 +1172,11 @@ CREATE TABLE IF NOT EXISTS service_items (         -- what customers can book, a
   updated_at        timestamp
 );
 
+CREATE TABLE IF NOT EXISTS service_names (         -- a service's name on the Hindi website, when typed in Admin
+  slug              text PRIMARY KEY,   -- no row = the built-in name (web/shared/i18n/hi-site.js), else the English one
+  name_hi           text
+);
+
 CREATE TABLE IF NOT EXISTS helper_profiles (       -- a person who does tasks (role 'companion' in the companion app)
   user_id         uuid PRIMARY KEY,
   status          text,      -- 'pending' | 'approved' | 'rejected' | 'paused'

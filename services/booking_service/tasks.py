@@ -139,6 +139,12 @@ def _services(all_: bool = False) -> list[dict]:
     return rows
 
 
+def _with_hindi(rows: list[dict]) -> list[dict]:
+    """What the website gets for each service, with its Hindi name if Admin has typed one."""
+    names = {r["slug"]: r.get("name_hi") for r in get_store().scan("service_names", limit=500)}
+    return [{**_service_out(r), "name_hi": names.get(r["slug"])} for r in rows]
+
+
 def _service(slug: str) -> dict:
     item = get_store().get("service_items", {"slug": slug})
     if not item or not item.get("active") or item.get("category") in _layout()[1]:
@@ -160,7 +166,7 @@ def service_catalogue():
     services: the ones switched on in Admin → Services & prices for that website."""
     features.require("service_catalogue")
     order, off = _layout()
-    return {"categories": {c: CATEGORIES[c] for c in order if c not in off}, "services": [_service_out(r) for r in _services()],
+    return {"categories": {c: CATEGORIES[c] for c in order if c not in off}, "services": _with_hindi(_services()),
             "online_payment": features.on("online_payment"), "fee_percent": margin_percent(), "cancel_free_hours": settings.cancel_full_refund_hours, "late_refund_percent": settings.late_cancel_refund_percent, "accept_hours": settings.booking_accept_hours,
             "lead_hours": settings.booking_lead_hours, "max_days_ahead": settings.booking_max_days_ahead}
 
@@ -658,6 +664,10 @@ def erase_people(user_id) -> None:
     for r in s.select("helper_checks", {"user_id": user_id}):
         s.delete("helper_checks", {"user_id": user_id, "kind": r["kind"]})
     kyc.erase(user_id)
+    if s.get("helper_profiles", {"user_id": user_id}):   # the row stays for the jobs they did, without who and where
+        s.update("helper_profiles", {"user_id": user_id}, {"status": "paused", "pincode": None, "city": None, "state": None,
+                                                           "work_pincodes": set(), "college": None, "about": None,
+                                                           "other_service": None, "admin_note": None})
     for p in plans._of(user_id):
         if p["customer_id"] == user_id:
             s.update("care_plans", {"plan_id": p["plan_id"]}, {"place": None, "details": None})
@@ -1762,12 +1772,13 @@ def set_task_settings(body: MarginIn, request: Request, admin: CurrentUser = Dep
 def admin_services(admin: CurrentUser = Depends(require_admin)):
     order, off = _layout()
     return {"categories": {c: CATEGORIES[c] for c in order}, "hidden_categories": sorted(off),
-            "services": [_service_out(r) for r in _services(all_=True)],
+            "services": _with_hindi(_services(all_=True)),
             "margin_percent": margin_percent()}
 
 
 class ServiceIn(BaseModel):
     name: str = Field(min_length=2, max_length=80)
+    name_hi: str | None = Field(None, max_length=80)   # for the Hindi website; None (an older page) keeps the saved one
     category: str
     description: str = Field("", max_length=400)
     price_type: str = Field(pattern="^(fixed|hourly)$")
@@ -1847,7 +1858,9 @@ def save_service(slug: str, body: ServiceIn, request: Request, admin: CurrentUse
     r = get_store().get("service_items", {"slug": slug}) or {}
     _check_limits(body.name, body.price_paise, r.get("min_price_paise"), r.get("max_price_paise"))
     audit.record(admin, "tasks.service", "service", slug, body.model_dump(), request)
-    get_store().insert("service_items", {"slug": slug, **body.model_dump(),
+    if body.name_hi is not None:
+        get_store().insert("service_names", {"slug": slug, "name_hi": body.name_hi.strip() or None})
+    get_store().insert("service_items", {"slug": slug, **body.model_dump(exclude={"name_hi"}),
                                          "min_hours": body.min_hours if body.price_type == "hourly" else None,
                                          "updated_at": now()})
     return admin_services(admin)

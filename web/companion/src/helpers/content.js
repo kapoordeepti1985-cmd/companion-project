@@ -154,23 +154,36 @@ export const becomeHelper = {
     steps: { 1: ['Choose your services', 'Tick the work you want to do and set your price for each service. It is free for now, so you keep the full amount. You can change your prices any time. Then add your pincode and take a selfie check.'] } },
 }
 
+// What erase_account (auth service) and the two erase calls behind it do. Change both together.
+const DELETED = 'Your name, photos, selfie, phone number, the address in your profile, what you wrote about yourself, saved people, notes and photos from visits. For helpers also the photos of the ID and PAN card, the PAN and bank account number, the home pincode and the work areas. We keep the record of past jobs (with the place) and payments, messages, reports and the email of the closed account, without your name or profile, to settle disputes and because the law asks for some of it.'
+const HELPER_PRIVACY = {
+  'What we collect': 'Your email, first name, date of birth, gender, mobile number, pincode and address, photos and what you write about yourself, your messages, bookings, payments, ratings, reports you make or receive, and your location when you choose to share it.',
+  'Why we use it': 'To create your account, bring customers and helpers together, run chat and safety features, check that you are 18 or older, stop fake accounts and abuse, and meet legal duties.',
+  'Who sees it': 'People you book with see your profile, never your email. Your phone number and address are shared only for a booking, as described below. We do not sell your data.',
+  'How long we keep it': `We keep your data while your account is open. When you ask us to delete it, your profile is hidden straight away and our team deletes your data, usually within 7 days. Deleted: ${DELETED[0].toLowerCase()}${DELETED.slice(1)}`,
+}
+
 // Extra lines for the privacy policy and terms of the helper marketplace. Have a lawyer review them with the rest.
 export function helperLegal(legal, online) {
   const add = (page, rows) => ({ ...page, body: [...page.body, ...rows] })
   return {
     ...legal,
-    privacy: add({ ...legal.privacy, body: legal.privacy.body.map(([title, text]) => [title, title === 'Who sees it'
-      ? 'People you book with see your profile, never your email. Your phone number and address are shared only for a booking, as described below. We do not sell your data.' : text]) }, [
+    privacy: add({ ...legal.privacy, body: legal.privacy.body.map(([title, text]) => [title, HELPER_PRIVACY[title] || text]) }, [
+      ['What we collect from helpers', 'Your name, email, mobile number, date of birth and gender; your home pincode and the other areas where you can work; the services you offer, your prices and what you write about yourself; a selfie taken for the check; your ID, PAN and bank account (see below); the jobs you do, with their photos and notes; and ratings.'],
+      ['Why we collect it from helpers', 'The mobile number, so our team and the customers whose job you take can call you. The pincode and areas, to send you work nearby. The selfie, ID and PAN, to check that you are who you say you are. The bank account, to pay you. Work photos, to show the customer how the job went.'],
+      ['Who sees a helper\'s details', 'Customers see your first name, photo, city, rating, services, prices and the checks you passed. A customer sees your phone number only after you take their job. Your ID, PAN, bank account, selfie, home pincode and email are seen only by our team, never by customers.'],
+      ['Selfie check', 'Our team compares the selfie with your photos. The selfie is deleted once they have decided.'],
       ['Bookings for someone else', 'When you book for a parent or another person, we store the details you give us about them: name, phone, address, language, emergency contact and anything you ask the helper to know. Tell them before you add their details. We store these encrypted and show them only to the helper who accepts the booking, until the job is over, and to our support team. You can change or remove a saved person any time from the booking form.'],
       ['Photos and notes from visits', 'If you ask for photos, the helper can send photos from the visit. After a care visit the helper can also note how the person was: mood, meal, medicines and anything you should know. Please ask the person you book for first. You, the family you share the visits with and our support team can see these; the helper can see the photos until the job is over. The notes are stored encrypted. You can delete a photo at any time, and all of them are erased when your account is deleted for good.'],
       ['Family sharing', 'When you invite a family member to follow a person\'s visits, they see the visits, the helper\'s name, phone and checks, the reports, notes and photos. They don\'t see prices, the address or your notes for the helper. You can stop sharing at any time.'],
-      ['SOS', 'Pressing SOS sends an alert to the people on the visit, the family following it and our team, with your position if you allow it.'],
+      ['SOS', 'Pressing SOS sends an alert to the people on the visit, the family following it and our team, with your position if your phone allows it. We ask for the position only at that moment; we do not follow you in the background.'],
       ['Background checks on helpers', 'For helpers, we record which checks our team did, the result, the date and how long it counts. Customers see the checks a helper passed.'],
       ['ID, PAN and bank details of helpers', 'To check who a helper is and to pay them, we ask helpers who agree for the last 4 digits and a photo of their Aadhaar with the first 8 digits covered (or another government ID), their PAN with a photo, and a bank account in the same name. We never ask for or keep the full Aadhaar number. The photos, PAN and account number are stored encrypted. Only our team can open them, and each look is recorded. Bank details go to our payment partner to send the money. Photos we refuse are deleted at once, and everything is deleted when the account is deleted for good.'],
       ['The Browse helpers page', 'Helpers we approved are listed on a public page that anyone can open: first name, city, rating, jobs done, the checks they passed, their services and what they wrote about themselves. A helper\'s photo is on it only if they agree, and they can take it off at any time. We never show a surname, phone number or address there.'],
       ['Ratings', 'After a job, the customer can rate the helper, and other customers see that rating. The helper can rate the customer too: helpers see only the average, before they accept a job, and our team sees each rating with its note. These are deleted when the customer\'s account is deleted for good.'],
       ['Phone numbers and addresses in bookings', 'Once a helper accepts your booking, they see your address and phone number and you see theirs, so you can reach each other. Before that, helpers see only your area.'],
     ]),
+    'delete-account': { ...legal['delete-account'], body: legal['delete-account'].body.map(([title, text]) => [title, title === 'What is deleted' ? DELETED : text]) },
     terms: online ? {
       ...legal.terms,
       body: [...legal.terms.body.filter(([title]) => title !== 'Bookings and payments'),
@@ -178,7 +191,7 @@ export function helperLegal(legal, online) {
     } : {
       ...legal.terms,
       body: [...legal.terms.body.filter(([title]) => title !== 'Bookings and payments'),
-        ['Bookings and payments', 'The price is shown before you book. You pay the helper directly when the service is complete, and then give them the happy code that completes the job. [company name] does not collect or hold this payment. Helpers are independent: they set their own prices, within limits set by us, and choose the jobs they take.']],
+        ['Bookings and payments', 'The price is shown before you book. You pay the helper directly when the service is complete, and then give them the happy code that completes the job. ' + (brandSettings().company_name || 'Our company') + ' does not collect or hold this payment. Helpers are independent: they set their own prices, within limits set by us, and choose the jobs they take.']],
     },
   }
 }

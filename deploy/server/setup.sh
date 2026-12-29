@@ -32,7 +32,7 @@ if command -v netfilter-persistent >/dev/null 2>&1; then sudo netfilter-persiste
 
 if [ ! -f .env ]; then
   say "First run: a few questions (answers go into .env on this server only)"
-  read -rp "Website address, without https (e.g. saathi-tarun.duckdns.org): " HOST
+  read -rp "Website address, without https (e.g. my-saathi.duckdns.org): " HOST
   read -rp "Admin email (opens the Admin page): " ADMIN
   read -rp "Gmail address that sends sign-in codes: " GMAIL
   read -rsp "Gmail App password (16 letters, hidden while you type): " GPASS; echo

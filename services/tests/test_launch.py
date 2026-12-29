@@ -146,3 +146,15 @@ def test_a_helper_works_in_every_region_they_choose(clients, hiring):
     assert h["user"]["user_id"] in [x["helper_id"] for x in near("571101")]   # the same district, other digits
     assert put(work_pincodes=[]).json()["regions"] == [{"pincode": "201301", "district": "Gautam Buddha Nagar", "state": "Uttar Pradesh"}]
     assert h["user"]["user_id"] not in [x["helper_id"] for x in near("570001")]
+
+
+def test_a_service_gets_its_hindi_name_in_admin(clients):
+    admin = _admin(clients)
+    hindi = lambda: next(s for s in clients["booking_service"].get("/service-catalogue").json()["services"] if s["slug"] == "errands")["name_hi"]   # noqa: E731
+    s = next(s for s in clients["booking_service"].get("/service-catalogue").json()["services"] if s["slug"] == "errands")
+    keep = {k: s[k] for k in ("name", "category", "description", "price_type", "price_paise", "min_hours", "duration_minutes", "needs_badge", "for_business", "active", "sort")}
+    assert s["name_hi"] is None
+    save = lambda **k: clients["booking_service"].put("/admin/service-catalogue/errands", json={**keep, **k}, headers=H(admin))   # noqa: E731
+    assert save(name_hi=" बाज़ार के काम ").status_code == 200 and hindi() == "बाज़ार के काम"
+    assert save().status_code == 200 and hindi() == "बाज़ार के काम"   # a page from before this field doesn't wipe it
+    assert save(name_hi="").status_code == 200 and hindi() is None

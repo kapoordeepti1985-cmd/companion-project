@@ -1,4 +1,6 @@
 import TextSize from '../TextSize.jsx'
+import LangPicker from '../i18n/LangPicker.jsx'
+import { tr } from '../i18n/index.js'
 import SupportButton from '../SupportButton.jsx'
 import { BrandLogo } from './Logo.jsx'
 import { useEffect, useRef, useState } from 'react'
@@ -7,7 +9,9 @@ import { useAuth } from '../auth.jsx'
 import '../landing.css'
 
 // Sets the browser title and the search-engine description for a page.
-export function useMeta(title, description) {
+export function useMeta(english, about) {
+  const title = tr(english)
+  const description = tr(about)
   useEffect(() => {
     document.title = title
     let m = document.querySelector('meta[name="description"]')
@@ -56,6 +60,7 @@ export default function SiteLayout({ site, children }) {
             ? <Link to="/" className="lp-btn lp-btn-sm">Open app</Link>
             : <><Link to="/signin" className="lp-signin">Sign in</Link><Link to={site.home.ctas[0][0]} className="lp-btn lp-btn-sm">{site.registerIcon}{site.registerLabel || 'Join free'}</Link></>}
           {!site.quietHeader && <TextSize />}
+          <LangPicker />
           <button className="lp-burger" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>☰</button>
         </div>
         {site.workLink && <Link to={site.workLink[0]} className="lp-work-strip">{site.workLink[2]} <b>{site.workLink[1]} →</b></Link>}
