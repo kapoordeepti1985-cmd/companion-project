@@ -26,6 +26,7 @@ x-env: &env
   AI_URL: http://ai:8007
   ADMIN_URL: http://admin:8008
   MEDIA_DIR: /data/media
+  MALLOC_ARENA_MAX: "2"    # give freed memory back sooner: matters on a small server
   POSTGRES_HOST: postgres
   POSTGRES_USER: app
   POSTGRES_DB: platform

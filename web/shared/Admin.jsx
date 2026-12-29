@@ -14,7 +14,7 @@ export default function AdminPage({ groups = {}, UserExtra = null, top = null })
   const dating = other || appName() === 'dating'
   const sections = [
     ...(dating ? [] : [['Results', [['growth', 'Growth', Growth]]]]),
-    ['People', [['users', 'Users', () => <Users Extra={UserExtra} />],
+    ['People', [['users', 'Users', Users],
       ['visits', 'Website visits', SiteVisitsAdmin],
       ['clicks', 'Profile views', ProfileClicksAdmin],
       ['verify', 'Selfie checks', Verifications, '/admin/verifications'],
@@ -65,7 +65,7 @@ export default function AdminPage({ groups = {}, UserExtra = null, top = null })
         {appName() === 'companion' && <AppSwitcher other={other} />}
         {top}
         <h1>{current ? current[1] : 'Admin overview'}</h1>
-        {Comp ? <Comp /> : <Overview tabs={counted} counts={counts} open={setTab} />}
+        {Comp ? <Comp Extra={UserExtra} /> : <Overview tabs={counted} counts={counts} open={setTab} />}
       </section>
     </div>
   )
