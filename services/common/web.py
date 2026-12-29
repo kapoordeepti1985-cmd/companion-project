@@ -13,6 +13,7 @@ import asyncio
 import hmac
 
 from fastapi import FastAPI
+from psycopg import OperationalError
 from psycopg_pool import PoolTimeout
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -32,6 +33,8 @@ def create_app(name: str) -> FastAPI:
     problems = check_secrets()
     if problems:  # always: weak secrets mean anyone could forge a sign-in
         raise RuntimeError("Fix .env before starting: " + "; ".join(problems))
+    from . import errorlog
+    errorlog.install(name)
     docs = {} if not settings.production else {"docs_url": None, "redoc_url": None, "openapi_url": None}
     app = FastAPI(title=name, version="0.1.0", **docs)
 
@@ -50,7 +53,6 @@ def create_app(name: str) -> FastAPI:
         log.log(level, '{"rid":"%s","svc":"%s","refused":%d,"path":"%s","reason":"%s"}', request_context.request_id.get(),
                 name, exc.status_code, request.url.path, str(exc.detail)[:300].replace('"', "'"))
         if exc.status_code >= 500:
-            from . import errorlog
             await asyncio.to_thread(errorlog.record, "server", name, str(exc.detail), None, "error",
                                     request.method, request.url.path, exc.status_code)
         return await http_exception_handler(request, exc)
@@ -91,18 +93,23 @@ def create_app(name: str) -> FastAPI:
                 response = await call_next(request)
             elif not await gate.enter():
                 # too busy: the request was NOT started, so the page can safely send it again
+                log.warning("too many requests at once: turned away svc=%s path=%s running=%d waiting=%d", name, request.url.path,
+                            gate.limit, gate.waiting)
+                errorlog.record("server", name, "Too many requests at once: this one was turned away and the page tries again",
+                                None, "warning", request.method, request.url.path, 503, later=True, quiet=True)
                 response = _busy(rid, processed=False)
             else:
                 try:
                     response = await call_next(request)
-                except PoolTimeout:
+                except (PoolTimeout, OperationalError) as e:   # busy, restarting or away: pages wait a moment and ask again
                     # the numbers tell why: no free connection (many waiting) or the server too slow to open one
-                    log.warning("database busy request_id=%s svc=%s path=%s ms=%.0f pool=%s", rid, name, request.url.path,
+                    log.warning("database busy or away request_id=%s svc=%s path=%s ms=%.0f pool=%s", rid, name, request.url.path,
                                 (time.perf_counter() - start) * 1000, _pool_numbers())
+                    errorlog.record("server", name, "The database did not answer", f"{type(e).__name__}: {e}\nConnections: {_pool_numbers()}", "error",
+                                    request.method, request.url.path, 503, later=True, quiet=True)
                     response = _busy(rid, processed=request.method not in ("GET", "HEAD"))
                 except Exception as e:
-                    log.exception("unhandled error request_id=%s", rid)
-                    from . import errorlog
+                    log.exception("unhandled error request_id=%s", rid, extra={"recorded": True})
                     await asyncio.to_thread(errorlog.record, "server", name, f"{type(e).__name__}: {e}",
                                             traceback.format_exc(), "error", request.method, request.url.path, 500,
                                             getattr(request.state, "user_id", None))
@@ -131,8 +138,18 @@ def create_app(name: str) -> FastAPI:
         expose_headers=["X-Request-ID"],
     )
 
+    if name in ("profile-service", "auth-service"):
+        from . import error_api, me_api   # both services answer these, so they work while one of the two is down
+        app.include_router(error_api.router)
+        app.include_router(me_api.router)
+
+    @app.on_event("startup")
+    def _watch():
+        from . import watch
+        watch.start(name)
+
     @app.get("/health", tags=["ops"])
-    def health():
+    async def health():   # async: answers also while every thread waits for a slow database
         return {"service": name, "ok": True}
 
     return app

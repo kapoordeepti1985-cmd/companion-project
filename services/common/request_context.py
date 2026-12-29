@@ -10,6 +10,8 @@ user_id: contextvars.ContextVar[str] = contextvars.ContextVar("user_id", default
 # which website (and so which database) this request is for: 'main' or a key from Admin → Websites
 site: contextvars.ContextVar[str] = contextvars.ContextVar("site", default="main")
 
+service_name = "service"   # this process's own name, e.g. booking-service (set when it starts)
+
 _OK = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 
 

@@ -1,5 +1,5 @@
 // Sends crashes in the browser (a blank or broken page) to the server, so they show in Admin → Error log.
-import { appName } from './api.js'
+import { appName, whenNoAnswer } from './api.js'
 
 let sent = 0
 const seen = new Set()
@@ -14,13 +14,14 @@ export function reportError(err, kind = 'error', extra = '') {
     fetch('/client-errors', {
       method: 'POST', keepalive: true, credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
-      body: JSON.stringify({ app: appName() || 'web', message, stack, path: location.pathname, kind }),
+      body: JSON.stringify({ app: appName() || 'web', message, stack, path: location.pathname, kind, request_id: err?.requestId || '' }),
     }).catch(() => {})
     console.error('[reported]', kind, err)
   } catch { /* never let reporting break the page */ }
 }
 
 export function watchErrors() {
+  whenNoAnswer((e, call) => reportError(Object.assign(new Error(`The server gave no answer to ${call}`), { requestId: e.requestId }), 'no answer'))
   window.addEventListener('error', (e) => {
     if (e.target && e.target !== window) return   // a missing image etc., not a code error
     reportError(e.error || e.message, 'error')

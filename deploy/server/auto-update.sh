@@ -48,7 +48,7 @@ replace() {
     dc up -d --no-build --no-deps --wait --wait-timeout 300 "$s"; return
   fi
   dc up -d --no-build --no-deps --no-recreate --scale "$s=$(($(wc -w <<<"$old") + 1))" --wait --wait-timeout 300 "$s" || return 1
-  sleep 12   # nginx looks for new copies every 10 seconds
+  sleep 12   # nginx looks for new copies every 3 seconds, and lets a request finish
   d stop -t 10 $old >/dev/null && d rm $old >/dev/null
 }
 
