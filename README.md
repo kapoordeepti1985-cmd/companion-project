@@ -473,7 +473,8 @@ off is hidden and its API calls are refused). Code: `services/booking_service/ta
   share; helpers get the rest. A new margin applies to new bookings only.
   Each service has a standard price and a lowest and highest price (half and double until you set them). Helpers start at the
   standard price and can set their own within the limits (`helper_prices`), any time, on their helper profile; bookings already
-  made keep their price. The website shows a price once the customer has a service and a helper, not under the services.
+  made keep their price. A helper can also tick "Other" and name a service we don't have (`helper_profiles.other_service`): it
+  comes to `CONTACT_EMAIL` and Admin → Messages (`common/inbox.py`), and is offered only once you add it. The website shows a price once the customer has a service and a helper, not under the services.
   ▲ and ▼ set the order of categories and services on the website, and a switch shows or hides each one; a hidden one
   can't be booked, and bookings already made are not touched.
 * **Money** (online payment on): the customer pays when booking and the price is held → a nearby approved helper with that

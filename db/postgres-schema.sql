@@ -1866,6 +1866,7 @@ CREATE TABLE IF NOT EXISTS helper_profiles (
   state text,
   college text,
   about text,
+  other_service text,
   phone_verified boolean,
   tasks_done integer,
   rating_sum integer,
@@ -1889,6 +1890,7 @@ ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS city text;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS state text;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS college text;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS about text;
+ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS other_service text;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS phone_verified boolean;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS tasks_done integer;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS rating_sum integer;

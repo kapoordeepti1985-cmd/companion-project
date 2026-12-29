@@ -128,3 +128,47 @@ def test_contact_message_is_emailed_to_us(clients, monkeypatch):
     # a bot's message is not emailed
     assert p.post("/site/contact", json={**msg, "email": "bot2@x.in", "website": "http://spam"}).status_code == 200
     assert ours() == []
+
+
+def test_helper_names_another_service(clients, monkeypatch):
+    """"Other" in the helper registration: the name is required, our team gets an email, and Admin shows it."""
+    from common import jobs, mailer
+    sent = []
+    monkeypatch.setattr(mailer.settings, "contact_email", "info@site.in")
+    monkeypatch.setattr(mailer, "send", lambda to, subject, text, html=None, **k: sent.append((to, subject, text, k.get("reply_to"))))
+
+    def ours():
+        while jobs.process_batch():
+            pass
+        got = [m for m in sent if m[0] == "info@site.in"]
+        sent.clear()
+        return got
+
+    ours()   # empty the queue first
+    p, b = clients["profile_service"], clients["booking_service"]
+    h = sign_up(clients, "companion", "other@test.in", "companion", "Kiran")
+    put = lambda **k: b.put("/helpers/me", headers=H(h), json={"skills": [], "pincode": "201301", **k})   # noqa: E731
+
+    assert put().status_code == 400 and put(other_service="").status_code == 400        # nothing picked
+    for blank in ("  ", "..", "x"):
+        assert put(other_service=blank).status_code == 400, blank
+    assert ours() == [] and b.get("/helpers/me", headers=H(h)).json()["profile"] is None
+
+    r = put(other_service="  Yoga \r\n teacher ")                                        # "Other" alone is enough
+    assert r.status_code == 200, r.text
+    assert r.json()["profile"]["other_service"] == "Yoga teacher" and r.json()["profile"]["status"] == "pending"
+    [(_, subject, text, reply)] = ours()
+    assert "New service to add: Yoga teacher" in subject and "Kiran" in text and reply == "other@test.in"
+
+    admin = sign_up(clients, "companion", "admin@test.in", "seeker", "Admin")
+    assert [m["message"] for m in p.get("/admin/contact", headers=H(admin)).json() if m["topic"] == "new_service"] == ["Yoga teacher"]
+    row = next(x for x in b.get("/admin/helpers", headers=H(admin)).json() if x["user_id"] == h["user"]["user_id"])
+    assert row["other_service"] == "Yoga teacher" and not row["skills"]
+    assert "Yoga teacher" not in b.get("/services").text                                  # not bookable by itself
+
+    assert put(skills=["errands"], other_service="yoga teacher").status_code == 200 and ours() == []   # the same one: no second email
+    assert put(skills=["errands"]).json()["profile"]["other_service"] == "yoga teacher"   # an older page doesn't send it: kept
+    assert put(skills=["errands"], other_service="योग").status_code == 200 and "योग" in ours()[0][1]
+    assert put(skills=["errands"], other_service="").json()["profile"]["other_service"] is None and ours() == []
+    codes = [put(skills=["errands"], other_service=f"Service {c}").status_code for c in "abcd"]
+    assert codes == [200, 200, 200, 429]                                                  # five new names an hour

@@ -120,8 +120,12 @@
 .tk-offer-in { display: flex; justify-content: flex-end; align-items: center; gap: .2rem; }
 .tk-offer-in input { width: 5.4rem; min-height: 40px; margin: 0; padding: .3rem .5rem; text-align: right; font-weight: 700; }
 .tk-offer-sum.get { color: var(--ok); font-weight: 800; }
+.tk-other { grid-template-columns: auto minmax(0, 1fr); }
+.tk-other .tk-offer-name { margin: 0; cursor: pointer; }
+.tk-other-name { grid-column: 2; margin: .3rem 0 0; }
 @media (max-width: 640px) {
   .tk-offer { grid-template-columns: auto repeat(3, minmax(0, 1fr)); padding: .75rem .8rem; }
+  .tk-other { grid-template-columns: auto minmax(0, 1fr); }
   .tk-offer-name { grid-column: 2 / -1; }
   .tk-offer-sum { align-self: start; text-align: left; font-size: .92rem; }
   .tk-offer-in { justify-content: flex-start; }
