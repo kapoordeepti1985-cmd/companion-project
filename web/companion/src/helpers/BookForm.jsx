@@ -26,7 +26,6 @@ function HelperRow({ h }) {
         <span className="small muted">{h.rating ? <><span className="hm-stars">★ {h.rating}</span> ({h.ratings})</> : 'New'} · {h.tasks_done} jobs done</span>
         {h.checks?.length > 0 && <span className="tk-trust"><Checks list={h.checks} /></span>}
       </span>
-      <b className="tk-pick-price">{rupees(h.price_paise)}{h.price_type === 'hourly' && <span className="small muted">/hour</span>}</b>
     </>
   )
 }
@@ -249,10 +248,9 @@ export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confi
   const hours = Math.max(f.hours || item.min_hours || 1, item.min_hours || 1)
   const helpers = item.for_business ? f.helpers : 1
   const choose = !item.for_business
-  const priced = choose && pick?.price_paise ? { ...item, price_paise: pick.price_paise } : item
   const canRepeat = choose && !online && partOn('visit_plans')
   const repeat = canRepeat && weekly
-  const total = money(priced, hours, helpers)
+  const total = money(item, hours, helpers)
   const missing = online ? total - (wallet?.available_paise || 0) : 0
   const toPay = missing > 0 ? Math.max(missing, MIN_PAY) : 0
   const set = (k) => (e) => setF({ ...f, [k]: e.target ? e.target.value : e })
@@ -285,11 +283,11 @@ export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confi
       }
       if (repeat) {
         const { address, area, landmark, pincode, details, start } = f
-        await post('/tasks/plans', { service_slug: slug, helper_id: pick.helper_id, person_id: personId, weekdays: days, start, hours, starts_on: f.day, details, address, area, landmark, pincode, photos_ok: photosOk, unit_price_paise: priced.price_paise })
+        await post('/tasks/plans', { service_slug: slug, helper_id: pick.helper_id, person_id: personId, weekdays: days, start, hours, starts_on: f.day, details, address, area, landmark, pincode, photos_ok: photosOk, unit_price_paise: item.price_paise })
         done('/regular-visits')
         return
       }
-      const order = { ...f, photos_ok: photosOk, person_id: personId, hours, helpers, service_slug: slug, unit_price_paise: priced.price_paise, helper_id: pick?.helper_id || null }
+      const order = { ...f, photos_ok: photosOk, person_id: personId, hours, helpers, service_slug: slug, unit_price_paise: item.price_paise, helper_id: pick?.helper_id || null }
       try {
         await place(order)
       } catch (e) {   // 402: everything about the booking is fine, it only needs to be paid
@@ -352,8 +350,8 @@ export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confi
 
       <div className="bp-foot">
         <Err>{act.error}</Err>
-        <span className="bf-total"><b>{choose && !pick ? 'Around ' : ''}{rupees(total)}</b><small>{repeat ? 'for each visit' : item.price_type === 'hourly' ? `${rupees(priced.price_paise)} × ${hours} h${helpers > 1 ? ` × ${helpers}` : ''}` : helpers > 1 ? `${rupees(priced.price_paise)} × ${helpers}` : 'full price'}</small></span>
-        <button disabled={act.busy || notHere}>{act.busy ? 'Booking…' : notHere ? 'Not available here' : online && toPay ? `Pay ${choose && !pick ? '' : `${rupees(toPay)} `}and book` : 'Confirm booking'}</button>
+        <span className="bf-total"><b>{rupees(total)}</b><small>{repeat ? 'for each visit' : item.price_type === 'hourly' ? `${rupees(item.price_paise)} × ${hours} h${helpers > 1 ? ` × ${helpers}` : ''}` : helpers > 1 ? `${rupees(item.price_paise)} × ${helpers}` : 'full price'}</small></span>
+        <button disabled={act.busy || notHere}>{act.busy ? 'Booking…' : notHere ? 'Not available here' : online && toPay ? `Pay ${rupees(toPay)} and book` : 'Confirm booking'}</button>
       </div>
     </form>
     {/* outside the form: its buttons must not submit the booking */}

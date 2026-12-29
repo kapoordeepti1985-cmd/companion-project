@@ -1,12 +1,10 @@
 // "What do you need help with?": search, or tap a kind of service and then the service. Used in the "Book a helper"
-// popup and on the signed-in home. Categories, services, order and prices come from Admin → Services & prices.
+// popup and on the signed-in home. Categories, services and their order come from Admin → Services & prices.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { servicePhoto } from './content.js'
 import { CATEGORY_ICONS } from './icons.jsx'
 import './helpers.css'
-
-const priceShort = (s) => `${s.for_business ? '' : 'around '}₹${(s.price_paise / 100).toLocaleString('en-IN')}${s.price_type === 'hourly' ? '/hour' : ''}`
 
 // other words people type for a service
 const ALSO = {
@@ -31,7 +29,7 @@ function ServiceList({ list, text, setText, selected, onPick }) {
       {list.map((s) => (
         <Link key={s.slug} to={`/book/${s.slug}`} className={s.slug === selected ? 'sp-svc on' : 'sp-svc'} onClick={onPick && ((e) => { e.preventDefault(); onPick(s.slug) })}>
           <img className="sp-photo" src={servicePhoto(s, 160, 160)} alt="" />
-          <span className="sp-name"><b>{s.name.replace(/\s*\(.*\)$/, '')}</b><small>{priceShort(s)}</small></span>
+          <span className="sp-name"><b>{s.name.replace(/\s*\(.*\)$/, '')}</b></span>
           <span className="sp-go" aria-hidden="true">›</span>
         </Link>
       ))}

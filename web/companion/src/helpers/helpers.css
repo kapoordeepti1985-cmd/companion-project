@@ -11,8 +11,7 @@
 .hm-svc { overflow: hidden; }
 .hm-svc-photo { display: block; width: calc(100% + 2.4rem); height: auto; aspect-ratio: 16 / 10; margin: -1.2rem -1.2rem .6rem; object-fit: cover; background: var(--pale, var(--line)); }
 .hm-svc-about { color: var(--muted); font-size: .9rem; line-height: 1.45; flex: 1; }
-.hm-svc-price { font-weight: 700; color: var(--brand); font-size: .92rem; }
-.hm-svc-price i { color: var(--muted); font-weight: 500; font-style: normal; }
+.hm-svc-care { color: var(--muted); font-size: .85rem; }
 .hm-cat { margin-bottom: 2.2rem; }
 
 .hm-for { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.2rem; margin-top: 1.4rem; }
@@ -77,7 +76,7 @@
 .hm-quote { display: grid; grid-template-columns: .9fr 1.1fr; gap: 2rem; align-items: start; margin-top: 2.4rem; }
 @media (max-width: 860px) { .hm-quote { grid-template-columns: 1fr; } }
 
-/* choosing a helper, ratings, top rated, own charges */
+/* choosing a helper, ratings, top rated */
 .hm-face { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; object-fit: cover; background: color-mix(in srgb, var(--brand) 14%, transparent); color: var(--brand); font-weight: 800; }
 .hm-stars { color: var(--text); font-weight: 700; }
 .hm-stars i { color: var(--muted); font-weight: 500; font-style: normal; }
@@ -89,11 +88,29 @@
 .tk-pick-row.on { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
 .tk-pick-row input { flex: none; width: auto; margin: 0; }
 .tk-pick-main { flex: 1; min-width: 0; display: grid; gap: .1rem; overflow-wrap: anywhere; }
-.tk-pick-price { white-space: nowrap; }
-.tk-charge { display: grid; grid-template-columns: 1fr auto 7.5rem; gap: .8rem; align-items: center; margin: 0; }
-.tk-charge-in { display: flex; align-items: center; gap: .4rem; }
-.tk-charge-in input { width: 110px; margin: 0; }
-@media (max-width: 560px) { .tk-charge { grid-template-columns: 1fr auto; } .tk-charge > span:first-child { grid-column: 1 / -1; } }
+/* the services a helper can choose, each with the price, our fee and what they earn */
+.tk-offers { border: 0; padding: 0; margin: 0; display: grid; gap: .5rem; min-width: 0; }
+.tk-offers legend { font-weight: 700; padding: 0; margin-bottom: .5rem; }
+.tk-offer { display: grid; grid-template-columns: auto minmax(0, 1fr) repeat(3, 6.6rem); gap: .3rem .8rem; align-items: center; margin: 0; padding: .75rem 1rem; border: 1.5px solid var(--line); border-radius: 14px; background: var(--card); cursor: pointer; }
+.tk-offer:hover, .tk-offer.on { border-color: var(--brand); }
+.tk-offer.on { background: color-mix(in srgb, var(--brand) 7%, var(--card)); }
+.tk-offer:focus-within { outline: 2px solid var(--brand); outline-offset: 1px; }
+.tk-offer > input { width: 20px; height: 20px; margin: 0; }
+.tk-offer-name { display: grid; gap: .1rem; }
+.tk-offer-sum { display: grid; gap: .1rem; text-align: right; font-weight: 600; }
+.tk-offer-sum small { color: var(--muted); font-weight: 400; font-size: .8rem; }
+.tk-offer-sum i { font-style: normal; font-weight: 400; font-size: .8rem; }
+.tk-offer-sum.get { color: var(--ok); font-weight: 800; }
+@media (max-width: 640px) {
+  .tk-offer { grid-template-columns: auto repeat(3, minmax(0, 1fr)); padding: .75rem .8rem; }
+  .tk-offer-name { grid-column: 2 / -1; }
+  .tk-offer-sum { text-align: left; font-size: .92rem; }
+  .tk-offer-sum:nth-child(3) { grid-column: 2; }
+}
+/* Admin → Services & prices */
+.tk-price-in { display: flex; align-items: center; gap: .3rem; white-space: nowrap; }
+.tk-price-in input { width: 96px; margin: 0; scroll-margin: 7rem; }
+.tk-save { position: sticky; bottom: .8rem; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; border-color: var(--brand); box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
 .tk-rate { border-top: 1px solid var(--line); padding-top: .9rem; }
 .tk-stars { display: flex; gap: .2rem; }
 .tk-stars button { background: none; border: 0; box-shadow: none; padding: 0 .15rem; min-width: 44px; min-height: 44px; font-size: 2.1rem; line-height: 1; color: var(--line); }

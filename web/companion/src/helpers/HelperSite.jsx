@@ -4,21 +4,12 @@ import { Link } from 'react-router-dom'
 import SiteLayout, { PageHead, useMeta } from '@shared/site/Layout.jsx'
 import { get } from '@shared/api.js'
 import { payOnline } from '@shared/brand.js'
-import { howLong, rupees } from '@shared/format.js'
 import { useLoad } from '@shared/ui.jsx'
 import { becomeHelper as joinText, business as businessText, categoryPhoto, forPayMode, helperHome, servicePhoto } from './content.js'
 import { CATEGORY_ICONS, Icon, SERVICE_ICONS } from './icons.jsx'
 import HeroSlider from './HeroSlider.jsx'
 import LeadForm from './LeadForm.jsx'
 import './helpers.css'
-
-export function priceLine(s) {
-  if (!s) return ''
-  const about = s.for_business ? '' : 'Around '   // each helper sets their own charge; this is the standard price
-  return s.price_type === 'hourly'
-    ? `${about}${rupees(s.price_paise)}/hour${s.min_hours > 1 ? ` · min ${s.min_hours} h` : ''}`
-    : `${about}${rupees(s.price_paise)}${s.duration_minutes ? ` · ${howLong(s.duration_minutes)}` : ''}`
-}
 
 export function useCatalogue() {
   const [cat, err] = useLoad(() => get('/service-catalogue'))
@@ -31,7 +22,7 @@ export function ServiceCard({ s, to }) {
       <img className="hm-svc-photo" src={servicePhoto(s, 640, 400)} alt="" loading="lazy" />
       <b>{s.name}</b>
       <span className="hm-svc-about">{s.description}</span>
-      <span className="hm-svc-price">{priceLine(s)}{s.needs_badge && <i title="Only helpers cleared for care work"> · care-cleared</i>}</span>
+      {s.needs_badge && <span className="hm-svc-care">Only helpers cleared for care work</span>}
     </Link>
   )
 }
@@ -124,15 +115,15 @@ function Home({ site }) {
 }
 
 export function OurServices({ site }) {
-  useMeta(`Services and prices — ${site.brand}`, 'Everyday help from verified helpers. See each helper\'s price before you book.')
+  useMeta(`Services — ${site.brand}`, 'Everyday help from verified helpers. You see the full price before you confirm.')
   const [cat, err] = useCatalogue()
   if (err) return <div className="lp-wrap lp-sec"><p>{err}</p></div>
   const services = cat?.services || []
   const cats = Object.entries(cat?.categories || {})
   return (
     <>
-      <PageHead eyebrow="Services and prices" title="What can we help with?"
-        lead={`Each helper sets their own charge, so these are typical prices. You see the exact price before you book. ${payOnline() ? `Free cancellation until ${cat?.cancel_free_hours ?? 24} hours before the start.` : 'You pay the helper after the job is done.'}`} />
+      <PageHead eyebrow="Services" title="What can we help with?"
+        lead={`Tap a service to book it. You see the full price before you confirm. ${payOnline() ? `Free cancellation until ${cat?.cancel_free_hours ?? 24} hours before the start.` : 'You pay the helper after the job is done.'}`} />
       <section className="lp-sec lp-pt0">
         <div className="lp-wrap">
           {!cat && <p className="lp-muted">Loading…</p>}
@@ -170,7 +161,7 @@ export function ForBusiness({ site }) {
           <div className="lp-feats">{business.points.map(([i, t, x]) => <div key={t} className="lp-feat"><span className="lp-ficon">{i}</span><h3>{t}</h3><p>{x}</p></div>)}</div>
           {list.length > 0 && <>
             <h2 className="lp-h2" id="book-shift" style={{ marginTop: '2rem' }}>Book a shift</h2>
-            <p className="lp-muted">Small team? Pick the role, see the price per helper per hour, and book.</p>
+            <p className="lp-muted">Small team? Pick the role and book. You see the full price before you confirm.</p>
             <div className="hm-grid">{list.map((s) => <ServiceCard key={s.slug} s={s} />)}</div>
           </>}
           <div className="hm-quote" id="quote">

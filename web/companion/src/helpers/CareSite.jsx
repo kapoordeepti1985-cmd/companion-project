@@ -122,7 +122,7 @@ function Home({ site }) {
         <section className="lp-sec">
           <div className="lp-wrap">
             <p className="lp-kicker">Book now</p>
-            <div className="lp-spread"><h2 className="lp-h2">Book a visit or an errand</h2><Link to="/our-services">All services and prices →</Link></div>
+            <div className="lp-spread"><h2 className="lp-h2">Book a visit or an errand</h2><Link to="/our-services">All services →</Link></div>
             <div className="hm-grid">{services.map((s) => <ServiceCard key={s.slug} s={s} />)}</div>
           </div>
         </section>

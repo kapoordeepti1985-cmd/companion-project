@@ -1,11 +1,10 @@
-// The drop-down under "Services" in the top menu: the main categories first; the services of a category, with prices,
+// The drop-down under "Services" in the top menu: the main categories first; the services of a category
 // show beside it when the mouse is on it (or it is clicked). On a phone they unfold under the category.
 // The list comes from Admin → Services & prices. Layout.jsx opens and closes the drop-down.
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { get } from '@shared/api.js'
 import { CATEGORY_ICONS, SERVICE_ICONS } from './icons.jsx'
-import { priceLine } from './HelperSite.jsx'
 import './helpers.css'
 
 let saved = null   // asked for once per visit, not again on every page
@@ -47,14 +46,14 @@ export default function ServicesMenu({ open, onPick }) {
               {list.map((s) => (
                 <Link key={s.slug} to={`/book/${s.slug}`} className="sm-svc" onClick={onPick}>
                   <span aria-hidden="true">{SERVICE_ICONS[s.slug] || CATEGORY_ICONS[key] || '✨'}</span>
-                  <span><b>{s.name.replace(/\s*\(.*\)$/, '')}</b><small>{priceLine(s).split(' · ')[0]}</small></span>
+                  <span><b>{s.name.replace(/\s*\(.*\)$/, '')}</b></span>
                 </Link>
               ))}
             </div>
           </div>
         )
       })}
-      <Link to="/our-services" className="sm-all" onClick={onPick}>All services and prices →</Link>
+      <Link to="/our-services" className="sm-all" onClick={onPick}>All services →</Link>
     </div>
   )
 }

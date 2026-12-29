@@ -1,9 +1,10 @@
-// Helpers: profile (skills, their own charges, area, college, bank account), requests from customers who picked
+// Helpers: profile (the services they offer, with the price, our fee and what they earn; area, college, bank account), requests from customers who picked
 // them, job board near them, start with the customer's code, finish with a report, then the customer's happy code
 // completes the job. Their share is locked in the wallet until then; after it they withdraw it to the bank.
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { get, post, put } from '@shared/api.js'
+import { useAuth } from '@shared/auth.jsx'
 import { payOnline } from '@shared/brand.js'
 import { howLong, phoneText, rupees, when } from '@shared/format.js'
 import { PincodeInput } from '@shared/pincode.jsx'
@@ -27,12 +28,13 @@ export function Jobs() {
   const act = useAction()
   if (err) return <Err>{err}</Err>
   if (!d) return <Loading />
+  if (!d.approved && !d.status) return <Navigate to="/helper-profile" replace />   // just signed up: choose the services first
   if (!d.approved) {
     return (
       <div className="card stack" style={{ maxWidth: 640 }}>
         <h1 style={{ margin: 0 }}>Welcome, helper!</h1>
-        <p style={{ margin: 0 }}>{d.status ? HELPER_STATUS[d.status] : 'Fill your helper profile to get started: what you can do, what you charge and where you live.'}</p>
-        <Link to="/helper-profile"><button>{d.status ? 'Open my helper profile' : 'Fill my helper profile'}</button></Link>
+        <p style={{ margin: 0 }}>{HELPER_STATUS[d.status]}</p>
+        <Link to="/helper-profile"><button>Open my helper profile</button></Link>
       </div>
     )
   }
@@ -145,6 +147,7 @@ export function JobDetail() {
 }
 
 export function HelperProfile() {
+  const { user } = useAuth()
   const [d, err, reload] = useLoad(() => get('/helpers/me'))
   const [bank, , reloadBank] = useLoad(() => get('/payments/payout-account'))
   const [money] = useLoad(() => (payOnline() ? get('/wallet/me') : Promise.resolve(null)))
@@ -153,50 +156,31 @@ export function HelperProfile() {
   if (err) return <Err>{err}</Err>
   if (!d) return <Loading />
   const p = d.profile
-  const v = f || { skills: [...(p?.skills || [])], pincode: p?.pincode || '', college: p?.college || '', about: p?.about || '', phone: phoneText(d.phone), rupees: Object.fromEntries(d.services.filter((s) => !s.for_business).map((s) => [s.slug, String((d.prices[s.slug] || s.price_paise) / 100)])) }
-  const prices = Object.fromEntries(v.skills.filter((k) => v.rupees[k] != null).map((k) => [k, Math.round(Number(v.rupees[k]) * 100)]))
+  const v = f || { skills: [...(p?.skills || [])], pincode: p?.pincode || user.pincode || '', college: p?.college || '', about: p?.about || '', phone: phoneText(d.phone) }
   const toggle = (slug) => setF({ ...v, skills: v.skills.includes(slug) ? v.skills.filter((x) => x !== slug) : [...v.skills, slug] })
+  const trust = (
+    <div className="card stack">
+      <b>Trust</b>
+      <div className="tk-trust">
+        <span>{d.selfie_verified ? '✅ Selfie verified' : '⚠️ Selfie not verified yet'}</span>
+        <span>⭐ {d.trust.rating ?? 'No ratings yet'}</span><span>{d.trust.tasks_done} tasks done</span>
+        {d.trust.trust_score != null && <span>🛡️ Trust {d.trust.trust_score}/100</span>}
+        {d.trust.badges.map((b) => <span key={b}>Care-cleared: {b.replaceAll('_', ' ')}</span>)}
+      </div>
+      <div>{d.checks.map((c) => <div key={c.kind} className="tk-check"><span>{c.label}{c.required && <span className="small muted"> · needed for care work</span>}</span><b className="small">{{ passed: '✅ Passed', failed: 'Not passed', pending: 'In progress', out_of_date: '⚠️ Out of date', none: 'Not done yet' }[c.state]}{c.state === 'passed' && c.valid_until ? ` until ${c.valid_until}` : ''}</b></div>)}</div>
+      <p className="small muted" style={{ margin: 0 }}>Our team does these checks with you. Don't send ID papers in the chat. Customers see the checks you passed.</p>
+      {!d.selfie_verified && <p className="small" style={{ margin: 0 }}>Take the selfie check on your <Link to="/profile">Profile</Link> page. It's needed for approval.</p>}
+    </div>
+  )
   return (
     <div className="stack" style={{ maxWidth: 760 }}>
-      <h1 style={{ margin: 0 }}>My helper profile</h1>
+      <h1 style={{ margin: 0 }}>{p ? 'My helper profile' : 'Which services do you want to provide?'}</h1>
+      {!p && <p style={{ margin: 0 }}>Tick every service you can do. Then add where you live, and send it for approval.</p>}
       {p && <div className="card"><b>Status:</b> {HELPER_STATUS[p.status]}</div>}
       {money && <><HelperMoney w={money} /><Link to="/wallet">Open my wallet and withdraw →</Link></>}
-      <div className="card stack">
-        <b>Trust</b>
-        <div className="tk-trust">
-          <span>{d.selfie_verified ? '✅ Selfie verified' : '⚠️ Selfie not verified yet'}</span>
-          <span>⭐ {d.trust.rating ?? 'No ratings yet'}</span><span>{d.trust.tasks_done} tasks done</span>
-          {d.trust.trust_score != null && <span>🛡️ Trust {d.trust.trust_score}/100</span>}
-          {d.trust.badges.map((b) => <span key={b}>Care-cleared: {b.replaceAll('_', ' ')}</span>)}
-        </div>
-        <div>{d.checks.map((c) => <div key={c.kind} className="tk-check"><span>{c.label}{c.required && <span className="small muted"> · needed for care work</span>}</span><b className="small">{{ passed: '✅ Passed', failed: 'Not passed', pending: 'In progress', out_of_date: '⚠️ Out of date', none: 'Not done yet' }[c.state]}{c.state === 'passed' && c.valid_until ? ` until ${c.valid_until}` : ''}</b></div>)}</div>
-        <p className="small muted" style={{ margin: 0 }}>Our team does these checks with you. Don't send ID papers in the chat. Customers see the checks you passed.</p>
-        {!d.selfie_verified && <p className="small" style={{ margin: 0 }}>Take the selfie check on your <Link to="/profile">Profile</Link> page. It's needed for approval.</p>}
-      </div>
-      <form className="card stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { if (v.phone !== phoneText(d.phone)) await savePhone(v.phone); await put('/helpers/me', { skills: v.skills, pincode: v.pincode, college: v.college, about: v.about, prices }); setF(null); reload() }) }}>
-        <b>What can you do?</b>
-        <div className="hm-grid" style={{ marginTop: 0 }}>
-          {d.services.map((s) => (
-            <label key={s.slug} className="card row" style={{ cursor: 'pointer', margin: 0, flexWrap: 'nowrap' }}>
-              <input type="checkbox" checked={v.skills.includes(s.slug)} onChange={() => toggle(s.slug)} />
-              <span>{SERVICE_ICONS[s.slug]} {s.name}{s.needs_badge && <span className="small muted"> · needs care clearance</span>}</span>
-            </label>
-          ))}
-        </div>
-        {v.skills.some((k) => v.rupees[k] != null) && (
-          <div className="stack">
-            <b>What do you charge?</b>
-            <p className="small muted" style={{ margin: 0 }}>This is what the customer pays. {payOnline() ? `Our ${d.margin_percent}% fee is taken only when you complete a job.` : 'They pay you directly after the job, and you keep all of it.'} You can change it any time; bookings already made keep their price.</p>
-            {d.services.filter((s) => v.skills.includes(s.slug) && !s.for_business).map((s) => (
-              <label key={s.slug} className="tk-charge">
-                <span>{s.name}<span className="small muted"> · {s.price_type === 'hourly' ? 'per hour' : `per task${s.duration_minutes ? ` (${howLong(s.duration_minutes)})` : ''}`}, usually {rupees(s.price_paise)}</span></span>
-                <span className="tk-charge-in">₹ <input type="number" required min={10} max={100000} step={1} value={v.rupees[s.slug]} onChange={(e) => setF({ ...v, rupees: { ...v.rupees, [s.slug]: e.target.value } })} /></span>
-                <span className="small muted">You get {rupees(prices[s.slug] - Math.round(prices[s.slug] * d.margin_percent / 100)) || '₹0'}</span>
-              </label>
-            ))}
-          </div>
-        )}
-        {d.services.some((s) => s.for_business && v.skills.includes(s.slug)) && <p className="small muted" style={{ margin: 0 }}>Business shifts pay the same rate to every helper, so there's no charge to set.</p>}
+      {p && trust}
+      <form className="card stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { if (v.phone !== phoneText(d.phone)) await savePhone(v.phone); await put('/helpers/me', { skills: v.skills, pincode: v.pincode, college: v.college, about: v.about }); setF(null); reload() }) }}>
+        <Offers services={d.services} fee={d.fee_percent} chosen={v.skills} onToggle={toggle} />
         <div className="row">
           <PincodeInput required label="Your pincode (tasks near it)" value={v.pincode} onChange={(pincode) => setF({ ...v, pincode })} />
           <label>College and course (if you study)<input maxLength={120} value={v.college} onChange={(e) => setF({ ...v, college: e.target.value })} /></label>
@@ -206,8 +190,35 @@ export function HelperProfile() {
         <button disabled={act.busy || !v.skills.length}>{p ? 'Save' : 'Send for approval'}</button>
         <Err>{act.error}</Err>
       </form>
+      {!p && trust}
       {payOnline() && <BankAccount current={bank} onSaved={reloadBank} />}
     </div>
+  )
+}
+
+// The services to choose from. Prices and the fee come from Admin → Services & prices; helpers can't change them.
+function Offers({ services, fee, chosen, onToggle }) {
+  const per = (s) => s.price_type === 'hourly' && <i>/hour</i>
+  return (
+    <fieldset className="tk-offers">
+      <legend>Services and what you earn</legend>
+      <p className="small muted" style={{ margin: 0 }}>Our team sets the prices. We keep {fee}% of what the customer pays, and the rest is yours.</p>
+      {!payOnline() && <p className="small" style={{ margin: 0 }}><b>For now you keep the full price.</b> The customer pays you directly after the job. The {fee}% is taken only once customers pay on the website.</p>}
+      {services.map((s) => {
+        const cut = Math.round(s.price_paise * fee / 100)
+        const on = chosen.includes(s.slug)
+        const info = [s.price_type === 'hourly' ? s.min_hours > 1 && `at least ${s.min_hours} hours` : howLong(s.duration_minutes), s.needs_badge && 'needs care clearance', s.for_business && 'business shift'].filter(Boolean).join(' · ')
+        return (
+          <label key={s.slug} className={on ? 'tk-offer on' : 'tk-offer'}>
+            <input type="checkbox" checked={on} onChange={() => onToggle(s.slug)} />
+            <span className="tk-offer-name"><b>{SERVICE_ICONS[s.slug]} {s.name}</b>{info && <span className="small muted">{info}</span>}</span>
+            <span className="tk-offer-sum"><small>Price</small>{rupees(s.price_paise)}{per(s)}</span>
+            <span className="tk-offer-sum"><small>Our fee {fee}%</small>−{rupees(cut)}</span>
+            <span className="tk-offer-sum get"><small>You earn</small>{rupees(s.price_paise - cut)}{per(s)}</span>
+          </label>
+        )
+      })}
+    </fieldset>
   )
 }
 

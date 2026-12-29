@@ -58,7 +58,7 @@ const helperSite = () => ({
   nav: [['/', 'Home'], ['/about', 'About'], ['/our-services', 'Services'], ['/#how', 'How it works'], ['/become-a-helper', 'Become a helper'], ['/contact', 'Contact']],
   footerTagline: `Verified local helpers for everyday tasks${hireStaff() ? ', and staff for your business' : ''}.`,
   footerColumns: [
-    ['For you', [['/our-services', 'Services and prices'], ['/#how', 'How it works'], ['/#trust', 'Safety'], ['/#faq', 'Questions']]],
+    ['For you', [['/our-services', 'Services'], ['/#how', 'How it works'], ['/#trust', 'Safety'], ['/#faq', 'Questions']]],
     ...(hireStaff() ? [['Hire staff', [['/for-business', 'Hire staff by the shift'], ['/contact', 'Talk to us']]]] : []),
     ['For helpers', [['/become-a-helper', 'Become a helper'], ['/signin?role=companion', 'Helper sign-in']]],
     ['Company', [['/about', 'About'], ['/contact', 'Contact'], ['/staying-safe', 'Staying safe'], ['/legal/terms', 'Terms'], ['/legal/privacy', 'Privacy'], ['/legal/grievance', 'Grievance']]],
@@ -75,10 +75,10 @@ const careSite = () => ({
   registerLabel: 'Book a visit',
   ticker: ['🤝 Every companion checked by our team', '🏥 Company for doctor and hospital visits', '🧾 A short report after every visit', payOnline() ? '💰 Money held until the visit is done' : '💰 Pay after the visit', '✈️ Book for your parents from anywhere'],
   home: { ...helperSite().home, ctas: [['/book/elder_company', 'Book a visit'], ['/#callback', 'Request a call-back']] },
-  nav: [['/', 'Home'], ['/our-services', 'Visits and prices'], ['/care-plans', 'Regular visits'], ['/become-a-helper', 'Become a companion'], ['/contact', 'Contact']],
+  nav: [['/', 'Home'], ['/our-services', 'Visits'], ['/care-plans', 'Regular visits'], ['/become-a-helper', 'Become a companion'], ['/contact', 'Contact']],
   footerTagline: 'Care and company for your parents, wherever you live.',
   footerColumns: [
-    ['For families', [['/our-services', 'Visits and prices'], ['/care-plans', 'Regular visits'], ['/#how', 'How it works'], ['/#faq', 'Questions']]],
+    ['For families', [['/our-services', 'Visits'], ['/care-plans', 'Regular visits'], ['/#how', 'How it works'], ['/#faq', 'Questions']]],
     ['For companions', [['/become-a-helper', 'Become a companion'], ['/signin?role=companion', 'Companion sign-in']]],
     ['Company', [['/about', 'About'], ['/contact', 'Contact'], ['/staying-safe', 'Staying safe'], ['/legal/terms', 'Terms'], ['/legal/privacy', 'Privacy'], ['/legal/grievance', 'Grievance']]],
   ],

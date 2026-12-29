@@ -1183,7 +1183,7 @@ CREATE TABLE IF NOT EXISTS helper_profiles (       -- a person who does tasks (r
   no_shows        int        -- jobs where the customer said this helper didn't come
 );
 
-CREATE TABLE IF NOT EXISTS helper_prices (         -- what each helper charges for a service (no row = the standard price)
+CREATE TABLE IF NOT EXISTS helper_prices (         -- not used any more: helpers' own prices, from before prices were set only in Admin
   user_id       uuid,
   service_slug  text,
   price_paise   bigint,    -- per hour or per task, as the service's price_type says

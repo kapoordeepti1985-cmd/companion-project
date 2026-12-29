@@ -53,12 +53,17 @@ export function ServicesTab() {
   const [d, err, reload] = useLoad(() => get('/admin/service-catalogue'))
   const [margin, setMargin] = useState(null)
   const [edit, setEdit] = useState(null)
+  const [typed, setTyped] = useState({})   // {service: rupees}, prices changed here and not saved yet
   const act = useAction()
   if (err) return <Err>{err}</Err>
   if (!d) return <Loading />
   const m = margin ?? d.margin_percent
   const cats = Object.entries(d.categories)
   const save = (change) => act.run(async () => { await put('/admin/service-catalogue', change); reload() })
+  const paise = (s) => (typed[s.slug] === undefined ? s.price_paise : Math.round(+typed[s.slug] * 100))
+  const changed = Object.fromEntries(d.services.filter((s) => paise(s) !== s.price_paise).map((s) => [s.slug, paise(s)]))
+  const count = Object.keys(changed).length
+  const wrong = Object.values(changed).some((p) => !(p >= 1000 && p <= 10_000_000))
   // the list with one entry moved a place up (-1) or down (1)
   const moved = (list, n, by) => { const out = [...list]; [out[n], out[n + by]] = [out[n + by], out[n]]; return out }
   return (
@@ -75,8 +80,8 @@ export function ServicesTab() {
       </div>
       <AreaCard />
       <div className="card">
-        <div className="spread"><b>Services and standard prices</b><button className="small" onClick={() => setEdit({ ...BLANK, isNew: true })}>Add a service</button></div>
-        <p className="small muted">Helpers set their own charges. The standard price is what we suggest to them, what the website shows as "around", and what is charged for business shifts or when no helper near the customer offers the service.</p>
+        <div className="spread"><b>Services and prices</b><button className="small" onClick={() => setEdit({ ...BLANK, isNew: true })}>Add a service</button></div>
+        <p className="small muted">Prices are set only here. Every customer pays this price, whichever helper comes, and sees it when confirming the booking, not under the services. Helpers see the price, our margin and what they earn, and can&apos;t change it. A new price counts for new bookings; bookings already made keep theirs.</p>
         <p className="small muted">The homepage slider, the Services menu and the services page show everything in the order you set here. Use ▲ and ▼ to move a category or a service. Hiding deletes nothing: a hidden one can't be booked, and bookings already made go on as normal.</p>
         <Err>{act.error}</Err>
       </div>
@@ -93,13 +98,15 @@ export function ServicesTab() {
             {!shown && <p className="small warn">The whole category is hidden from the website.</p>}
             {!list.length && <p className="small muted">No services yet, so the website doesn't show this category.</p>}
             {list.length > 0 && (
-              <table><thead><tr><th>Order</th><th>Service</th><th>Price</th><th>Helper gets</th><th>On the website</th><th /></tr></thead>
+              <table><thead><tr><th>Order</th><th>Service</th><th>Customer pays</th><th>Our margin</th><th>Helper gets</th><th>On the website</th><th /></tr></thead>
                 <tbody>{list.map((s, k) => (
                   <tr key={s.slug} className={s.active && shown ? undefined : 'tk-off'}>
                     <td><Move name={s.name} first={k === 0} last={k === list.length - 1} busy={act.busy} onMove={(by) => save({ service_order: moved(list.map((x) => x.slug), k, by) })} /></td>
                     <td><b>{s.name}</b>{s.needs_badge && <div className="small muted">care clearance needed</div>}{s.for_business && <div className="small muted">for businesses</div>}</td>
-                    <td>{rupees(s.price_paise)}{s.price_type === 'hourly' ? `/h, min ${s.min_hours || 1} h` : ' per task'}</td>
-                    <td className="small">{rupees(Math.round(s.price_paise * (100 - d.margin_percent) / 100))}{s.price_type === 'hourly' ? '/h' : ''}</td>
+                    <td><span className="tk-price-in">₹<input type="number" min={10} max={100000} step={1} aria-label={`Price of ${s.name}`} value={typed[s.slug] ?? s.price_paise / 100} onChange={(e) => setTyped({ ...typed, [s.slug]: e.target.value })} /></span>
+                      <span className="small muted">{s.price_type === 'hourly' ? `per hour, min ${s.min_hours || 1} h` : 'per task'}</span></td>
+                    <td className="small">{rupees(Math.round(paise(s) * d.margin_percent / 100))}</td>
+                    <td className="small">{rupees(paise(s) - Math.round(paise(s) * d.margin_percent / 100))}{s.price_type === 'hourly' ? '/h' : ''}</td>
                     <td><Shown name={s.name} on={!!s.active} busy={act.busy} onChange={(on) => save({ show_services: { [s.slug]: on } })} /></td>
                     <td><button className="ghost small" onClick={() => setEdit(s)}>Edit</button></td>
                   </tr>
@@ -108,6 +115,15 @@ export function ServicesTab() {
           </div>
         )
       })}
+      {count > 0 && (
+        <div className="card tk-save" role="status">
+          <b>{count} {count > 1 ? 'prices' : 'price'} changed</b>
+          <button disabled={act.busy || wrong} onClick={() => act.run(async () => { await put('/admin/service-catalogue', { prices: changed }); setTyped({}); reload() })}>Save prices</button>
+          <button className="ghost" disabled={act.busy} onClick={() => setTyped({})}>Undo</button>
+          {wrong && <span className="small warn">A price must be between ₹10 and ₹1,00,000.</span>}
+          <Err>{act.error}</Err>
+        </div>
+      )}
       {edit && <ServiceEdit s={edit} categories={d.categories} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload() }} />}
     </div>
   )
