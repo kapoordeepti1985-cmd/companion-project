@@ -171,6 +171,10 @@ The services create and update the tables on start-up, once per schema version.
 
 * Customers book without a wallet and **pay the helper directly (UPI or cash) after the job**. The platform holds no money
   and takes no margin. Cancelling is free until the job starts.
+* **Only the customer's happy code completes the job.** When the helper marks the job finished, the customer gets the amount
+  to pay and a 4-digit code (email and booking page), pays, and gives the helper the code to enter. There is no confirm
+  button and no timer. After `PAYOUT_HOLD_HOURS` without the code both sides get one reminder and the job shows in Admin →
+  Helper tasks → Needs attention, where your team can mark it completed or close it.
 * A phone number is needed to book, and a customer can have at most 5 bookings waiting or upcoming.
 * Wallet pages, bank details and "money held" wording are hidden.
 

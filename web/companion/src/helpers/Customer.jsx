@@ -115,7 +115,7 @@ export function TaskDetail() {
         <p className="muted" style={{ margin: 0 }}>{[t.address, t.area, t.landmark, t.city, t.pincode].filter(Boolean).join(', ')}</p>
         {t.details && <p style={{ margin: 0 }}>{t.details}</p>}
         <div className="tk-price">
-          <span>{direct && t.status === 'completed' ? 'You paid the helper' : direct && !['cancelled', 'expired'].includes(t.status) ? 'Pay the helper after the job' : t.status === 'completed' ? 'You paid' : ['cancelled', 'expired'].includes(t.status) ? 'Price' : 'Paid. We hold it until you give your happy code'}</span><b>{rupees(t.amount_paise)}</b>
+          <span>{direct && t.status === 'completed' ? 'You paid the helper' : direct && !['cancelled', 'expired'].includes(t.status) ? 'Pay the helper when the service is complete' : t.status === 'completed' ? 'You paid' : ['cancelled', 'expired'].includes(t.status) ? 'Price' : 'Paid. We hold it until you give your happy code'}</span><b>{rupees(t.amount_paise)}</b>
           {t.refund_paise > 0 && <><span>Returned to your wallet</span><b>{rupees(t.refund_paise)}</b></>}
         </div>
         <p className="small muted" style={{ margin: 0 }}>Booked on {when(t.created_at)}{t.completed_at && ` · Completed on ${when(t.completed_at)}`}</p>
@@ -141,7 +141,7 @@ export function TaskDetail() {
           </div>
           {h.phone && <CallLink name={h.name} phone={h.phone} />}
           {h.start_otp && <div><span className="small muted">Start code: read it out when {h.name} arrives{t.visit_for ? `, or tell ${t.visit_for.name} the code` : ''}</span><div className="tk-otp">{h.start_otp}</div></div>}
-          {h.finish_otp && <div><span className="small muted">Your happy code. Happy with the work? {direct ? 'Pay' : 'Give it to'} {h.name}{direct ? ', then give them this code to complete the job' : ', and the job is complete and they are paid'}.</span><div className="tk-otp">{h.finish_otp}</div></div>}
+          {h.finish_otp && <div><span className="small muted">Your happy code. Happy with the work? {direct ? `Pay ${h.name}${t.helpers.length === 1 ? ` ${rupees(t.amount_paise)}` : ''}` : `Give it to ${h.name}`}{direct ? ', then give them this code to complete the job' : ', and the job is complete and they are paid'}.</span><div className="tk-otp">{h.finish_otp}</div></div>}
           {h.code_ok && t.status !== 'completed' && <p className="ok" style={{ margin: 0 }}>✓ Happy code entered</p>}
           {missed && h.status === 'assigned' && <button className="ghost small" disabled={act.busy} onClick={() => window.confirm(`Did ${h.name} not come? They will be taken off this booking${t.helpers.length === 1 ? ' and it will be closed. You can then pick someone else' : ''}.`) && run(() => post(`/tasks/${id}/no-show`, { helper_id: h.helper_id }))}>{h.name} didn't come</button>}
           {h.finish_note && <p style={{ margin: 0 }}><b>Report:</b> {h.finish_note}</p>}
@@ -154,10 +154,9 @@ export function TaskDetail() {
 
       {t.status === 'done' && (
         <div className="card stack">
-          <b>{direct ? 'Is the job done?' : 'Are you happy with the work?'}</b>
-          <p className="small muted" style={{ margin: 0 }}>{direct ? `Pay the helper ${rupees(t.amount_paise)} by UPI or cash, then give them the happy code above or confirm here. If you don't, it confirms by itself 24 hours after the helper finished. Not happy? Report a problem and our team will call you.` : "Give the helper the happy code above. They are paid only when they enter it. Not happy? Don't share the code: report a problem and we hold the payment while we look into it."}</p>
+          <b>Are you happy with the work?</b>
+          <p className="small muted" style={{ margin: 0 }}>{direct ? `Pay the helper ${rupees(t.amount_paise)} by UPI or cash, then give them the happy code above. The job is complete when they enter it. Not happy? Don't share the code: report a problem and our team will call you.` : "Give the helper the happy code above. They are paid only when they enter it. Not happy? Don't share the code: report a problem and we hold the payment while we look into it."}</p>
           <div className="row">
-            {direct && <button disabled={act.busy} onClick={() => run(() => post(`/tasks/${id}/confirm`))}>Yes, the job is done</button>}
             <button className="ghost" onClick={() => setAsk('dispute')}>Report a problem</button>
           </div>
         </div>
