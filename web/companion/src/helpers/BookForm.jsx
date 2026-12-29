@@ -45,7 +45,7 @@ function PickHelper({ item, pincode, again, picked, wanted, onAuto, onPick, open
   if (!rows.length) return <p className="bf-note">We'll find a helper for you and tell you as soon as one accepts. {payOnline() ? 'If nobody can come, you get the full amount back.' : 'If nobody can come, you pay nothing.'}</p>
   return (
     <fieldset className="tk-pick">
-      <legend>Your helper</legend>
+      <legend>{!open && picked?.rating && picked.helper_id === rows[0].helper_id ? 'Top rated helper near you' : 'Your helper'}</legend>
       {wanted && !rows.some((h) => h.helper_id === wanted) && <p className="small warn" style={{ margin: 0 }}>The helper you picked doesn't work near this pincode, so we chose another one.</p>}
       {!open && picked?.helper_id && <div className="tk-pick-row on"><HelperRow h={picked} price /></div>}
       {!open && rows.length > 1 && <button type="button" className="tk-link bf-change" onClick={() => setOpen(true)}>Choose another helper</button>}

@@ -491,8 +491,9 @@ off is hidden and its API calls are refused). Code: `services/booking_service/ta
   get a notice when you add their pincode. The card also shows where people are waiting.
 * **Alerts to helpers**: when a job or business shift opens, or a helper steps back, every approved helper nearby who does that
   service and is free then gets a notice (in the app and by email, best rated first, 200 at most).
-* **Time to answer**: a helper picked by the customer has `TASK_ACCEPT_HOURS` (4) to accept. 10 pm to 8 am isn't counted.
-  Regular-visit plans and old companion bookings keep `BOOKING_ACCEPT_HOURS`.
+* **Time to answer**: a helper picked by the customer has `BOOKING_ACCEPT_HOURS` (24) to accept. A job that starts sooner closes 2 hours
+  before the start, or halfway to it. Then the request leaves the helper's list, the customer is told and any money comes back.
+  The best rated helper nearby is picked by default; one who just declined or didn't answer that customer comes last.
 * **No-shows and unfinished jobs**: 15 minutes after the start the customer can say a helper didn't come. That helper is off the
   job, it is counted on their row in Admin → Helper approvals, and a booking with nobody left is cancelled in full. A job not
   started after 30 minutes, or with no report 2 hours after its end, sends one reminder to both sides and shows under

@@ -28,6 +28,10 @@
 /* app screens */
 .tk-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .tk-card { display: block; color: inherit; text-decoration: none; }
+.tk-wait { padding: 1rem; border-radius: 16px; border: 2px solid #ff9a1f; background: color-mix(in srgb, #ff9a1f 9%, var(--card)); }
+.tk-wait h1 { margin: 0; font-size: 1.3rem; }
+.tk-wait p { margin: .2rem 0 0; }
+.tk-wait .card { margin-bottom: 0; }
 .tk-status { display: inline-block; padding: .15rem .6rem; border-radius: 999px; font-size: .8rem; font-weight: 700; background: color-mix(in srgb, var(--brand) 12%, transparent); color: var(--brand); }
 .tk-status.completed { background: color-mix(in srgb, #16a34a 14%, transparent); color: #15803d; }
 .tk-status.cancelled, .tk-status.expired { background: color-mix(in srgb, #64748b 16%, transparent); color: #475569; }

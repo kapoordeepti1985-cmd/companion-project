@@ -238,11 +238,18 @@ def test_helper_sets_a_price_within_the_limits_and_the_customer_picks_them(clien
 
     # no answer in time: the sweep returns the money
     from booking_service import tasks
+    waiting = lambda: b.get("/tasks/jobs/waiting", headers=H(two)).json()["requests"]
+    assert waiting() == 0
     t3 = b.post("/tasks", headers=H(cust), json={**order, "helper_id": ids["two"]}).json()
+    assert waiting() == 1
     get_store().update("tasks", {"task_id": uuid.UUID(t3["task_id"])}, {"respond_by": dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=1)})
     assert b.post(f"/tasks/{t3['task_id']}/take", headers=H(two)).status_code == 409
     tasks.sweep()
     assert b.get(f"/tasks/{t3['task_id']}", headers=H(cust)).json()["status"] == "expired"
+    assert not any(j["task_id"] == t3["task_id"] for j in b.get("/tasks/jobs/open", headers=H(two)).json()["jobs"])
+    told = [n for n in clients["chat_service"].get("/notifications", headers=H(cust)).json() if n["kind"] == "task_declined"]
+    assert any(n["payload"].get("no_answer") for n in told)
+    assert waiting() == 0
     assert _wallet(clients, cust)["available_paise"] == 100000 and _wallet(clients, cust)["held_paise"] == 0
     # tighter limits from Admin hold at once, also for a price set before; the standard price must stay inside them
     price_of = lambda: b.get("/helpers/me", headers=H(one)).json()["prices"]["shopping_helper"]
@@ -431,3 +438,18 @@ def test_the_same_booking_sent_twice_is_made_once(clients, monkeypatch):
     # the number belongs to one customer: nobody can reach a booking with somebody else's
     theirs = b.post("/tasks", headers=H(other), json=order).json()
     assert theirs["task_id"] != one.json()["task_id"]
+
+
+def test_the_best_rated_helper_comes_first_unless_they_just_said_no(clients):
+    b, a = clients["booking_service"], _admin(clients)
+    cust = sign_up(clients, "companion", "tk-lata@test.in", "seeker", "Lata")
+    _money(clients, cust, 2000)
+    who = {n: _helper(clients, f"tk-{n}@test.in", ["gift_wrapping"], a) for n in ("fair", "best")}
+    ids = {n: x["user"]["user_id"] for n, x in who.items()}
+    for n, stars in (("fair", 3000), ("best", 5000)):   # 1,000 ratings each: 3.0 and 5.0, above any helper of the other tests
+        get_store().update("helper_profiles", {"user_id": uuid.UUID(ids[n])}, {"rating_sum": stars, "rating_count": 1000})
+    near = lambda head=None: [h["helper_id"] for h in b.get("/helpers/for/gift_wrapping?pincode=201301", headers=head).json()]
+    assert near()[0] == near(H(cust))[0] == ids["best"]
+    t = b.post("/tasks", headers=H(cust), json={**ORDER, "service_slug": "gift_wrapping", "helper_id": ids["best"]}).json()
+    assert b.post(f"/tasks/{t['task_id']}/decline", headers=H(who["best"])).status_code == 200
+    assert near(H(cust))[-1] == ids["best"] and near()[0] == ids["best"]   # last for this customer, first for everyone else

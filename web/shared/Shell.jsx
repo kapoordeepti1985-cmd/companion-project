@@ -10,7 +10,8 @@ import * as ws from './ws.js'
 // Top bar with the app's links, a bell for new replies and updates, and sign out.
 // side: [address, label, icon] of a menu on the left instead of the links at the top; on a phone its first five are a bar
 // at the bottom of the screen.
-export default function Shell({ title, links = [], side, sideOut, extra, children }) {
+// counts: a number next to a link, like { '/': 2 }
+export default function Shell({ title, links = [], counts, side, sideOut, extra, children }) {
   const { user, logout } = useAuth()
   const { pathname } = useLocation()
   const [chats, setChats] = useState([])
@@ -56,6 +57,7 @@ export default function Shell({ title, links = [], side, sideOut, extra, childre
           {all.map(([to, label]) => (
             <NavLink key={to} to={to} end={to === '/'}>
               {label}{to === '/chats' && unreadMsgs > 0 && <span className="badge">{unreadMsgs}</span>}
+              {counts?.[to] > 0 && <span className="badge" role="img" title="Waiting for your answer" aria-label={`${counts[to]} waiting for your answer`}>{counts[to]}</span>}
             </NavLink>
           ))}
         </nav>}
@@ -140,7 +142,7 @@ const NOTIFY = {
   task_booked: 'Paid and booked. We hold the money while we find a helper.',
   task_requested: 'Paid, and request sent to your helper. We hold the money until the job is done.',
   task_request: 'A customer picked you for a task. Accept or decline it.',
-  task_declined: "The helper you picked isn't free, so the full amount is back in your wallet.",
+  task_declined: "The helper you picked declined or didn't answer in time, so the full amount is back in your wallet.",
   task_assigned: 'A verified helper took your task.',
   task_helper_left: "Your helper can't make it. Your task is open again for other helpers.",
   task_started: 'Your helper has started the task.',
@@ -199,7 +201,7 @@ const NOTIFY = {
 const NOTIFY_DIRECT = {
   task_booked: "Booking placed. We're asking helpers near you. You pay the helper after the job.",
   task_requested: 'Request sent to your helper. You pay them after the job.',
-  task_declined: "The helper you picked isn't free. Please pick another one; you haven't paid anything.",
+  task_declined: "The helper you picked declined or didn't answer in time. Please pick another one; you haven't paid anything.",
   task_done: 'Your helper finished the job. Pay them, then give them the happy code on your booking.',
   task_completed: 'Job completed. Please rate your helper.',
   task_cancelled: 'A booking was cancelled. There is nothing to pay.',

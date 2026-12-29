@@ -64,7 +64,7 @@ export const helperHome = {
     ['Who are the helpers?', 'College students and local people who passed our checks: a selfie check, ID and college details, and a call with our team. Care tasks (elders, children, pets) need an extra clearance.'],
     ['How do I pay?', 'On the website when you book, by UPI, card or net banking through Razorpay. We hold the money. When the helper finishes, you get a happy code by email. They are paid only when you give them that code.'],
     ['Who sets the price?', 'Each helper sets their own price, within limits set by Saathi. You see it when you have chosen the service and the helper, before you confirm. Once you\'ve booked, it doesn\'t change.'],
-    ['What if the helper can\'t do it?', 'They usually have 4 daytime hours to accept, or until the start if that is sooner. If they decline, don\'t answer or can\'t come, the full amount comes back to your wallet and you can pick someone else.'],
+    ['What if the helper can\'t do it?', 'They have 24 hours to accept, or less if the job starts sooner. If they decline, don\'t answer or can\'t come, the full amount comes back to your wallet and you can pick someone else.'],
     ['Can I cancel?', 'Yes. It\'s free until 24 hours before the start, or any time before the helper accepts. After that, half comes back to you and the helper gets a share for keeping the time free.'],
     ['Is my address safe?', 'Helpers see only your area until they accept. After that they see your address and phone number, so they can find you and call on the day.'],
     ['How do helpers get paid?', 'Their share (the price minus our platform fee) shows in their wallet as soon as they accept, but locked. When the job is done and they enter the customer\'s happy code, it unlocks and they can withdraw it to their bank account.'],
@@ -80,7 +80,7 @@ export const helperHome = {
     band: { 1: ['wallet', 'Pay only after the job'] },
     faq: {
       1: ['How do I pay?', 'You pay nothing when you book. After the job, pay the helper directly by UPI or cash: the amount shown on your booking, nothing more.'],
-      3: ['What if the helper can\'t do it?', 'They usually have 4 daytime hours to accept, or until the start if that is sooner. If they decline, don\'t answer or can\'t come, you pay nothing and can pick someone else.'],
+      3: ['What if the helper can\'t do it?', 'They have 24 hours to accept, or less if the job starts sooner. If they decline, don\'t answer or can\'t come, you pay nothing and can pick someone else.'],
       4: ['Can I cancel?', 'Yes, free of charge, any time before the helper starts. Please cancel as early as you can so they can plan their day.'],
       6: ['How do helpers get paid?', 'The customer pays them directly after the job, by UPI or cash.'],
       7: ['Something went wrong. What now?', 'Use "Report a problem" on the booking. Our team calls you and the helper and sorts it out.'],
@@ -212,7 +212,7 @@ export const careHome = {
   howTitle: 'How it works',
   steps: [
     ['Tell us who the visit is for', 'Your parent\'s name, address, phone and anything the companion should know.'],
-    ['Pick a companion', 'See companions near them, with their ratings and checks. They usually have 4 daytime hours to accept.'],
+    ['Pick a companion', 'See companions near them, with their ratings and checks. They have 24 hours to accept, or less if the visit is sooner.'],
     ['Share the start code', 'When the companion arrives, your parent or you give them the 4-digit code on the booking.'],
     ['Read the report', 'See how the visit went and how your parent was. Give the companion your happy code and rate them.'],
   ],

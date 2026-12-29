@@ -65,7 +65,6 @@ MIN_PRICE, MAX_PRICE = 1_000, 10_000_000   # what a service can cost: â‚¹10 to â
 TOP_MIN_RATINGS = 3   # ratings needed to be shown as top rated, so one friend's 5 stars isn't enough
 MAX_DIRECT_OPEN = 5   # bookings a customer can have waiting or upcoming when nothing is paid in advance
 MAX_PEOPLE = 10       # people a customer can book for
-DAY_STARTS, DAY_ENDS = 8, 22   # helpers are not expected to answer at night
 LATE_MINUTES = 30     # after the start time without a start code: ask both sides what happened
 NO_SHOW_MINUTES = 15  # after the start time the customer can say that nobody came
 OVERDUE_HOURS = 2     # after the end time without a report: remind both sides
@@ -160,7 +159,7 @@ def service_catalogue():
     features.require("service_catalogue")
     order, off = _layout()
     return {"categories": {c: CATEGORIES[c] for c in order if c not in off}, "services": [_service_out(r) for r in _services()],
-            "online_payment": features.on("online_payment"), "cancel_free_hours": settings.cancel_full_refund_hours, "late_refund_percent": settings.late_cancel_refund_percent, "accept_hours": settings.task_accept_hours,
+            "online_payment": features.on("online_payment"), "cancel_free_hours": settings.cancel_full_refund_hours, "late_refund_percent": settings.late_cancel_refund_percent, "accept_hours": settings.booking_accept_hours,
             "lead_hours": settings.booking_lead_hours, "max_days_ahead": settings.booking_max_days_ahead}
 
 
@@ -198,17 +197,10 @@ def _alerts(task_id) -> list[dict]:
 
 
 def _answer_by(start: dt.datetime, starts_at: dt.datetime) -> dt.datetime:
-    """Until when the helper a customer picked can answer: TASK_ACCEPT_HOURS, not counting the night, and never
-    after the job's start."""
-    left, at = dt.timedelta(hours=settings.task_accept_hours), start.astimezone(TZ)
-    while True:
-        opens, closes = (at.replace(hour=h, minute=0, second=0, microsecond=0) for h in (DAY_STARTS, DAY_ENDS))
-        at = max(at, opens)
-        if at < closes:
-            if at + left <= closes:
-                return min((at + left).astimezone(dt.timezone.utc), starts_at)
-            left -= closes - at
-        at = opens + dt.timedelta(days=1)
+    """Until when the helper a customer picked can answer: BOOKING_ACCEPT_HOURS (24). For a job that starts sooner the
+    request closes 2 hours before the start, or halfway to it, so that the customer has time to pick someone else."""
+    spare = min(dt.timedelta(hours=2), (starts_at - start) / 2)
+    return min(start + dt.timedelta(hours=settings.booking_accept_hours), starts_at - spare)
 
 
 def _by_text(t: dict) -> str:
@@ -1026,9 +1018,24 @@ def _near(h: dict, t: dict) -> bool:
     return test_site.on() or (bool(h.get("pincode")) and (t["pincode"][:3] == h["pincode"][:3] or (t.get("city") and t["city"] == h.get("city"))))
 
 
+def _said_no(user: CurrentUser | None, slug: str) -> set:
+    """Helpers who declined or didn't answer this customer's request for this service in the last 3 days."""
+    if not user or user.role != "seeker":
+        return set()
+    s, out = get_store(), set()
+    for r in s.select("tasks_by_customer", {"customer_id": user.user_id}, limit=30):
+        t = s.get("tasks", {"task_id": r["task_id"]})
+        if t and t.get("chosen_helper") and t["service_slug"] == slug and t["updated_at"] > now() - dt.timedelta(days=3) \
+                and (t["status"] == "expired" or t["status"] == "cancelled" and t.get("cancelled_by") == t["chosen_helper"]):
+            out.add(t["chosen_helper"])
+    return out
+
+
 @router.get("/helpers/for/{slug}")
 def helpers_for(slug: str, pincode: str, user: CurrentUser | None = Depends(visitor_or_user)):
-    """Public: helpers near a pincode who do this service, with each one's own price. Best rated first. A visitor who
+    """Public: helpers near a pincode who do this service, with each one's own price. Best rated
+    first, except that helpers who just turned down
+    this customer's request, or didn't answer it, come last: the first one is picked by default. A visitor who
     isn't signed in sees no photo or college, and no test accounts on the live website (as in /helpers/top)."""
     if user:
         _companion_app(user)
@@ -1042,7 +1049,8 @@ def helpers_for(slug: str, pincode: str, user: CurrentUser | None = Depends(visi
         return []
     found = [h for h in get_store().scan("helper_profiles", limit=20000)
              if (not user or h["user_id"] != user.user_id) and _can_do(h, item) and _near(h, where)]
-    found = sorted(found, key=_rank, reverse=True)[:50]
+    no = _said_no(user, slug)
+    found = sorted(found, key=lambda h: (h["user_id"] not in no, _rank(h)), reverse=True)[:50]
     names = _names([h["user_id"] for h in found])
     if not user and settings.production:
         found = [h for h in found if not (names.get(str(h["user_id"])) or {}).get("is_fake")]
@@ -1113,6 +1121,19 @@ def job_board(user: CurrentUser = Depends(_helper_app)):
         jobs.append(_task_out(t, user))
     jobs.sort(key=lambda j: (not j.get("for_me"), j["starts_at"]))
     return {"approved": True, "status": "approved", "jobs": jobs}
+
+
+@router.get("/tasks/jobs/waiting")
+def waiting_requests(user: CurrentUser = Depends(_helper_app)):
+    """How many customers wait for this helper's yes or no: the number on the menu."""
+    s, h = get_store(), _helper(user.user_id)
+    if not features.on("helper_jobs") or not h or h["status"] != "approved":
+        return {"requests": 0, "plans": 0}
+    plans = (s.get("care_plans", {"plan_id": r["plan_id"]}) for r in s.select("care_plans_by_user", {"user_id": user.user_id})) \
+        if features.on("visit_plans") else ()
+    return {"requests": sum(t["status"] == "open" and t.get("chosen_helper") == user.user_id and t["respond_by"] > now()
+                            for t in s.scan("tasks", limit=20000)),
+            "plans": sum(bool(p) and p["helper_id"] == user.user_id and p["status"] == "asked" and p["respond_by"] > now() for p in plans)}
 
 
 @router.get("/tasks/jobs/mine")
@@ -1449,7 +1470,7 @@ def sweep() -> dict:
                 t = _set_status(t, {"open"}, "expired", {} if _direct(t) else {"refund_paise": t["amount_paise"]})
                 _try_settle(t)
                 _notify(t["customer_id"], "task_declined" if t.get("chosen_helper") else "task_expired", {"task_id": str(t["task_id"]), "title": t["service_name"],
-                                                           "amount_paise": t["amount_paise"]})
+                                                           "amount_paise": t["amount_paise"], "no_answer": True})
                 n_exp += 1
             elif t["status"] in ("completed", "cancelled", "expired"):
                 if not t.get("settled_at") and t["updated_at"] + dt.timedelta(minutes=SETTLE_AGAIN_MINUTES) < now():

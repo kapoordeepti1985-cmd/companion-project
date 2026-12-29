@@ -31,7 +31,7 @@ import { BookPopupProvider, OpenBooking } from './helpers/BookPopup.jsx'
 import { TaskDetail } from './helpers/Customer.jsx'
 import { CustomerHome, CustomerProfile, CustomerRatings, MyTasks, Payments } from './helpers/Account.jsx'
 import { FamilyPage, JoinFamily, RegularVisits } from './helpers/Care.jsx'
-import { HelperProfile, HelperRatings, JobDetail, Jobs, MyJobs, StartWorking } from './helpers/Helper.jsx'
+import { HelperProfile, HelperRatings, JobDetail, Jobs, MyJobs, StartWorking, useWaiting } from './helpers/Helper.jsx'
 import { FeaturesTab, HelpersTab, ServicesTab, TasksTab } from './helpers/AdminHelpers.jsx'
 import { SitesTab, SiteSwitcher } from './helpers/AdminSites.jsx'
 import { TestSiteBar } from './helpers/TestSiteBar.jsx'
@@ -208,11 +208,12 @@ const customerLinks = (user) => [
 // when their switches are on in Admin → Features.
 function MarketplaceApp({ user, isHelper }) {
   const { pathname } = useLocation()
+  const waiting = useWaiting(isHelper)
   const links = [['/', 'Tasks near me'], ['/my-jobs', 'My jobs'], ['/ratings', 'Ratings'], ...(isOn('visit_plans') ? [['/regular-visits', 'Regular visits']] : []), ['/chats', 'Chats'], ...(payOnline() ? [['/wallet', 'Earnings']] : []), ['/helper-profile', 'Helper profile'], ['/profile', 'Profile']]
   const side = !isHelper && !pathname.startsWith('/admin') && customerLinks(user).map(([to, label, icon]) => [to, label, <Icon key={to} name={icon} />])
   const old = (key, el) => (isOn(key) ? el : <Navigate to="/" replace />)
   return (
-    <Shell title={site.brand} links={isHelper ? links : customerLinks({}).filter(([to]) => to !== '/contact')} side={side} sideOut={<Icon name="log-out" />}>
+    <Shell title={site.brand} links={isHelper ? links : customerLinks({}).filter(([to]) => to !== '/contact')} side={side} counts={waiting} sideOut={<Icon name="log-out" />}>
       <Routes>
         <Route path="/" element={isHelper ? <Jobs /> : <CustomerHome more={customerLinks(user).slice(5)} />} />
         {!isHelper && ['/book', '/book/:slug'].map((p) => <Route key={p} path={p} element={<OpenPopup />} />)}

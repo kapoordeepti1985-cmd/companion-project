@@ -154,16 +154,14 @@ def test_late_and_unfinished_jobs_close_after_a_day(clients, sent):
     assert _task(never)["status"] == "cancelled" and _task(forgot)["status"] == "done"   # then the customer confirms or reports
 
 
-def test_time_to_answer_skips_the_night(monkeypatch):
-    monkeypatch.setattr(T.settings, "task_accept_hours", 4)
+def test_time_to_answer_is_24_hours_or_until_shortly_before_the_start():
     def at(day, h, m=0):
         return dt.datetime(2027, 1, day, h, m, tzinfo=T.TZ)
     far = at(9, 9)
-    assert T._answer_by(at(4, 10), far) == at(4, 14)
-    assert T._answer_by(at(4, 20), far) == at(5, 10)      # two hours in the evening, two in the morning
-    assert T._answer_by(at(4, 23, 30), far) == at(5, 12)
-    assert T._answer_by(at(4, 3), far) == at(4, 12)
-    assert T._answer_by(at(4, 10), at(4, 12)) == at(4, 12)   # never after the start
+    assert T._answer_by(at(4, 10), far) == at(5, 10)
+    assert T._answer_by(at(4, 23, 30), far) == at(5, 23, 30)   # the night counts too
+    assert T._answer_by(at(4, 20), at(5, 10)) == at(5, 8)      # sooner: 2 hours before the start
+    assert T._answer_by(at(4, 10), at(4, 12)) == at(4, 11)     # very soon: halfway
 
 
 def test_no_approval_without_a_selfie(clients):
