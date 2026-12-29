@@ -81,7 +81,7 @@ export default function Shell({ title, links = [], counts, side, sideOut, extra,
               ))}
               {notes.slice(0, 15).map((n) => {
                 const to = TO[n.payload?.to] ? TO[n.payload.to] : n.payload?.to === 'job' && n.payload.task_id ? `/my-jobs/${n.payload.task_id}` : n.payload?.task_id ? (TASK_HELPER.has(n.kind) ? `/my-jobs/${n.payload.task_id}` : `/my-tasks/${n.payload.task_id}`)
-                  : n.kind === 'helper_approved' || n.kind === 'helper_rejected' ? '/helper-profile'
+                  : n.kind === 'helper_approved' || n.kind === 'helper_rejected' ? '/helper-profile' : n.kind === 'helper_area_open' ? '/'
                   : n.payload?.booking_id ? `/my-bookings/${n.payload.booking_id}` : n.kind === 'new_match' ? '/your-matches' : n.kind === 'new_like' ? '/liked-you' : ['photo_rejected', 'selfie_rejected'].includes(n.kind) ? '/profile' : n.kind === 'selfie_approved' ? '/'
                   : ['low_balance', 'chat_ended_balance', 'wallet_recharged', 'chat_ended_left'].includes(n.kind) ? '/wallet' : n.payload?.conversation_id ? `/chats/${n.payload.conversation_id}` : null
                 const body = <><span className="bell-ico" aria-hidden="true">🔔</span><span>{noticeText(n.kind, n.payload)}<span className="muted small bell-preview">{ago(n.created_at)}</span></span></>
@@ -164,7 +164,8 @@ const NOTIFY = {
   task_overdue_helper: 'Please finish your job in the app and write a short report.',
   task_no_show: "A customer told us you didn't come to a job.",
   area_open: 'We now work in your area. You can book a helper.',
-  helper_approved: 'Your helper profile is approved. You can take tasks now.',
+  helper_approved: 'Your helper profile is approved.',
+  helper_area_open: 'Customers near you can now book. New requests show in Tasks near me.',
   helper_rejected: "Your helper profile wasn't approved.",
   new_match: 'You have a new match.',
   new_like: 'Someone liked you.',

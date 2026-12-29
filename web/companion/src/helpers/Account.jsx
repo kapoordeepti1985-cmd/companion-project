@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { del, get, getAuth, put, setAuth, upload } from '@shared/api.js'
 import { PasswordCard, useAuth } from '@shared/auth.jsx'
-import { payOnline } from '@shared/brand.js'
+import { hiring, payOnline } from '@shared/brand.js'
 import DeleteAccount from '@shared/DeleteAccount.jsx'
 import { howLong, phoneText, rupees, when } from '@shared/format.js'
 import { PincodeInput } from '@shared/pincode.jsx'
@@ -63,8 +63,8 @@ export function CustomerHome({ more = [] }) {
     <div className="ac">
       <div className="ac-hello">
         <Link to="/profile" aria-label="My profile"><Avatar src={me.photos?.[0]?.url} name={me.display_name || user.email} size={60} /></Link>
-        <div><h1>Welcome{me.display_name ? `, ${me.display_name}` : ''}!</h1><p>{rows.length ? 'Here is everything you have booked with us.' : 'Choose a service below to book your first helper.'}</p></div>
-        <Link to="/book" className="ac-book">Book a helper</Link>
+        <div><h1>Welcome{me.display_name ? `, ${me.display_name}` : ''}!</h1><p>{rows.length ? 'Here is everything you have booked with us.' : hiring() ? 'Booking opens soon, area by area. You can join as a helper today.' : 'Choose a service below to book your first helper.'}</p></div>
+        {hiring() ? <Link to="/helper-profile" className="ac-book">Join as a helper</Link> : <Link to="/book" className="ac-book">Book a helper</Link>}
       </div>
       {code && <Link to={`/my-tasks/${code.task_id}`} className="ac-note"><b>Your helper finished: {code.service_name}</b><span>{code.pay_mode === 'direct' ? `Pay them ${rupees(code.amount_paise)}, then give them your happy code ›` : 'Happy with the work? Give them your happy code ›'}</span></Link>}
       {rate.length > 0 && <Link to="/ratings" className="ac-note"><b>★ How was {rate[0].t.service_name}?</b><span>Rate {rate[0].h.name}{rate.length > 1 ? ` and ${rate.length - 1} more` : ''} ›</span></Link>}
@@ -78,10 +78,10 @@ export function CustomerHome({ more = [] }) {
           <div className="ac-list">{recent.map((t) => <BookingRow key={t.task_id} t={t} />)}</div>
         </section>
       )}
-      <section>
+      {!hiring() && <section>
         <h2 className="ac-h2">What do you need help with?</h2>
         {catErr ? <Err>{catErr}</Err> : cat ? <ServicePicker cat={cat} /> : <Loading />}
-      </section>
+      </section>}
       <nav className="ac-more" aria-label="More">{more.map(([to, label, icon]) => <Link key={to} to={to}><Icon name={icon} />{label}</Link>)}</nav>
     </div>
   )
@@ -96,14 +96,14 @@ export function MyTasks() {
   const list = rows.filter(show[2])
   return (
     <div className="ac">
-      <div className="tk-head"><h1>My bookings</h1><Link to="/book" className="ac-book">Book a helper</Link></div>
+      <div className="tk-head"><h1>My bookings</h1>{!hiring() && <Link to="/book" className="ac-book">Book a helper</Link>}</div>
       {(partOn('visit_plans') || partOn('family_sharing')) && <p className="tk-also">{partOn('visit_plans') && <Link to="/regular-visits">🔁 Weekly visits</Link>}{partOn('family_sharing') && <Link to="/family">👪 Share visits with family</Link>}</p>}
       {rows.length > 0 && (
         <div className="ac-tabs" role="group" aria-label="Which bookings">
           {GROUPS.map(([k, label]) => <button key={k} type="button" aria-pressed={k === show[0]} onClick={() => setParams(k === 'all' ? {} : { show: k }, { replace: true })}>{label} <i>{k === 'all' ? total(rows) : countOf(rows, k)}</i></button>)}
         </div>
       )}
-      {!rows.length ? <p className="muted">No bookings yet. <Link to="/book">Book your first helper ›</Link></p>
+      {!rows.length ? <p className="muted">No bookings yet. <Link to="/book">{hiring() ? 'Tell me when booking opens ›' : 'Book your first helper ›'}</Link></p>
         : !list.length ? <p className="muted">No {show[1].toLowerCase()} bookings.</p>
           : <div className="ac-list">{list.map((t) => <BookingRow key={t.task_id} t={t} full />)}</div>}
       {rows.length >= MAX && <p className="small muted">These are your latest {MAX} bookings.</p>}

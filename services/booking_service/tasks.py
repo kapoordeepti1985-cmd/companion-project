@@ -63,6 +63,7 @@ SETTLE_AGAIN_MINUTES = 2   # a payment or refund that failed is tried again afte
 MIN_PRICE, MAX_PRICE = 1_000, 10_000_000   # what a service can cost: ₹10 to ₹1,00,000
 TOP_MIN_RATINGS = 3   # ratings needed to be shown as top rated, so one friend's 5 stars isn't enough
 MAX_DIRECT_OPEN = 5   # bookings a customer can have waiting or upcoming when nothing is paid in advance
+MAX_REGIONS = 10       # other areas a helper can work in, next to their own
 SUGGESTIONS_PER_HOUR = 5   # services not in our list that one helper can name
 MAX_PEOPLE = 10       # people a customer can book for
 LATE_MINUTES = 30     # after the start time without a start code: ask both sides what happened
@@ -160,7 +161,7 @@ def service_catalogue():
     features.require("service_catalogue")
     order, off = _layout()
     return {"categories": {c: CATEGORIES[c] for c in order if c not in off}, "services": [_service_out(r) for r in _services()],
-            "online_payment": features.on("online_payment"), "cancel_free_hours": settings.cancel_full_refund_hours, "late_refund_percent": settings.late_cancel_refund_percent, "accept_hours": settings.booking_accept_hours,
+            "online_payment": features.on("online_payment"), "fee_percent": margin_percent(), "cancel_free_hours": settings.cancel_full_refund_hours, "late_refund_percent": settings.late_cancel_refund_percent, "accept_hours": settings.booking_accept_hours,
             "lead_hours": settings.booking_lead_hours, "max_days_ahead": settings.booking_max_days_ahead}
 
 
@@ -1014,6 +1015,7 @@ class HelperIn(BaseModel):
     other_service: str | None = Field(None, max_length=80)   # "Other": a service that isn't in our list; "" = none, None = leave it
     prices: dict[str, int] | None = None   # {service: paise}, their own prices; None = leave them as they are
     pincode: str = Field(pattern=r"^\d{6}$")
+    work_pincodes: list[str] | None = Field(None, max_length=MAX_REGIONS)   # other areas they can work in; None = leave them
     college: str = Field("", max_length=120)
     about: str = Field("", max_length=600)
 
@@ -1030,7 +1032,7 @@ def my_helper_profile(user: CurrentUser = Depends(_helper_app)):
     from . import browse
     prof = _names([user.user_id]).get(str(user.user_id), {})
     items, own = _services(), _prices(user.user_id)
-    return {"photo_state": browse.photo_state(h) if h else "none", "profile": jsonable(h) if h else None, "trust": _trust(h, prof),
+    return {"photo_state": browse.photo_state(h) if h else "none", "profile": jsonable(h) if h else None, "regions": _regions(h), "trust": _trust(h, prof),
             "selfie_verified": bool(prof.get("is_verified")), "services": [_service_out(r) for r in items],
             "prices": {r["slug"]: _price_of(r, own) for r in items},   # what a customer who picks them pays today
             "margin_percent": margin_percent() if features.on("online_payment") else 0,   # what is taken today
@@ -1069,6 +1071,11 @@ def save_helper_profile(body: HelperIn, user: CurrentUser = Depends(_helper_app)
         s.insert("contact_rate", {"sender": sender, "created_at": now()}, ttl=86400)
     vals = {"skills": skills, "other_service": other or None, "pincode": body.pincode, "city": pin.get("district") or pin.get("city"), "state": pin["state"],
             "college": body.college.strip() or None, "about": mask_contacts(body.about)[0] or None}
+    if body.work_pincodes is not None:
+        wrong = [p for p in body.work_pincodes if not pincodes.lookup(p)]
+        if wrong:
+            raise HTTPException(400, f"We couldn't find the pincode {wrong[0][:12]}")
+        vals["work_pincodes"] = set(body.work_pincodes) - {body.pincode}
     if h:
         s.update("helper_profiles", {"user_id": user.user_id}, vals)
     else:
@@ -1088,9 +1095,24 @@ def save_helper_profile(body: HelperIn, user: CurrentUser = Depends(_helper_app)
     return my_helper_profile(user)
 
 
+def _regions(h: dict | None) -> list[dict]:
+    """Where a helper can work: around their own pincode first, then the other areas they added."""
+    h = h or {}
+    pins = [h["pincode"]] if h.get("pincode") else []
+    return [{"pincode": p, "district": pin["district"], "state": pin["state"]}
+            for p in pins + sorted(h.get("work_pincodes") or ()) if (pin := pincodes.lookup(p))]
+
+
 def _near(h: dict, t: dict) -> bool:
-    """Same district, or the same first three digits of the pincode (the same sorting district). On a test website the test helper goes anywhere."""
-    return test_site.on() or (bool(h.get("pincode")) and (t["pincode"][:3] == h["pincode"][:3] or (t.get("city") and t["city"] == h.get("city"))))
+    """In one of the helper's areas: the same district, or the same first three digits of the pincode (the same sorting
+    district). On a test website the test helper goes anywhere."""
+    if test_site.on():
+        return True
+    if not h.get("pincode"):
+        return False
+    if any(t["pincode"][:3] == p[:3] for p in (h["pincode"], *(h.get("work_pincodes") or ()))):
+        return True
+    return bool(t.get("city")) and (t["city"] == h.get("city") or any(t["city"] == r["district"] for r in _regions(h)[1:]))
 
 
 def _said_no(user: CurrentUser | None, slug: str) -> set:
@@ -1850,7 +1872,7 @@ def admin_helpers(status: str = "pending", admin: CurrentUser = Depends(require_
     for h in rows:
         p = names.get(str(h["user_id"])) or {}
         out.append({**jsonable(h), "name": p.get("display_name"), "selfie_verified": bool(p.get("is_verified")),
-                    "trust": _trust(h, p), "photo_state": browse.photo_state(h), "checks": checks.listing(h["user_id"], notes=True), "checks_missing": checks.missing(h["user_id"]),
+                    "trust": _trust(h, p), "regions": _regions(h), "photo_state": browse.photo_state(h), "checks": checks.listing(h["user_id"], notes=True), "checks_missing": checks.missing(h["user_id"]),
                     "kyc": (states.get(h["user_id"]) or kyc.state(h["user_id"])) if ask else None})
     out.sort(key=lambda r: r.get("applied_at") or "", reverse=True)
     return out

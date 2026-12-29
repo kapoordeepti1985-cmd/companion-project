@@ -665,7 +665,7 @@ def _send_account_job(p: dict):
 
 
 CONTACT_TOPICS = {"general": "General question", "safety": "Safety", "account": "Account", "payments": "Payments",
-                  "companions": "Becoming a companion", "press": "Press", "quote": "Staff quote (business)",
+                  "companions": "Becoming a companion", "press": "Press", "booking": "Wants to book a helper", "quote": "Staff quote (business)",
                   "callback": "Call-back (parent care)", "new_service": "New service to add"}
 REPLY_TO_RE = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
 

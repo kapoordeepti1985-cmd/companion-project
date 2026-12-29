@@ -1,5 +1,5 @@
 import Saved from './Saved.jsx'
-import { brandSettings, payOnline, testSite } from '@shared/brand.js'
+import { brandSettings, hiring, payOnline, testSite } from '@shared/brand.js'
 import { useEffect } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AfterSignIn, AuthProvider, SignIn, useAuth } from '@shared/auth.jsx'
@@ -26,6 +26,9 @@ import SiteLayout from '@shared/site/Layout.jsx'
 import { get, post } from '@shared/api.js'
 import { Err, useAction, useLoad } from '@shared/ui.jsx'
 import { BecomeHelper, ForBusiness, HelperHome, OurServices } from './helpers/HelperSite.jsx'
+import { HiringHome, HiringServices } from './helpers/Hiring.jsx'
+import { hiringPages, JOIN } from './helpers/hiring.js'
+import { AreasTab } from './helpers/AdminAreas.jsx'
 import BrowseHelpers from './helpers/Browse.jsx'
 import { BookPopupProvider, OpenBooking } from './helpers/BookPopup.jsx'
 import { TaskDetail } from './helpers/Customer.jsx'
@@ -73,6 +76,25 @@ const helperSite = () => ({
   pricing: isOn('companion_pages') ? site.pricing : null,
   places: isOn('companion_pages') ? site.places : null,
 })
+// ...while we are only hiring helpers (Admin → Helpers by area): every page speaks to helpers, and nothing can be booked
+const hiringSite = () => ({
+  ...helperSite(),
+  about: { ...hiringPages.about, team: site.about.team },
+  contact: { ...site.contact, ...hiringPages.contact, email: contactEmail() },
+  safetyPage: hiringPages.safetyPage,
+  navMenus: null,
+  registerLabel: 'Join as a helper',
+  registerIcon: null,
+  workLink: null,
+  tagline: 'Work near your home',
+  home: { ...site.home, safety: hiringPages.about.values, ctas: [[JOIN, 'Join as a helper']] },
+  nav: [['/', 'Home'], ['/our-services', 'Work and prices'], ['/#how', 'How to join'], ['/#faq', 'Questions'], ['/about', 'About'], ['/contact', 'Contact us']],
+  footerTagline: 'Work near your home. Choose your own services, prices and regions.',
+  footerBand: ['Become a helper', 'Choose your own work. Joining is free.', JOIN, 'Join as a helper'],
+  footerServices: 'Work you can do',
+  footerCompany: [['/about', 'About us'], ['/staying-safe', 'Staying safe'], ['/#faq', 'Questions']],
+  footerWork: [['/become-a-helper', 'Become a helper'], ['/#how', 'How to join'], ['/#needs', 'What you need'], ['/signin?role=companion', 'Helper sign-in']],
+})
 // the header and footer of the parent-care website (Design "care")
 const careSite = () => ({
   ...helperSite(),
@@ -102,7 +124,8 @@ const companionSite = () => ({
   pricing: isOn('companion_pages') ? site.pricing : null,
   places: isOn('companion_pages') ? site.places : null,
 })
-const webSite = () => (layout() === 'care' ? careSite() : marketplace() ? helperSite() : companionSite())
+const isHiring = () => hiring() && marketplace()
+const webSite = () => (isHiring() ? hiringSite() : layout() === 'care' ? careSite() : marketplace() ? helperSite() : companionSite())
 
 export default function App() {
   return <AuthProvider><BrowserRouter>{testSite() && <TestSiteBar />}<Site /></BrowserRouter></AuthProvider>
@@ -137,12 +160,12 @@ function Site() {
     <Routes>
       {siteRoutes(w)}
       {marketplace() && [
-        <Route key="svc" path="/our-services" element={page(OurServices)} />,
-        ...(feature('helper_browse') ? [<Route key="browse" path="/browse-helpers" element={page(BrowseHelpers)} />] : []),
-        <Route key="biz" path="/for-business" element={page(ForBusiness)} />,
+        <Route key="svc" path="/our-services" element={page(isHiring() ? HiringServices : OurServices)} />,
+        ...(feature('helper_browse') && !isHiring() ? [<Route key="browse" path="/browse-helpers" element={page(BrowseHelpers)} />] : []),
+        ...(isHiring() ? [] : [<Route key="biz" path="/for-business" element={page(ForBusiness)} />]),
         <Route key="join" path="/become-a-helper" element={page(BecomeHelper)} />,
       ]}
-      {layout() === 'care' && <Route path="/care-plans" element={page(CarePlansPage)} />}
+      {layout() === 'care' && !isHiring() && <Route path="/care-plans" element={page(CarePlansPage)} />}
       {feature('ai_saathi') && <Route path="/saathi-chat" element={<SiteLayout site={w}><AiList site={w} /></SiteLayout>} />}
       <Route path="*" element={<Gate />} />
     </Routes>
@@ -156,12 +179,13 @@ function Gate() {
   if (!user) {
     return (
       <Routes>
-        <Route path="/" element={layout() === 'care' ? <CareHome site={careSite()} /> : marketplace() ? <HelperHome site={helperSite()} /> : <HomePage site={companionSite()} />} />
+        <Route path="/" element={isHiring() ? <HiringHome site={hiringSite()} /> : layout() === 'care' ? <CareHome site={careSite()} /> : marketplace() ? <HelperHome site={helperSite()} /> : <HomePage site={companionSite()} />} />
         {marketplace() && ['/book', '/book/:slug'].map((p) => <Route key={p} path={p} element={<OpenPopup />} />)}
         {marketplace() && ['/family/join/:code', '/family', '/regular-visits'].map((p) => <Route key={p} path={p} element={<InviteSignIn />} />)}
         {feature('ai_saathi') && <Route path="/saathi-chat/:id" element={<AiSignIn />} />}
         <Route path="/signin" element={marketplace()
-          ? <SignIn title={site.brand} tagline="Verified local helpers for errands, elders, pets, events, tech, and staff for your business."
+          ? isHiring() ? <SignIn title={site.brand} tagline="Join as a helper, or sign in. Use your email: we send you a code." roles={[['companion', 'Work as a helper']]} />
+          : <SignIn title={site.brand} tagline="Verified local helpers for errands, elders, pets, events, tech, and staff for your business."
             roles={[['seeker', 'Book a helper'], ['companion', 'Work as a helper']]} />
           : <SignIn title={site.brand} tagline="Book a verified companion for coffee, a walk, an event or a city tour. Platonic company only, always in public."
             roles={[['seeker', 'Book companions'], ['companion', 'Earn as a companion']]} />} />
@@ -199,7 +223,11 @@ function Gate() {
 }
 
 // A signed-in customer's menu. On a phone the first five are the bar at the bottom; the dashboard links to the rest.
-const customerLinks = (user) => [
+const customerLinks = (user) => (isHiring() ? [
+  ['/', 'Dashboard', 'house'], ...(feature('helper_signup') ? [['/helper-profile', 'Work with us', 'briefcase']] : []), ['/my-tasks', 'My bookings', 'calendar-days'],
+  ['/payments', 'Payments', 'receipt-indian-rupee'], ['/profile', 'My profile', 'user'], ['/ratings', 'Ratings', 'star'], ['/chats', 'Chats', 'message-circle'],
+  ['/contact', 'Support', 'headset'], ...(user.admin ? [['/admin', 'Admin', 'shield-check']] : []),
+] : [
   ['/', 'Dashboard', 'house'], ['/my-tasks', 'My bookings', 'calendar-days'], ['/payments', 'Payments', 'receipt-indian-rupee'],
   ['/ratings', 'Ratings', 'star'], ['/profile', 'My profile', 'user'], ['/chats', 'Chats', 'message-circle'],
   ...(feature('helper_browse') ? [['/browse-helpers', 'Browse helpers', 'users']] : []),
@@ -207,7 +235,7 @@ const customerLinks = (user) => [
   ...(feature('helper_signup') ? [['/helper-profile', 'Work with us', 'briefcase']] : []),
   ['/contact', 'Support', 'headset'],
   ...(user.admin ? [['/admin', 'Admin', 'shield-check']] : []),
-]
+])
 
 // The signed-in app when the helper marketplace is on. The old companion pages stay in the code and come back
 // when their switches are on in Admin → Features.
@@ -257,7 +285,7 @@ function MarketplaceApp({ user, isHelper }) {
 function withHelperAdmin(g) {
   return {
     ...g,
-    people: [['helpers', 'Helper approvals', HelpersTab, '/admin/helpers?status=pending'], ...(g.people || [])],
+    people: [['helpers', 'Helper approvals', HelpersTab, '/admin/helpers?status=pending'], ['areas', 'Helpers by area', AreasTab], ...(g.people || [])],
     money: [['tasks', 'Helper tasks', TasksTab, '/admin/tasks?status=attention'], ...(g.money || [])],
     settings: [['sites', 'Websites', SitesTab], ['features', 'Features', FeaturesTab], ['services', 'Services & prices', ServicesTab], ...(g.settings || [])],
   }

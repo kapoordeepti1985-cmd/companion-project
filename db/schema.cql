@@ -1180,6 +1180,7 @@ CREATE TABLE IF NOT EXISTS helper_profiles (       -- a person who does tasks (r
   pincode         text,
   city            text,
   state           text,
+  work_pincodes   set<text>, -- other areas they can work in, next to the one around their own pincode
   college         text,      -- students: college and course; others blank
   about           text,
   other_service   text,      -- a service they can do that isn't in our list, in their own words; an admin adds it or not

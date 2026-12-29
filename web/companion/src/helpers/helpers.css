@@ -408,3 +408,29 @@ label > .small { font-weight: 400; }
   .ft-end nav { margin-left: 0; width: 100%; order: -1; }
   .ft-end .text-size { margin-left: auto; }
 }
+
+/* the website while we are only hiring helpers (Hiring.jsx), a helper's regions, Admin → Helpers by area */
+.hr-go { margin: 1.6rem 0 0; text-align: center; }
+.hr-needs { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; max-width: 60rem; margin: 0 auto; padding: 0; }
+.hr-needs li { display: flex; gap: .8rem; padding: 1rem 1.2rem; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
+.hr-needs .ic { flex: none; width: 1.6rem; height: 1.6rem; color: var(--brand); }
+.hr-needs b { color: var(--navy); }
+.hr-needs p { margin: .2rem 0 0; color: var(--muted); }
+.hr-contact { display: grid; gap: .9rem; justify-items: center; text-align: center; }
+.hr-contact p { margin: 0; }
+.hr-contact > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .8rem 1.6rem; }
+.hr-contact > div > a:not(.lp-btn) { padding: .5rem 0; font-weight: 700; }
+.hr-contact small { color: var(--muted); font-size: .95rem; }
+.hr-price b { color: var(--navy); font-size: 1.35rem; }
+.hr-price span { display: block; }
+.hr-other { justify-content: center; border: 2px dashed color-mix(in srgb, var(--brand) 45%, var(--bg)); box-shadow: none; }
+.hr-other .os-in { flex: 0 1 auto; }
+@media (max-width: 700px) { .hr-needs { grid-template-columns: 1fr; } }
+.tk-regions { min-width: 0; margin: 1.2rem 0 .4rem; padding: 0; border: 0; }
+.tk-regions legend { padding: 0; margin-bottom: .5rem; font-weight: 700; }
+.tk-regions ul { list-style: none; display: grid; gap: .4rem; margin: 0; padding: 0; }
+.tk-regions li { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .5rem; padding: .3rem .4rem .3rem .9rem; border: 1px solid var(--line); border-radius: 12px; }
+.tk-regions li button { display: grid; place-items: center; width: 40px; height: 40px; min-height: 0; margin-left: auto; padding: 0; }
+.ar-table td { vertical-align: top; }
+.ar-svc { display: inline-block; margin: 0 .3rem .3rem 0; padding: .1rem .55rem; border: 1px solid var(--line); border-radius: 999px; }
+.ar-svc.enough { border-color: var(--ok); }

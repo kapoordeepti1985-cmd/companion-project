@@ -1864,6 +1864,7 @@ CREATE TABLE IF NOT EXISTS helper_profiles (
   pincode text,
   city text,
   state text,
+  work_pincodes text[],
   college text,
   about text,
   other_service text,
@@ -1888,6 +1889,7 @@ ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS badges text[];
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS pincode text;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS city text;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS state text;
+ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS work_pincodes text[];
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS college text;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS about text;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS other_service text;

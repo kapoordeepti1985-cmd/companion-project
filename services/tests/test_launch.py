@@ -13,6 +13,7 @@ from tests.test_tasks import _admin, _helper
 pytestmark = pytest.mark.default_features
 
 KOCHI = {"state": "Kerala", "district": "Ernakulam"}
+MYSURU = {"state": "Karnataka", "district": "Mysuru"}   # another one, so that the numbers of these tests don't mix
 PIN, ELSEWHERE = "682001", "110001"
 
 
@@ -123,3 +124,25 @@ def test_people_and_helpers_are_told_when_booking_opens(clients, hiring, sent): 
 
 def _kinds(sent, who):   # noqa: F811
     return [x[1] for x in sent if str(x[0]) == who["user"]["user_id"]]
+
+
+def test_a_helper_works_in_every_region_they_choose(clients, hiring):
+    b, a = clients["booking_service"], _admin(clients)
+    h = _helper(clients, "la-two@test.in", ["dog_walk", "tech_setup"], a)
+    base = {"skills": ["tech_setup"], "pincode": "201301"}
+    put = lambda **k: b.put("/helpers/me", headers=H(h), json={**base, **k})   # noqa: E731
+    assert put(work_pincodes=["999999"]).status_code == 400 and put(work_pincodes=["570001"] * 11).status_code == 422
+    r = put(work_pincodes=["570002", "570001", "201301", "570001"])
+    assert r.status_code == 200, r.text
+    assert [x["pincode"] for x in r.json()["regions"]] == ["201301", "570001", "570002"] and r.json()["regions"][1]["district"] == "Mysuru"
+    assert len(put().json()["regions"]) == 3   # an older page doesn't send them: kept
+    d = _district(b.get("/admin/service-area/districts", headers=H(a)).json(), MYSURU)
+    assert d["ready"] == 1 and [p["pincode"] for p in d["pincodes"]] == ["570001", "570002"]   # one helper, once
+    row = next(x for x in b.get("/admin/helpers?status=approved", headers=H(a)).json() if x["user_id"] == h["user"]["user_id"])
+    assert len(row["regions"]) == 3
+
+    b.put("/admin/service-area/launch", headers=H(a), json={"open": True, "districts": [MYSURU]})
+    near = lambda pin: b.get(f"/helpers/for/tech_setup?pincode={pin}").json()   # noqa: E731
+    assert h["user"]["user_id"] in [x["helper_id"] for x in near("571101")]   # the same district, other digits
+    assert put(work_pincodes=[]).json()["regions"] == [{"pincode": "201301", "district": "Gautam Buddha Nagar", "state": "Uttar Pradesh"}]
+    assert h["user"]["user_id"] not in [x["helper_id"] for x in near("570001")]

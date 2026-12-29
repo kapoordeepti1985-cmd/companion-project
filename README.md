@@ -115,6 +115,16 @@ python ../scripts/smoke_e2e.py              # see below
 
 `smoke_e2e.py` signs up test people and runs both apps' main flows through the dev servers. Run it on a fresh local database with `PAYMENT_PROVIDER=mock` and `ADMIN_EMAILS=admin@example.com`, with all services and both dev servers running.
 
+## Hiring helpers first, then opening booking by area
+
+The main website starts with **hiring helpers only** (`features.HIRING`): every page speaks to helpers
+(`web/companion/src/helpers/Hiring.jsx`, words in `hiring.js`) and the API refuses every new booking. The customer pages are
+hidden, not deleted. **Admin → Helpers by area** (`services/booking_service/launch.py`) shows the approved helpers of each
+district and service, and opens booking in the districts you tick: their pincodes become "Where we work", the customer
+website comes back, and the people and helpers there are told by email. The same page closes booking again. Added websites
+and test websites start without hiring. A helper gets requests around the home pincode and in up to 10 other areas
+(`helper_profiles.work_pincodes`). The customer website as it was before: branch `backup-customer-website-2026-12-29`.
+
 ## Admin → Growth
 
 `services/profile_service/growth.py` counts visitors, new customers and helpers, bookings and people served from the real

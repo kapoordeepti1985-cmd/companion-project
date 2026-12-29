@@ -6,6 +6,7 @@ import { applyBrand } from '@shared/brand.js'
 import { applyTheme } from '@shared/theme.js'
 import { site } from './site.js'
 import { helperHome, helperPages } from './helpers/content.js'
+import { hiringHome, hiringPages, hiringSlides } from './helpers/hiring.js'
 import App from './App.jsx'
 import ErrorBoundary from '@shared/ErrorBoundary.jsx'
 import { watchErrors } from '@shared/errors.js'
@@ -15,7 +16,7 @@ setApp('companion')
 startApp()   // inside the Android and iPhone app only
 watchErrors()   // crashes in the browser go to Admin → Error log
 // Brand name and contact details are set in Admin → Website settings.
-Promise.all([applyBrand('companion', site, helperHome, helperPages), applyTheme(), initAuth()]).finally(() => {
+Promise.all([applyBrand('companion', site, helperHome, helperPages, hiringHome, hiringPages, hiringSlides), applyTheme(), initAuth()]).finally(() => {
   createRoot(document.getElementById('root')).render(<StrictMode><ErrorBoundary><App /></ErrorBoundary></StrictMode>)
 })
 

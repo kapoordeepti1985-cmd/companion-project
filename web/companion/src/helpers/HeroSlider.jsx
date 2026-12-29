@@ -9,10 +9,11 @@ import { Icon, CATEGORY_ICONS, SERVICE_ICONS } from './icons.jsx'
 const SECONDS = 4   // how long a slide stays
 const img = ({ photo, zoom }, w) => `${photoUrl(photo, w, zoom && Math.round(w / 1.5))}${zoom ? `&crop=focalpoint&fp-x=${zoom[0]}&fp-y=${zoom[1]}&fp-z=${zoom[2]}` : ''}`
 
-export default function HeroSlider({ catalogue, points }) {
+export default function HeroSlider({ catalogue, points, slides: words = heroSlides, label = 'What Saathi helps with',
+  toKind = (key) => (key ? `/book?kind=${key}` : '/book'), toService = (s) => `/book/${s.slug}` }) {
   const all = catalogue?.services || []
   const order = Object.keys(catalogue?.categories || {})
-  const [first, ...kinds] = heroSlides
+  const [first, ...kinds] = words
   // a kind of service with everything switched off in Admin has no slide
   const slides = [first, ...kinds.map((s) => ({ ...s, services: all.filter((x) => x.category === s.key).slice(0, 4) }))
     .filter((s) => s.services.length).sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))]
@@ -44,7 +45,7 @@ export default function HeroSlider({ catalogue, points }) {
   }
 
   return (
-    <section className="hs" aria-roledescription="carousel" aria-label="What Saathi helps with"
+    <section className="hs" aria-roledescription="carousel" aria-label={label}
       onMouseOver={(e) => setResting(!!e.target.closest('.hs-slide a'))} onMouseLeave={() => setResting(false)}
       onFocus={(e) => { if (e.target.matches(':focus-visible')) setResting(true) }}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setResting(false) }}
@@ -65,10 +66,10 @@ export default function HeroSlider({ catalogue, points }) {
                 <p className="hs-text">{s.text}</p>
                 <ul className={s.services ? 'hs-points hs-svcs' : 'hs-points'}>
                   {s.services
-                    ? s.services.map((x) => <li key={x.slug}><Link to={`/book/${x.slug}`}>{SERVICE_ICONS[x.slug] || CATEGORY_ICONS[s.key]}<span>{x.name.replace(/\s*\(.*\)$/, '')}</span></Link></li>)
+                    ? s.services.map((x) => <li key={x.slug}><Link to={toService(x)}>{SERVICE_ICONS[x.slug] || CATEGORY_ICONS[s.key]}<span>{x.name.replace(/\s*\(.*\)$/, '')}</span></Link></li>)
                     : points.map(([icon, text]) => <li key={text}><span><Icon name={icon} /><span>{text}</span></span></li>)}
                 </ul>
-                <Link to={s.services ? `/book?kind=${s.key}` : '/book'} className="hs-go">{s.cta} <span aria-hidden="true">→</span></Link>
+                <Link to={toKind(s.services && s.key)} className="hs-go">{s.cta} <span aria-hidden="true">→</span></Link>
               </div>
             </div>
           )

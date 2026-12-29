@@ -26,6 +26,15 @@ def _place(pincode: str | None) -> tuple[str, str] | None:
     return (pin["state"], pin["district"]) if pin and pin["district"] else None
 
 
+def _pins_by_place(h: dict) -> dict:
+    """{(state, district): the pincodes there}, for every area a helper can work in."""
+    out: dict = {}
+    for r in T._regions(h):
+        if place := _place(r["pincode"]):
+            out.setdefault(place, []).append(r["pincode"])
+    return out
+
+
 def _active(user_id) -> bool:
     return (get_store().get("users", {"user_id": user_id}) or {}).get("status") == "active"
 
@@ -46,18 +55,18 @@ def _districts() -> dict:
             names.update(T._names([h["user_id"] for h in helpers[n:n + 200]]))
         helpers = [h for h in helpers if not (names.get(str(h["user_id"])) or {}).get("is_fake")]
     for h in helpers:
-        d = at(h.get("pincode"))
-        if not d:
-            continue
-        if h["status"] == "pending":
-            d["waiting"] += 1
-            continue
-        d["approved"] += 1
-        d["pincodes"][h["pincode"]] = d["pincodes"].get(h["pincode"], 0) + 1
         does = [i["slug"] for i in items if T._can_do(h, i)]
-        d["ready"] += bool(does)
-        for slug in does:
-            d["services"][slug] = d["services"].get(slug, 0) + 1
+        for pins in _pins_by_place(h).values():   # a helper counts in every district they can work in
+            d = at(pins[0])
+            if h["status"] == "pending":
+                d["waiting"] += 1
+                continue
+            d["approved"] += 1
+            d["ready"] += bool(does)
+            for p in pins:
+                d["pincodes"][p] = d["pincodes"].get(p, 0) + 1
+            for slug in does:
+                d["services"][slug] = d["services"].get(slug, 0) + 1
     for r in get_store().scan("area_requests", limit=20000):
         if d := at(r["pincode"]):
             d["people"] += 1
@@ -87,9 +96,9 @@ def districts(admin: CurrentUser = Depends(require_admin)):
 def _tell_helpers(places: set) -> None:
     """The approved helpers of districts where booking just opened."""
     for h in get_store().scan("helper_profiles", limit=20000):
-        place = _place(h.get("pincode"))
-        if place in places and h["status"] == "approved" and _active(h["user_id"]):
-            T._notify(h["user_id"], "helper_area_open", {"district": place[1]})
+        mine = sorted(di for st, di in places & set(_pins_by_place(h)))
+        if mine and h["status"] == "approved" and _active(h["user_id"]):
+            T._notify(h["user_id"], "helper_area_open", {"district": " and ".join(mine)})
 
 
 class District(BaseModel):
