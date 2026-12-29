@@ -52,7 +52,7 @@ export const helperHome = {
   sub: 'Errands, company for your parents, pets, parties, tech setup and staff for your business. Book and pay in a minute. Your helper gets the money only after the job is done.',
   steps: [
     ['Choose the service', 'Tap what you need. You see the price before you book.'],
-    ['Confirm and pay', 'Give the time and address. We pick the best rated helper near you, and hold your money until the job is done.'],
+    ['Confirm and pay', 'Give the time and address. We ask all suitable helpers near you, and hold your money until the job is done.'],
     ['Your helper comes', 'Read out your start code when they arrive. When you are happy, give them your happy code.'],
   ],
   // Only what is true today. Not here, though they were in the picture this page follows: 24/7 support, 100% verified, highly rated helpers.
@@ -63,8 +63,8 @@ export const helperHome = {
   faq: [
     ['Who are the helpers?', 'College students and local people who passed our checks: a selfie check, ID and college details, and a call with our team. Care tasks (elders, children, pets) need an extra clearance.'],
     ['How do I pay?', 'On the website when you book, by UPI, card or net banking through Razorpay. We hold the money. When the helper finishes, you get a happy code by email. They are paid only when you give them that code.'],
-    ['Who sets the price?', 'Each helper sets their own price, within limits set by Saathi. You see it when you have chosen the service and the helper, before you confirm. Once you\'ve booked, it doesn\'t change.'],
-    ['What if the helper can\'t do it?', 'They have 24 hours to accept, or less if the job starts sooner. If they decline, don\'t answer or can\'t come, the full amount comes back to your wallet and you can pick someone else.'],
+    ['Who sets the price?', 'Every service has a standard price. If you pick a certain helper in Browse Helpers, you pay that helper\'s own price, within limits set by Saathi. You always see the price before you confirm. Once you\'ve booked, it doesn\'t change.'],
+    ['What if the helper can\'t do it?', 'If a helper who accepted can\'t come, we ask the others near you again. If nobody accepts in time, we tell you and the full amount comes back to your wallet. How long we look depends on the start: 30 minutes for today, 2 hours for tomorrow, up to 24 hours for later.'],
     ['Can I cancel?', 'Yes. It\'s free until 24 hours before the start, or any time before the helper accepts. After that, half comes back to you and the helper gets a share for keeping the time free.'],
     ['Is my address safe?', 'Helpers see only your area until they accept. After that they see your address and phone number, so they can find you and call on the day.'],
     ['How do helpers get paid?', 'Their share (the price minus our platform fee) shows in their wallet as soon as they accept, but locked. When the job is done and they enter the customer\'s happy code, it unlocks and they can withdraw it to their bank account.'],
@@ -73,14 +73,14 @@ export const helperHome = {
   direct: {
     sub: 'Errands, company for your parents, pets, parties, tech setup and staff for your business. Book in a minute and pay the helper after the job is done.',
     steps: {
-      1: ['Confirm your booking', 'Give the time and address. We pick the best rated helper near you. Nothing to pay now.'],
+      1: ['Confirm your booking', 'Give the time and address. We ask all suitable helpers near you; the first to accept comes. Nothing to pay now.'],
       2: ['Your helper comes', 'Read out your start code when they arrive. Pay by UPI or cash when the job is done.'],
     },
     points: { 3: ['wallet', 'Pay after the job'] },
     band: { 1: ['wallet', 'Pay only after the job'] },
     faq: {
       1: ['How do I pay?', 'You pay nothing when you book. After the job, pay the helper directly by UPI or cash: the amount shown on your booking, nothing more.'],
-      3: ['What if the helper can\'t do it?', 'They have 24 hours to accept, or less if the job starts sooner. If they decline, don\'t answer or can\'t come, you pay nothing and can pick someone else.'],
+      3: ['What if the helper can\'t do it?', 'If a helper who accepted can\'t come, we ask the others near you again. If nobody accepts in time, we tell you and you pay nothing. How long we look depends on the start: 30 minutes for today, 2 hours for tomorrow, up to 24 hours for later.'],
       4: ['Can I cancel?', 'Yes, free of charge, any time before the helper starts. Please cancel as early as you can so they can plan their day.'],
       6: ['How do helpers get paid?', 'The customer pays them directly after the job, by UPI or cash.'],
       7: ['Something went wrong. What now?', 'Use "Report a problem" on the booking. Our team calls you and the helper and sorts it out.'],
@@ -147,7 +147,7 @@ export const becomeHelper = {
     ['Choose your services', 'Tick the work you want to do. Set your price for each service and see our fee and what you earn. You can change your prices any time. Then add your pincode and take a selfie check.'],
     ['Add your ID and bank details', 'Your Aadhaar (first 8 digits covered), PAN card and a bank account, all in the same name, so we can check who you are and pay you.'],
     ['A short call with our team', 'We check your details and explain how tasks and safety work. Then you\'re approved.'],
-    ['Accept requests near you', 'Customers pick you by your rating and price. Accept, start with the customer\'s code, finish with a short report.'],
+    ['Accept requests near you', 'You get requests from customers near you, and the first helper to accept gets the job. Customers can also pick you in Browse Helpers. Accept, start with the customer\'s code, finish with a short report.'],
   ],
   pay: 'Joining is free and there is no plan to buy. We take a small platform fee only when you complete a job. The customer pays when booking, and your share is locked in your wallet until you finish and enter their happy code. Then you withdraw it to your bank account whenever you like.',
   direct: { pay: 'Joining is free and there is no plan to buy. You set your own price for each service within our limits, and the customer pays you directly after the job, by UPI or cash. Our platform fee starts when customers pay on the website; until then you keep the full price.' },

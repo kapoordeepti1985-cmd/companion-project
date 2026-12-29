@@ -194,6 +194,23 @@ class PostgresStore(BaseStore):
         with self.pool.connection() as c, c.transaction():
             return self._upsert(c, td, row, ttl, do_nothing=if_not_exists)
 
+    def insert_if_room(self, table, row, most: int, not_counting: dict) -> bool:
+        """Adds the row only while its partition holds fewer than `most` rows, leaving out those that match
+        `not_counting`. Two at the same moment are handled one after the other, so exactly `most` get in."""
+        td = self.t(table)
+        self._check_cols(td, row)
+        where, params = self._key_where(td, row, td.partition)
+        lock = f"{self.schema_name}:{table}:{params}"
+        for col, v in not_counting.items():
+            where.append(sql.SQL("{} IS DISTINCT FROM %s").format(self._id(col)))
+            params.append(self._to_db(td, col, v))
+        q = sql.SQL("SELECT count(*) AS n FROM {} WHERE {} AND {}").format(self._id(td.name), sql.SQL(" AND ").join(where), self._ALIVE)
+        with self.pool.connection() as c, c.transaction():
+            c.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (lock,))
+            if self._exec(c, q, params).fetchone()["n"] >= most:
+                return False
+            return self._upsert(c, td, row, None, do_nothing=True)
+
     def insert_all_if_not_exists(self, table, rows) -> bool:
         td = self.t(table)
         if not rows:

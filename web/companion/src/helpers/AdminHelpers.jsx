@@ -321,7 +321,7 @@ export function TasksTab() {
   return (
     <div className="stack">
       <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 240 }}>
-        <option value="live">Live (open to done)</option><option value="attention">Needs attention (late or a problem)</option><option value="disputed">Problem reported</option><option value="completed">Completed</option>
+        <option value="live">Live (open to done)</option><option value="attention">Needs attention (late, no answer or a problem)</option><option value="disputed">Problem reported</option><option value="completed">Completed</option>
         <option value="cancelled">Cancelled</option><option value="expired">No helper</option><option value="all">All</option>
       </select>
       {err && <Err>{err}</Err>}
@@ -333,7 +333,7 @@ export function TasksTab() {
               <td className="small">{when(t.starts_at)}</td>
               <td className="small">{t.customer_name}{t.company_name && <div className="muted">{t.company_name}</div>}</td>
               <td className="small">{rupees(t.amount_paise)}<div className="muted">{t.pay_mode === 'direct' ? 'paid to the helper' : `margin ${rupees(t.fee_paise)} (${t.margin_percent}%)`}</div></td>
-              <td><Status s={t.status} />{t.behind && <div className="small warn">{{ late: 'Not started on time', overdue: 'Never finished', no_code: 'Finished, happy code missing' }[t.behind]}</div>}</td>
+              <td><Status s={t.status} />{t.behind && <div className="small warn">{{ no_answer: 'Nobody accepted yet: phone a helper', late: 'Not started on time', overdue: 'Never finished', no_code: 'Finished, happy code missing' }[t.behind]}</div>}</td>
               <td><button className="ghost small" onClick={() => setOpen(t)}>Open</button></td>
             </tr>
           ))}</tbody></table>
@@ -346,6 +346,7 @@ export function TasksTab() {
             <p style={{ margin: 0 }}>Customer: {open.customer_name}{open.customer_phone && <> · <a href={`tel:${open.customer_phone}`}>{phoneText(open.customer_phone)}</a></>}{open.customer_score?.ratings > 0 && ` · ⭐ ${open.customer_score.rating} from helpers (${open.customer_score.ratings})`}</p>
             {open.helpers.filter((h) => h.rated_customer).map((h) => <p key={h.helper_id} className="small muted" style={{ margin: 0 }}>{h.name} rated the customer {h.rated_customer} ★{h.rated_customer_note && `: “${h.rated_customer_note}”`}</p>)}
             {open.helpers.filter((h) => h.phone).map((h) => <p key={h.helper_id} style={{ margin: 0 }}>{h.name}: <a href={`tel:${h.phone}`}>{phoneText(h.phone)}</a></p>)}
+            {open.asked?.length > 0 && <div><b className="small">Asked, answer by {when(open.respond_by)}</b>{open.asked.map((h) => <p key={h.helper_id} style={{ margin: 0 }}>{h.name}{h.said_no ? ' (not free)' : h.phone && <>: <a href={`tel:${h.phone}`}>{phoneText(h.phone)}</a></>}</p>)}</div>}
             <Alerts list={open.alerts} />
             <VisitFor p={open.visit_for} />
             {open.helpers.map((h) => <Wellbeing key={h.helper_id} w={h.wellbeing} />)}

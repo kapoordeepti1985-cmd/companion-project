@@ -1225,7 +1225,9 @@ CREATE TABLE IF NOT EXISTS tasks (                 -- one booking: a household t
   pay_mode         text,      -- 'wallet' (held online) | 'direct' (the customer pays the helper after the job); blank = wallet
   visit_for        text,      -- encrypted JSON: who the helper visits, when it isn't the customer (copied from care_people)
   chosen_helper    uuid,      -- the helper the customer picked, at that helper's price; blank = any helper, standard price
-  respond_by       timestamp, -- the chosen helper must answer by then, or the money goes back
+  respond_by       timestamp, -- a helper must accept by then, or the money goes back (blank = until the start)
+  asked            set<uuid>, -- sent to every helper nearby: the helpers told about it so far
+  ask_next_at      timestamp, -- when the next group of helpers is told, if nobody has accepted
   cancel_reason    text,
   cancelled_by     uuid,
   refund_paise     bigint,

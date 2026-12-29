@@ -1935,6 +1935,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   visit_for text,
   chosen_helper uuid,
   respond_by timestamptz,
+  asked uuid[],
+  ask_next_at timestamptz,
   cancel_reason text,
   cancelled_by uuid,
   refund_paise bigint,
@@ -1981,6 +1983,8 @@ ALTER TABLE tasks ADD COLUMN IF NOT EXISTS pay_mode text;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS visit_for text;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS chosen_helper uuid;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS respond_by timestamptz;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS asked uuid[];
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS ask_next_at timestamptz;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS cancel_reason text;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS cancelled_by uuid;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS refund_paise bigint;

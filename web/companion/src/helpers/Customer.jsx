@@ -2,17 +2,19 @@
 // Online payment on (Admin → Features): the customer pays when booking, and the happy code they give the helper at the end
 // completes the job and pays the helper.
 // Off: nothing is paid when booking; the customer pays the helper directly after the job (task.pay_mode 'direct').
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { del, get, getAuth, post, put, setAuth } from '@shared/api.js'
 import { howLong, phoneText, rupees, when } from '@shared/format.js'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
-import { Alerts, Checks, Photos, SosButton, Wellbeing } from './Care.jsx'
+import * as ws from '@shared/ws.js'
+import { useBook } from './BookPopup.jsx'
+import { Alerts, Checks, partOn, Photos, SosButton, Wellbeing } from './Care.jsx'
 import './helpers.css'
 
 export const TASK_STATUS = {
-  open: 'Looking for a helper', assigned: 'Helper confirmed', in_progress: 'In progress', done: 'Finished: happy code needed',
-  completed: 'Completed', cancelled: 'Cancelled', expired: 'No helper was free', disputed: 'Problem reported',
+  open: 'Looking for a helper', assigned: 'Confirmed', in_progress: 'In progress', done: 'Finished: happy code needed',
+  completed: 'Completed', cancelled: 'Cancelled', expired: 'No helper accepted', disputed: 'Problem reported',
 }
 
 export function Status({ s, asked }) { return <span className={`tk-status ${s}`}>{asked && s === 'open' ? 'Waiting for the helper' : asked && s === 'expired' ? 'No answer in time' : TASK_STATUS[s] || s}</span> }
@@ -47,12 +49,55 @@ export function VisitFor({ p }) {
   )
 }
 
+// Opens the booking popup again with everything of this booking filled in; all helpers nearby are asked this time
+function AskAgain({ t, children }) {
+  const book = useBook()
+  const p = t.visit_for
+  const form = {
+    form: { day: t.day, start: t.start_time?.slice(0, 5), hours: t.hours || 0, ...Object.fromEntries(['details', 'address', 'area', 'landmark', 'pincode'].map((k) => [k, t[k] || ''])) },
+    ...(p && t.person_id ? { who: t.person_id, person: { name: '', relation: '', language: '', notes: '', emergency_name: '', ...p, phone: phoneText(p.phone), emergency_phone: phoneText(p.emergency_phone) } } : { who: 'me' }),
+  }
+  return <button type="button" onClick={() => book(t.service_slug, null, null, form)}>{children}</button>
+}
+
+// What happens with the request: looking, confirmed or nobody accepted
+function Search({ t, direct }) {
+  const free = direct ? 'You pay nothing.' : 'The full amount is back in your wallet.'
+  if (t.status === 'open' && t.kind === 'shift') return <div className="card"><b>Finding helpers near you…</b><p className="small muted" style={{ marginBottom: 0 }}>We'll tell you as soon as a verified helper takes it{t.slots_left < t.helpers_needed ? ` (${t.helpers_needed - t.slots_left} of ${t.helpers_needed} places filled)` : ''}. {direct ? 'If nobody takes it by the start time, the booking is cancelled and you pay nothing.' : 'If nobody takes it by the start time, the full amount comes back to your wallet.'}</p></div>
+  if (t.status === 'open') {
+    return (
+      <div className="tk-search" role="status">
+        <span className="tk-pulse" aria-hidden="true">🔎</span>
+        <div><h2>{t.chosen_name ? `Waiting for ${t.chosen_name} to accept` : 'Looking for a helper'}</h2>
+          <p>{t.chosen_name ? 'Only this helper was asked.' : t.asked_count > 1 ? `We asked ${t.asked_count} helpers near you. The first to accept comes to you.` : t.asked_count === 1 ? 'We asked a helper near you.' : 'We are asking helpers near you.'} This page changes by itself when {t.chosen_name || 'a helper'} accepts.</p>
+          {t.respond_by && <p className="small muted">You get an answer by {when(t.respond_by)} at the latest. {direct ? 'If nobody accepts, you pay nothing.' : 'If nobody accepts, the full amount comes back to your wallet.'}</p>}</div>
+      </div>
+    )
+  }
+  if (t.status === 'assigned' && t.helpers.length === 1) return <div className="tk-search ok" role="status"><span aria-hidden="true">✅</span><div><h2>Confirmed</h2><p>{t.helpers[0].name} accepted and comes on {when(t.starts_at)}.</p></div></div>
+  if (t.status !== 'expired' && !(t.status === 'cancelled' && t.chosen_name && !t.helpers.length)) return null
+  return (
+    <div className="tk-search no" role="status">
+      <span aria-hidden="true">😕</span>
+      <div><h2>{t.status === 'cancelled' && t.cancelled_by === t.customer_id ? 'You cancelled this request' : t.chosen_name ? `${t.chosen_name} can't come` : 'No helper accepted'}</h2>
+        <p>{free} {t.chosen_name ? 'We can ask the other helpers near you, at the standard price.' : 'Another day or time often works.'}</p>
+        <div className="row"><AskAgain t={t}>{t.chosen_name ? 'Ask other helpers' : 'Try another time'}</AskAgain>{partOn('helper_browse') && <Link to="/browse-helpers"><button type="button" className="ghost">Browse Helpers</button></Link>}</div></div>
+    </div>
+  )
+}
+
 export function TaskDetail() {
   const { id } = useParams()
   const [t, err, reload] = useLoad(() => get(`/tasks/${id}`), [id])
   const act = useAction()
   const [ask, setAsk] = useState(null)   // 'cancel' | 'dispute'
   const [text, setText] = useState('')
+  const waiting = t?.status === 'open'
+  useEffect(() => {   // "Looking for a helper" becomes "Confirmed" by itself
+    const off = ws.subscribe((ev) => { if (ev.type === 'notify') reload() })
+    const timer = waiting && setInterval(() => { if (!document.hidden) reload() }, 20000)
+    return () => { off(); clearInterval(timer) }
+  }, [id, waiting])   // eslint-disable-line react-hooks/exhaustive-deps
   if (err) return <Err>{err}</Err>
   if (!t) return <Loading />
   const run = (fn) => act.run(async () => { await fn(); setAsk(null); setText(''); reload() })
@@ -63,6 +108,7 @@ export function TaskDetail() {
   return (
     <div className="stack" style={{ maxWidth: 720 }}>
       <Link to="/my-tasks" className="small">← My bookings</Link>
+      <Search t={t} direct={direct} />
       <div className="card stack">
         <div className="spread"><h1 style={{ margin: 0 }}>{t.service_name}</h1><Status s={t.status} asked={t.chosen_name} /></div>
         <p style={{ margin: 0 }}>{when(t.starts_at)}{t.hours ? ` · ${t.hours} h` : t.duration_minutes ? ` · ${howLong(t.duration_minutes)}` : ''}{t.kind === 'shift' ? ` · ${t.helpers_needed} helpers` : ''}</p>
@@ -80,9 +126,6 @@ export function TaskDetail() {
       <VisitFor p={t.visit_for} />
       {t.plan_id && <p className="small muted" style={{ margin: 0 }}>🔁 Part of your <Link to="/regular-visits">regular visits</Link>.</p>}
       {late && direct && <div className="card"><b>Has your helper arrived?</b><p className="small muted" style={{ marginBottom: 0 }}>Give them the start code below. If they aren't here, call them first.</p></div>}
-      {t.status === 'open' && t.chosen_name && <div className="card"><b>Waiting for {t.chosen_name} to accept…</b><p className="small muted" style={{ marginBottom: 0 }}>{t.chosen_name} has until {when(t.respond_by)}. {direct ? "If they decline or don't answer, you pay nothing and can pick someone else." : "If they decline or don't answer, the full amount comes back to your wallet."}</p></div>}
-      {['cancelled', 'expired'].includes(t.status) && t.chosen_name && !t.helpers.length && <div className="card"><b>Need someone else?</b> <Link to={`/book/${t.service_slug}`}>Pick another helper →</Link></div>}
-      {t.status === 'open' && !t.chosen_name && <div className="card"><b>Finding a helper near you…</b><p className="small muted" style={{ marginBottom: 0 }}>We'll tell you as soon as a verified helper takes it{t.slots_left < t.helpers_needed ? ` (${t.helpers_needed - t.slots_left} of ${t.helpers_needed} places filled)` : ''}. {direct ? 'If nobody takes it by the start time, the booking is cancelled and you pay nothing.' : 'If nobody takes it by the start time, the full amount comes back to your wallet.'}</p></div>}
 
       {t.helpers.map((h) => (
         <div key={h.helper_id} className="card stack">

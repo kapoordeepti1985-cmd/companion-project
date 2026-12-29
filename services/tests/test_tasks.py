@@ -82,6 +82,7 @@ def test_book_take_start_finish_and_pay_with_the_margin(clients):
     assert b.put("/admin/task-settings", headers=H(a), json={"margin_percent": 90}).status_code == 422
 
     cust = sign_up(clients, "companion", "tk-cust1@test.in", "seeker", "Meera")
+    hp = _helper(clients, "tk-ravi@test.in", ["errands"], a)   # with nobody free nearby a booking is refused
     order = {"service_slug": "errands", "details": "Pharmacy and groceries, list on WhatsApp 9876543210", "day": DAY,
              "start": "10:30", "hours": 2, "address": "B-12, Sector 50, Noida", "pincode": "201301"}
     r = b.post("/tasks", headers=H(cust), json=order)
@@ -92,7 +93,6 @@ def test_book_take_start_finish_and_pay_with_the_margin(clients):
     assert "9876543210" not in (t["details"] or "")                       # phone numbers are masked
     assert _wallet(clients, cust)["held_paise"] == 39800
 
-    hp = _helper(clients, "tk-ravi@test.in", ["errands"], a)
     other = _helper(clients, "tk-pets@test.in", ["dog_walk"], a, badges=["dog_walk"])
     jobs = b.get("/tasks/jobs/open", headers=H(hp)).json()["jobs"]
     job = next(j for j in jobs if j["task_id"] == t["task_id"])
@@ -143,12 +143,12 @@ def test_cancel_early_is_free_and_badges_guard_care_tasks(clients):
     b, a = clients["booking_service"], _admin(clients)
     cust = sign_up(clients, "companion", "tk-cust2@test.in", "seeker", "Kavya")
     _money(clients, cust, 300)
+    pet = _helper(clients, "tk-petpro@test.in", ["dog_walk"], a, badges=["dog_walk"])
     t = b.post("/tasks", headers=H(cust), json={"service_slug": "dog_walk", "day": DAY, "start": "07:00",
                                                 "address": "Tower 4, Supertech, Noida", "pincode": "201301"}).json()
     assert t["amount_paise"] == 14900                                       # a fixed price
     no_badge = _helper(clients, "tk-nobadge@test.in", ["dog_walk"], a)
     assert b.post(f"/tasks/{t['task_id']}/take", headers=H(no_badge)).status_code == 403
-    pet = _helper(clients, "tk-petpro@test.in", ["dog_walk"], a, badges=["dog_walk"])
     assert b.post(f"/tasks/{t['task_id']}/take", headers=H(pet)).json()["status"] == "assigned"
     assert b.post(f"/tasks/{t['task_id']}/leave", headers=H(pet)).json() == {"ok": True}
     assert b.get(f"/tasks/{t['task_id']}", headers=H(cust)).json()["status"] == "open"
