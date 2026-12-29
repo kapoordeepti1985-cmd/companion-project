@@ -13,6 +13,7 @@ import asyncio
 import hmac
 
 from fastapi import FastAPI
+from psycopg import OperationalError
 from psycopg_pool import PoolTimeout
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -100,11 +101,11 @@ def create_app(name: str) -> FastAPI:
             else:
                 try:
                     response = await call_next(request)
-                except PoolTimeout:
+                except (PoolTimeout, OperationalError) as e:   # busy, restarting or away: pages wait a moment and ask again
                     # the numbers tell why: no free connection (many waiting) or the server too slow to open one
-                    log.warning("database busy request_id=%s svc=%s path=%s ms=%.0f pool=%s", rid, name, request.url.path,
+                    log.warning("database busy or away request_id=%s svc=%s path=%s ms=%.0f pool=%s", rid, name, request.url.path,
                                 (time.perf_counter() - start) * 1000, _pool_numbers())
-                    errorlog.record("server", name, "The database did not answer in time", f"Connections: {_pool_numbers()}", "error",
+                    errorlog.record("server", name, "The database did not answer", f"{type(e).__name__}: {e}\nConnections: {_pool_numbers()}", "error",
                                     request.method, request.url.path, 503, later=True, quiet=True)
                     response = _busy(rid, processed=request.method not in ("GET", "HEAD"))
                 except Exception as e:
