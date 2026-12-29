@@ -18,10 +18,15 @@ build() {
   else docker build -q -f "deploy/Dockerfile.$1" -t "$REGISTRY/$1:$2" .; fi
   docker tag "$REGISTRY/$1:$2" "saathi-$1:live"
 }
+push() {   # the store sometimes refuses the first upload of a new image ("denied"), so try three times
+  local n
+  for n in 1 2 3; do docker push -q "$1" && return 0; sleep 5; done
+  return 1
+}
 release() {
-  docker push -q "$REGISTRY/$1:$2"
+  push "$REGISTRY/$1:$2"
   docker tag "$REGISTRY/$1:$2" "$REGISTRY/$1:$3"
-  docker push -q "$REGISTRY/$1:$3"
+  push "$REGISTRY/$1:$3"
 }
 case "${1:-}" in
   build) each build;;
