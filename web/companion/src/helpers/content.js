@@ -1,6 +1,10 @@
 // Words on the helper-marketplace website (Admin → Features → "New home page").
 // Change the text here; prices come from Admin → Services & prices.
 import { PHOTO as P } from '@shared/site/photos.js'
+import { brandSettings } from '@shared/brand.js'
+
+// shown in the footer and on the Contact page until another one is saved in Admin → Website settings
+export const contactEmail = () => brandSettings().support_email || 'info@mera-saathi.com'
 
 
 // Each page's text can carry `direct`: the lines that replace it while online payment is off (the customer pays the

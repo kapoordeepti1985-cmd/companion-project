@@ -1,6 +1,6 @@
 // Public pages of the helper marketplace: home, services, for business, become a helper.
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import SiteLayout, { PageHead, useMeta } from '@shared/site/Layout.jsx'
 import { get } from '@shared/api.js'
 import { useAuth } from '@shared/auth.jsx'
@@ -140,9 +140,11 @@ function ServiceTile({ s }) {
 export function OurServices({ site }) {
   useMeta(`Services — ${site.brand}`, 'Everyday help from verified helpers. You see the full price before you confirm.')
   const [cat, err] = useCatalogue()
-  const [kind, setKind] = useState('')
+  const [params, setParams] = useSearchParams()
+  const setKind = (key) => setParams(key ? { kind: key } : {}, { replace: true })
   if (err) return <div className="lp-wrap lp-sec"><p>{err}</p></div>
   const kinds = Object.entries(cat?.categories || {}).filter(([key]) => cat.services.some((s) => s.category === key))
+  const kind = kinds.some(([key]) => key === params.get('kind')) ? params.get('kind') : ''
   const list = kinds.flatMap(([key]) => (kind && kind !== key ? [] : cat.services.filter((s) => s.category === key)))
   return (
     <div className="lp-wrap os">

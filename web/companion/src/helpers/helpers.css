@@ -352,3 +352,34 @@ label > .small { font-weight: 400; }
   .bh-filters :is(select, input) { width: 100%; min-width: 0; }
   .bh-filters input { grid-column: 1 / -1; }
 }
+
+/* the footer (Footer.jsx) */
+.ft { padding: 2.4rem 0 1.4rem; background: linear-gradient(160deg, #0d2f86, #0b1550 70%); color: #d3def7; }
+.lp .ft a { color: #d3def7; }
+.lp .ft a:hover { color: #fff; text-decoration: underline; }
+.ft :is(a, button):focus-visible { outline: 3px solid #fff; outline-offset: 3px; border-radius: 4px; }
+.ft-band { display: flex; align-items: center; justify-content: space-between; gap: 1.2rem 2rem; padding: 1.3rem 1.8rem; border-radius: 20px; background: rgba(255, 255, 255, .09); }
+.ft-band div { display: grid; gap: .2rem; }
+.ft-band b { color: #fff; font-size: 1.4rem; line-height: 1.2; }
+.lp .ft .ft-go { flex: none; padding: .85rem 1.6rem; border-radius: 999px; background: #fff; color: var(--brand2); font-weight: 700; }
+.lp .ft .ft-go:hover { color: var(--brand2); text-decoration: none; background: var(--pale); }
+.ft-grid { display: grid; grid-template-columns: 1.5fr 1.1fr 1fr 1.25fr 1.35fr; gap: 2rem; padding: 2.4rem 0 2rem; }
+.ft-about > a { font-size: 1.55rem; }
+.ft-grid .brand-logo-text { color: #fff; }
+.ft-about p { margin: .8rem 0 0; line-height: 1.6; }
+.ft-grid nav, .ft-contact { display: grid; align-content: start; gap: .1rem; }
+.ft-grid :is(nav, .ft-contact) b { margin-bottom: .45rem; color: #fff; font-size: 1.05rem; }
+.ft-grid :is(nav, .ft-contact) a { display: block; padding: .32rem 0; line-height: 1.35; overflow-wrap: anywhere; }
+.ft-end { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.6rem; padding-top: 1.1rem; border-top: 1px solid rgba(255, 255, 255, .2); font-size: .92rem; }
+.ft-end nav { display: flex; flex-wrap: wrap; gap: .2rem 1.4rem; margin-left: auto; }
+.ft-end nav a { padding: .4rem 0; }
+.companion .ft .text-size { border-color: rgba(255, 255, 255, .45); color: #fff; }
+#trust, #faq, #how, #quote { scroll-margin-top: 90px; }
+@media (max-width: 1000px) { .ft-grid { grid-template-columns: repeat(3, auto) minmax(0, 1.3fr); } .ft-about { grid-column: 1 / -1; } }
+@media (max-width: 640px) {
+  .ft-band { flex-direction: column; align-items: stretch; padding: 1.2rem; text-align: center; }
+  .ft-grid { grid-template-columns: 1fr 1fr; gap: 1.6rem 1.2rem; padding: 1.8rem 0 1.5rem; }
+  .ft-grid :is(nav, .ft-contact) a { padding: .5rem 0; }
+  .ft-end nav { margin-left: 0; width: 100%; order: -1; }
+  .ft-end .text-size { margin-left: auto; }
+}

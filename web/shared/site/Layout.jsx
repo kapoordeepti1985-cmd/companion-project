@@ -23,8 +23,17 @@ export default function SiteLayout({ site, children }) {
   const [open, setOpen] = useState(false)
   useEffect(() => {
     setOpen(false)
-    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
-    else window.scrollTo(0, 0)
+    if (!hash) { window.scrollTo(0, 0); return undefined }
+    const show = () => document.getElementById(hash.slice(1))?.scrollIntoView()
+    show()
+    // what loads above it moves that part of the page down: stay on it for a moment, unless the visitor scrolls
+    const grow = new ResizeObserver(show)
+    const stop = () => grow.disconnect()
+    grow.observe(document.body)
+    const hands = ['wheel', 'touchstart', 'pointerdown', 'keydown']
+    hands.forEach((e) => window.addEventListener(e, stop, { once: true, passive: true }))
+    const timer = setTimeout(stop, 3000)
+    return () => { stop(); clearTimeout(timer); hands.forEach((e) => window.removeEventListener(e, stop)) }
   }, [pathname, hash])
   return (
     <div className="lp">
@@ -53,7 +62,7 @@ export default function SiteLayout({ site, children }) {
       </header>
       <main>{children}</main>
       <SupportButton brand={site.brand} />
-      <SiteFooter site={site} />
+      {site.Footer ? <site.Footer site={site} /> : <SiteFooter site={site} />}
       <CookieConsent />
     </div>
   )
