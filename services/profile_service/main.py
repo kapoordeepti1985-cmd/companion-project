@@ -783,6 +783,7 @@ def internal_report(body: InternalReport):
 
 CONTACT_TOPICS = {"general", "safety", "account", "payments", "companions", "press",
                   "quote",       # a business asking for staff (Design: helpers → For business)
+                  "booking",     # someone who wants to book, while we are still hiring helpers
                   "callback"}    # a family asking us to call about care for their parents (Design: care)
 NEEDS_PHONE = {"quote", "callback"}
 CONTACT_PER_HOUR = 5

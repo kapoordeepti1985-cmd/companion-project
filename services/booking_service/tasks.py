@@ -373,12 +373,16 @@ def _areas() -> list[str]:
 
 
 def served(pincode: str) -> bool:
-    """No list = everywhere."""
+    """No list = everywhere. While we are only hiring helpers: nowhere."""
+    if features.on(features.HIRING):
+        return False
     areas = _areas()
     return not areas or any(pincode.startswith(a) for a in areas)
 
 
 def _check_served(pincode: str) -> None:
+    if features.on(features.HIRING):
+        raise HTTPException(409, "Booking hasn't opened yet. We are adding helpers first, area by area.")
     if not served(pincode):
         raise HTTPException(409, "We don't work at this pincode yet. Leave a request and we'll tell you when we do.")
 
@@ -1138,7 +1142,7 @@ _top_cache: dict = {}
 def top_helpers():
     """Public, for the front page: the best rated helpers. First name and city only, and no photo; test accounts
     are left out on the live website, so nobody is shown who isn't real."""
-    if not features.on("task_booking") or not features.on("trust_score"):
+    if not features.on("task_booking") or not features.on("trust_score") or features.on(features.HIRING):
         return []
     key = current_site.get()
     hit = _top_cache.get(key)
@@ -1690,13 +1694,23 @@ def set_areas(body: AreasIn, request: Request, admin: CurrentUser = Depends(requ
     if bad:
         raise HTTPException(400, f"Not a pincode, or its first 3 to 5 digits: {', '.join(bad[:5])}")
     audit.record(admin, "tasks.areas", "app", APP, {"pincodes": areas}, request)
+    save_areas(areas, admin)
+    return admin_areas(admin)
+
+
+def save_areas(areas: list[str], admin: CurrentUser) -> None:
     s = get_store()
     s.update("task_settings", {"app": APP}, {"served_pincodes": " ".join(areas) or None, "updated_by": admin.user_id, "updated_at": now()})
+    tell_waiting()
+
+
+def tell_waiting() -> None:
+    """People who asked for a pincode that is served now get a message, once."""
+    s = get_store()
     for r in s.scan("area_requests", limit=20000):
         if served(r["pincode"]):
             _notify(r["user_id"], "area_open", {"pincode": r["pincode"]})
             s.delete("area_requests", {"pincode": r["pincode"], "user_id": r["user_id"]})
-    return admin_areas(admin)
 
 
 @router.put("/admin/task-settings")
@@ -1853,7 +1867,7 @@ def decide_helper(user_id: uuid.UUID, body: DecideIn, request: Request, admin: C
                                                        "admin_note": body.note or None, "decided_by": admin.user_id,
                                                        "decided_at": now()})
     if body.status in ("approved", "rejected") and body.status != h["status"]:
-        _notify(user_id, f"helper_{body.status}", {})
+        _notify(user_id, f"helper_{body.status}", {"hiring": features.on(features.HIRING)})
     return jsonable(_helper(user_id))
 
 

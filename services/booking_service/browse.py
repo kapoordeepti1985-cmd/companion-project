@@ -151,6 +151,8 @@ def _all() -> list[dict]:
 def _needs_page():
     features.require("helper_browse")
     features.require("task_booking")
+    if features.on(features.HIRING):   # nobody can book yet
+        raise HTTPException(404, "This page opens when booking opens")
 
 
 @router.get("/helpers/browse", dependencies=[Depends(_needs_page)])

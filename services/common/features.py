@@ -11,6 +11,7 @@ import time
 
 from fastapi import HTTPException
 
+from . import request_context, sites
 from .store import get_store
 
 FEATURES = [
@@ -77,19 +78,25 @@ RISKS = {
     "ai_saathi": "Allowed only while every AI character is clearly labelled as AI. Letting an AI pose as a real person "
                  "(e.g. a sample profile) is impersonation and misleading under the IT Rules.",
 }
-KEYS = {k for k, *_ in FEATURES}
+# "Hiring helpers": the whole website invites helpers and nobody can book yet. Not in the list above, because it is ended in
+# Admin → Helpers by area, together with choosing the areas where booking opens (booking_service/launch.py).
+HIRING = "helper_hiring"
+KEYS = {k for k, *_ in FEATURES} | {HIRING}
 OFF_UNTIL_READY = {"online_payment"}   # new parts that start switched off
-DEFAULT = {k: g != "old" and k not in OFF_UNTIL_READY for k, g, *_ in FEATURES}
+DEFAULT = {k: g != "old" and k not in OFF_UNTIL_READY for k, g, *_ in FEATURES} | {HIRING: True}
 _cache: dict = {}
 
 
 def flags(app: str = "companion") -> dict:
-    """{key: on/off} for the app, cached for 30 seconds."""
-    hit = _cache.get(app)
+    """{key: on/off} for the app on this website, cached for 30 seconds."""
+    site = request_context.site.get()
+    hit = _cache.get((site, app))
     if hit and hit[0] > time.monotonic():
         return hit[1]
     out = dict(DEFAULT)
     if app == "companion":
+        if site != sites.MAIN:
+            out[HIRING] = False   # only the main website starts with hiring; a test website is for trying bookings
         for r in get_store().select("feature_flags", {"app": app}):
             if r["key"] in KEYS and r["enabled"] is not None:
                 out[r["key"]] = bool(r["enabled"])
@@ -97,8 +104,8 @@ def flags(app: str = "companion") -> dict:
             if g == "core":
                 out[k] = True
     else:
-        out = {k: True for k in KEYS}   # Spark has no switches
-    _cache[app] = (time.monotonic() + 30, out)
+        out = {k: k != HIRING for k in KEYS}   # Spark has no switches
+    _cache[(site, app)] = (time.monotonic() + 30, out)
     return out
 
 
