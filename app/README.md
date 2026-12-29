@@ -20,7 +20,7 @@ What is different inside the app is in `web/shared/native.js` and `web/shared/ap
 GitHub builds and tries both apps when something here changes (`.github/workflows/app.yml`; also Actions → Phone app → Run workflow). Under the finished run:
 
 * `android-app` → `saathi-test.apk`: "Saathi Test", to install on any Android phone. It sits next to the real app. Its key is public, so never send customers this one.
-* `android-app` → `saathi-play-store.aab`: the file for the Play Store, only when the store key is set (below).
+* `android-app` → `saathi-store-unsigned.aab`: the file for the Play Store, before signing (below).
 * `android-…-pictures`, `iphone-pictures`: what the phones showed.
 
 The newest `saathi-test.apk` is also under [Releases → Saathi test app](../../../releases/tag/app-test), which opens on a phone without signing in to GitHub.
@@ -29,13 +29,11 @@ Building by hand needs Node 22+, Java 21 and the Android SDK (or a Mac with Xcod
 
 ## The Android store key
 
-Made once and kept outside this public repository:
+Made once and kept outside this public repository and outside GitHub. Google keeps the key that phones check (Play App Signing); ours only proves that an upload comes from us, so Google can replace it if it is ever lost. To sign a new version:
 
 ```bash
-keytool -genkeypair -keystore saathi-store.jks -alias saathi -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Saathi"
+jarsigner -keystore saathi-upload.jks -signedjar saathi-play-store.aab saathi-store-unsigned.aab saathi
 ```
-
-GitHub → Settings → Secrets and variables → Actions: `ANDROID_KEYSTORE_B64` (`base64 -w0 saathi-store.jks`) and `ANDROID_KEYSTORE_PASSWORD`. Keep a copy of the file and the password somewhere safe.
 
 ## Still to do before the stores
 

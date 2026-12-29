@@ -27,16 +27,11 @@ jobs:
         working-directory: app
       - name: The app for people to try (Saathi Test) and for the store
         working-directory: app
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/store.jks"; export ANDROID_KEYSTORE="$RUNNER_TEMP/store.jks"; fi
           npx cap sync android
           cd android && ./gradlew --no-daemon -q assembleDebug bundleRelease
-          rm -f "$RUNNER_TEMP/store.jks"
           mkdir -p ../out && cp app/build/outputs/apk/debug/app-debug.apk ../out/saathi-test.apk
-          [ -z "$KEYSTORE_B64" ] || cp app/build/outputs/bundle/release/app-release.aab ../out/saathi-play-store.aab
+          cp app/build/outputs/bundle/release/app-release.aab ../out/saathi-store-unsigned.aab   # signed outside GitHub (app/README.md)
       - uses: actions/upload-artifact@v5
         with: { name: android-app, path: app/out }
   # the same app, showing the website built from this branch, on an older and a new Android
@@ -124,4 +119,4 @@ jobs:
           cd got
           for d in *-pictures; do [ ! -d "$d" ] || (cd "$d" && tar czf "../$d.tgz" .); done
           gh release view app-test > /dev/null 2>&1 || gh release create app-test --prerelease --target "$GITHUB_SHA" --title "Saathi test app" --notes "For testing only. Android: open saathi-test.apk on the phone."
-          gh release upload app-test --clobber android-app/saathi-test.apk $(ls *.tgz 2>/dev/null)
+          gh release upload app-test --clobber android-app/saathi-test.apk android-app/saathi-store-unsigned.aab $(ls *.tgz 2>/dev/null)

@@ -82,7 +82,7 @@ try {
   await listen()
   if (platform === 'android') adb('reverse', 'tcp:5180', 'tcp:5180')
   open()
-  await until('the app opens the website', `!!document.querySelector('.app-tabs') && document.querySelectorAll('.app-tabs a').length === 4`, 120000)
+  await until('the app opens the website', `!!document.querySelector('.app-tabs') && document.querySelectorAll('.app-tabs a').length >= 4`, 120000)
   await until('the page knows which phone it is on', `Capacitor.getPlatform() === '${platform}'`)
   await until('the phone tools are connected', `['App', 'Share', 'Browser'].every((p) => Capacitor.Plugins[p])`)
   await until('the phone answers the page', `Capacitor.Plugins.App.getInfo().then((i) => i.id === '${APP}')`)
@@ -99,19 +99,30 @@ try {
   await sleep(4000)
   shot('2-services')
   if (platform === 'android') { back(); await until('back goes to the page before', `location.pathname === '/'`) }
-  await tap('/book')
-  await until('the Book button opens the booking', `!!document.querySelector('.bp-back')`)
-  await sleep(4000)
-  shot('3-book')
-  if (platform === 'android') {
+  // while the live website only hires helpers (Admin → Helpers by area) there is a Join button instead of Book
+  const booking = await page(`!!document.querySelector('.app-tabs a[href="/book"]')`)
+  console.log(booking ? 'the website takes bookings' : 'the website is hiring helpers')
+  if (!booking) {
+    for (const [href, name] of [['/become-a-helper', 'Join'], ['/contact', 'Contact']]) {
+      await tap(href)
+      await until(`the ${name} button works`, `location.pathname === '${href}' && document.querySelector('h1, h2')?.innerText.length > 3`)
+      await sleep(4000)
+      shot(`3-${name.toLowerCase()}`)
+    }
+    if (platform === 'android') { back(); await until('back goes from Contact to Join', `location.pathname === '/become-a-helper'`) }
+  }
+  if (booking) await tap('/book')
+  if (booking) await until('the Book button opens the booking', `!!document.querySelector('.bp-back')`)
+  if (booking) { await sleep(4000); shot('3-book') }
+  if (booking && platform === 'android') {
     await page(`document.querySelector('.bp [class^="sp-"] button, .bp button[class^="sp-"], .bp .sp-list button')?.click()`)
     back()
     await until('back closes the booking or its step', `!document.querySelector('.bp-back') || !document.querySelector('.bp-at-confirm')`)
     await page(`document.querySelector('.bp-ico[aria-label=Close]')?.click()`)
     await until('the booking is closed', `!document.querySelector('.bp-back') && location.pathname === '/'`)
   }
-  await tap(platform === 'android' ? '/signin' : '/')
-  if (platform === 'ios') { await page(`document.querySelector('.bp-ico[aria-label=Close]')?.click()`); await tap('/signin') }
+  await tap(platform === 'android' || !booking ? '/signin' : '/')
+  if (booking && platform === 'ios') { await page(`document.querySelector('.bp-ico[aria-label=Close]')?.click()`); await tap('/signin') }
   await until('the Sign in button works', `location.pathname === '/signin'`)
   await sleep(1500)
   shot('4-sign-in')
