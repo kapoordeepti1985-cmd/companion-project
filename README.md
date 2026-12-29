@@ -493,7 +493,12 @@ off is hidden and its API calls are refused). Code: `services/booking_service/ta
   service and is free then gets a notice (in the app and by email, best rated first, 200 at most).
 * **Time to answer**: a helper picked by the customer has `BOOKING_ACCEPT_HOURS` (24) to accept. A job that starts sooner closes 2 hours
   before the start, or halfway to it. Then the request leaves the helper's list, the customer is told and any money comes back.
-  The best rated helper nearby is picked by default; one who just declined or didn't answer that customer comes last.
+* **Who gets a booking**: customers don't choose a helper in a normal booking. It costs the service's standard price and goes to every
+  suitable helper nearby who is free then, `HELPERS_ASKED_AT_ONCE` (10) at a time, best rated first (helpers this customer gave 4 stars
+  come before them). The first to accept gets it. They have `ACCEPT_TODAY_MINUTES` (30) for a job today, `ACCEPT_TOMORROW_MINUTES` (120)
+  for tomorrow and `BOOKING_ACCEPT_HOURS` for later; 10 pm to 8 am doesn't count for today and tomorrow. With nobody free the booking is
+  refused before any payment. At half the time it shows under **Admin → Helper tasks → Needs attention** with the phone numbers of
+  the helpers who were asked. A helper picked in Browse Helpers is asked alone, at their own price.
 * **No-shows and unfinished jobs**: 15 minutes after the start the customer can say a helper didn't come. That helper is off the
   job, it is counted on their row in Admin → Helper approvals, and a booking with nobody left is cancelled in full. A job not
   started after 30 minutes, or with no report 2 hours after its end, sends one reminder to both sides and shows under

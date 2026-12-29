@@ -130,6 +130,10 @@ class Settings:
         self.booking_max_days_ahead = int(e("BOOKING_MAX_DAYS_AHEAD", "60"))
         # a request the companion doesn't answer within this many hours is turned down and the held money returned
         self.booking_accept_hours = int(e("BOOKING_ACCEPT_HOURS", "24"))
+        # a booking sent to every suitable helper nearby: minutes to accept a job for today, and for tomorrow (later: the hours above)
+        self.accept_today_minutes = int(e("ACCEPT_TODAY_MINUTES", "30"))
+        self.accept_tomorrow_minutes = int(e("ACCEPT_TOMORROW_MINUTES", "120"))
+        self.helpers_asked_at_once = int(e("HELPERS_ASKED_AT_ONCE", "10"))   # the best rated first, then the next group
         self.cancel_full_refund_hours = int(e("CANCEL_FULL_REFUND_HOURS", "24"))
         self.late_cancel_refund_percent = int(e("LATE_CANCEL_REFUND_PERCENT", "50"))
 

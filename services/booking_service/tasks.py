@@ -70,7 +70,8 @@ NO_SHOW_MINUTES = 15  # after the start time the customer can say that nobody ca
 OVERDUE_HOURS = 2     # after the end time without a report: remind both sides
 WORKED = ("started", "finished", "paid")   # a helper who did the job
 CLOSE_HOURS = 24      # then a job the customer pays for directly closes by itself
-MAX_ALERTED = 200     # helpers told about one open job, best rated first
+MAX_ALERTED = 200     # helpers told about one open shift, best rated first
+OPEN_FROM, OPEN_TO = 8, 22   # the hours (India) that count when a job for today or tomorrow waits for a helper
 LIVE = ("open", "assigned", "in_progress", "done", "disputed")
 CATEGORIES = {"home": "Home and errands", "care": "Care and company", "pets": "Pets", "events": "Events",
               "tech": "Tech and study", "business": "Hire staff"}
@@ -203,6 +204,30 @@ def _answer_by(start: dt.datetime, starts_at: dt.datetime) -> dt.datetime:
     return min(start + dt.timedelta(hours=settings.booking_accept_hours), starts_at - spare)
 
 
+def _accept_by(start: dt.datetime, starts_at: dt.datetime) -> tuple[dt.datetime, dt.datetime]:
+    """A booking sent to every helper nearby: (until when one can accept, when the next group is asked). A job for today
+    or tomorrow waits only minutes, not counting the night; all close in time for the customer to try something else."""
+    last = _answer_by(start, starts_at)
+    days = (starts_at.astimezone(TZ).date() - start.astimezone(TZ).date()).days
+    if days > 1:
+        return last, start + (last - start) / 12
+    wait = dt.timedelta(minutes=settings.accept_tomorrow_minutes if days else settings.accept_today_minutes)
+    return min(last, _awake(start, wait)), _awake(start, wait / (4 if days else 3))
+
+
+def _awake(start: dt.datetime, wait: dt.timedelta) -> dt.datetime:
+    """`wait` after `start`, not counting the night."""
+    t = start.astimezone(TZ)
+    while True:
+        opens, closes = (t.replace(hour=h, minute=0, second=0, microsecond=0) for h in (OPEN_FROM, OPEN_TO))
+        t = max(t, opens)
+        if t < closes:
+            if t + wait <= closes:
+                return (t + wait).astimezone(dt.timezone.utc)
+            wait -= closes - t
+        t = opens + dt.timedelta(days=1)
+
+
 def _by_text(t: dict) -> str:
     return t["respond_by"].astimezone(TZ).strftime("%a %d %b, %I:%M %p") if t.get("respond_by") else ""
 
@@ -284,22 +309,45 @@ def _clash(helper_id, starts_at: dt.datetime, minutes: int) -> bool:
     return False
 
 
+def _suitable(item: dict, where: dict, customer_id, starts_at: dt.datetime, minutes: int, skip=()) -> list[dict]:
+    """Helpers near `where` (pincode, city) who can do this service and are free then, best rated first."""
+    found = [h for h in get_store().scan("helper_profiles", limit=20000)
+             if h["user_id"] not in skip and h["user_id"] != customer_id and _near(h, where) and _can_do(h, item)
+             and not _clash(h["user_id"], starts_at, minutes)]
+    return sorted(found, key=_rank, reverse=True)
+
+
+def _liked(customer_id, slug: str) -> set:
+    """Helpers this customer gave 4 stars or more for this service: they are asked before the others."""
+    s, out = get_store(), set()
+    for r in s.select("tasks_by_customer", {"customer_id": customer_id}, limit=50):
+        t = s.get("tasks", {"task_id": r["task_id"]})
+        if t and t["service_slug"] == slug and t["status"] == "completed":
+            out |= {v["helper_id"] for v in s.select("task_reviews", {"task_id": t["task_id"]}) if v["rating"] >= 4}
+    return out
+
+
 def _tell_helpers(t: dict, item: dict | None = None) -> int:
-    """An open job that anyone suitable can take: tells every helper near it who does this service and is free then."""
+    """An open job that anyone suitable can take: tells the next group of helpers who haven't been told yet.
+    A shift for a business needs many people, so everyone suitable is told at once."""
     s = get_store()
     if not features.on("helper_jobs") or t.get("chosen_helper"):
         return 0
     item = item or s.get("service_items", {"slug": t["service_slug"]})
     if not item:
         return 0
-    been = {a["helper_id"] for a in _assignments(t["task_id"])}   # on it already, or stepped back
-    found = [h for h in s.scan("helper_profiles", limit=20000)
-             if h["user_id"] not in been and h["user_id"] != t["customer_id"] and _near(h, t) and _can_do(h, item)
-             and not _clash(h["user_id"], t["starts_at"], _minutes(t, item))]
-    found = sorted(found, key=_rank, reverse=True)[:MAX_ALERTED]
+    asked = set(t.get("asked") or ())
+    been = {a["helper_id"] for a in _assignments(t["task_id"])}   # on it already, stepped back, or not free
+    found = _suitable(item, t, t["customer_id"], t["starts_at"], _minutes(t, item), skip=been | asked)
+    most = MAX_ALERTED if t["kind"] == "shift" else max(1, settings.helpers_asked_at_once)
+    if len(found) > most:
+        liked = _liked(t["customer_id"], t["service_slug"])
+        found = sorted(found, key=lambda h: h["user_id"] not in liked)[:most]
+    if found and t["kind"] != "shift":
+        s.update("tasks", {"task_id": t["task_id"]}, {"asked": asked | {h["user_id"] for h in found}}, if_={"status": "open"})
     for h in found:
         _notify(h["user_id"], "task_open", {"task_id": str(t["task_id"]), "title": t["service_name"], "amount_paise": _slot_share(t),
-                                            "when": t["starts_at"].astimezone(TZ).strftime("%a %d %b, %I:%M %p"),
+                                            "when": t["starts_at"].astimezone(TZ).strftime("%a %d %b, %I:%M %p"), "by": _by_text(t),
                                             "area": t.get("area") or t.get("city") or ""})
     return len(found)
 
@@ -385,7 +433,9 @@ def _trust(h: dict | None, profile: dict | None) -> dict:
 
 
 def _task_out(t: dict, user: CurrentUser | None = None) -> dict:
-    out = jsonable(t)
+    asked = t.get("asked") or ()
+    out = jsonable({k: v for k, v in t.items() if k not in ("asked", "ask_next_at")})
+    out["asked_count"], out["asked_me"] = len(asked), bool(user and user.user_id in asked)
     out["pay_mode"] = t.get("pay_mode") or "wallet"
     out["address"] = crypto.decrypt(t.get("address"))
     out["landmark"] = crypto.decrypt(t.get("landmark"))
@@ -641,6 +691,9 @@ def price(item: dict, hours: int, helpers: int) -> tuple[int, int]:
     return amount, round(amount * margin_percent() / 100)
 
 
+NOBODY_FREE = "No helper near you is free at that time. Please try another day or time."
+
+
 def _pick(item: dict, helper_id, pincode: str, customer_id) -> tuple[dict, dict]:
     """(the service at this helper's price, the pincode), after checking that the helper can do it there."""
     pin = pincodes.lookup(pincode)
@@ -688,14 +741,17 @@ def book_task(body: TaskIn, user: CurrentUser = Depends(_companion_app)):
         raise HTTPException(400, f"Book at least {settings.booking_lead_hours} hours ahead")
     if starts_at > now() + dt.timedelta(days=settings.booking_max_days_ahead):
         raise HTTPException(400, f"Book at most {settings.booking_max_days_ahead} days ahead")
-    chosen = None
+    chosen, minutes = None, _minutes({"hours": body.hours if item["price_type"] == "hourly" else 0}, item)
     if body.helper_id:
         if shift:
             raise HTTPException(400, "Business shifts go to every matching helper; you can't pick one")
         item, pin = _pick(item, body.helper_id, body.pincode, user.user_id)
         chosen = body.helper_id
-        if _clash(chosen, starts_at, _minutes({"hours": body.hours if item["price_type"] == "hourly" else 0}, item)):
+        if _clash(chosen, starts_at, minutes):
             raise HTTPException(409, "This helper already has a job at that time. Please pick another time or helper.")
+    elif not shift and features.on("helper_jobs") and \
+            not _suitable(item, {"pincode": body.pincode, "city": pin.get("district") or pin.get("city")}, user.user_id, starts_at, minutes):
+        raise HTTPException(409, NOBODY_FREE)   # before any money is taken
     if body.unit_price_paise is not None and body.unit_price_paise != item["price_paise"]:
         raise HTTPException(409, f"The price just changed to ₹{item['price_paise'] / 100:,.0f}. Please check it and book again.")
     hours = body.hours if item["price_type"] == "hourly" else 0
@@ -721,6 +777,7 @@ def book_task(body: TaskIn, user: CurrentUser = Depends(_companion_app)):
         internal.post(settings.payment_url, f"/internal/wallet/{user.user_id}/hold",
                       {"ref": f"task:{task_id}", "amount_paise": amount, "note": f"Held for {item['name']}"})
     t = now()
+    respond_by, ask_next = (_answer_by(t, starts_at), None) if chosen else (None, None) if shift else _accept_by(t, starts_at)
     row = {"task_id": task_id, "customer_id": user.user_id, "kind": "shift" if shift else "task",
            "service_slug": item["slug"], "service_name": item["name"], "details": mask_contacts(body.details)[0] or None,
            "day": body.day, "start_time": starts_at.astimezone(TZ).time().replace(tzinfo=None), "starts_at": starts_at,
@@ -734,7 +791,7 @@ def book_task(body: TaskIn, user: CurrentUser = Depends(_companion_app)):
            "pay_mode": "direct" if direct else "wallet",
            "company_name": body.company_name.strip() or None, "gstin": body.gstin.upper() or None,
            "chosen_helper": body.helper_id,
-           "respond_by": _answer_by(t, starts_at) if chosen else None,
+           "respond_by": respond_by, "ask_next_at": ask_next,
            "created_at": t, "updated_at": t}
     s = get_store()
     s.insert("tasks", row, if_not_exists=True)   # exists: the same booking, sent again while the first try was still running
@@ -1061,6 +1118,20 @@ def helpers_for(slug: str, pincode: str, user: CurrentUser | None = Depends(visi
             for h in found if str(h["user_id"]) in names]
 
 
+@router.get("/helpers/near/{slug}")
+def helpers_near(slug: str, pincode: str, day: dt.date, start: str, hours: int = 0):
+    """Public: how many helpers near a pincode do this service and are free then. Only the number: in a normal
+    booking all of them are asked and the first to accept comes."""
+    features.require("task_booking")
+    item = _service(slug)
+    pin = pincodes.lookup(pincode)
+    if not pin:
+        raise HTTPException(400, "We couldn't find that pincode")
+    minutes = _minutes({"hours": max(0, min(hours, 24)) if item["price_type"] == "hourly" else 0}, item)
+    found = _suitable(item, {"pincode": pincode, "city": pin.get("district") or pin.get("city")}, None, _local(day, start), minutes)
+    return {"helpers": len(found)}
+
+
 _top_cache: dict = {}
 
 
@@ -1104,8 +1175,10 @@ def job_board(user: CurrentUser = Depends(_helper_app)):
     for t in get_store().scan("tasks", limit=20000):
         if t["status"] not in ("open", "assigned") or t["starts_at"] < now():
             continue
+        if t["status"] == "open" and t.get("respond_by") and t["respond_by"] < now():
+            continue
         if t.get("chosen_helper"):   # a customer picked one helper: only that helper sees the request
-            if t["chosen_helper"] == user.user_id and t["status"] == "open" and t["respond_by"] > now():
+            if t["chosen_helper"] == user.user_id and t["status"] == "open":
                 jobs.append(_task_out(t, user))
             continue
         item = items.get(t["service_slug"]) or {}
@@ -1115,24 +1188,33 @@ def job_board(user: CurrentUser = Depends(_helper_app)):
             continue
         if not _near(h, t):
             continue
-        asg = [a for a in _assignments(t["task_id"]) if a["status"] != "left"]
-        if any(a["helper_id"] == user.user_id for a in asg) or len(asg) >= (t["helpers_needed"] or 1):
+        asg = _assignments(t["task_id"])
+        if any(a["helper_id"] == user.user_id and (a["status"] != "left" or a.get("finish_note") == NOT_FREE) for a in asg) or \
+                sum(a["status"] != "left" for a in asg) >= (t["helpers_needed"] or 1):
+            continue
+        if t["kind"] == "task" and _clash(user.user_id, t["starts_at"], _minutes(t, item)):
             continue
         jobs.append(_task_out(t, user))
-    jobs.sort(key=lambda j: (not j.get("for_me"), j["starts_at"]))
+    jobs.sort(key=lambda j: (not j.get("for_me"), not j.get("asked_me"), j["starts_at"]))
     return {"approved": True, "status": "approved", "jobs": jobs}
 
 
 @router.get("/tasks/jobs/waiting")
 def waiting_requests(user: CurrentUser = Depends(_helper_app)):
-    """How many customers wait for this helper's yes or no: the number on the menu."""
+    """How many requests wait for this helper's yes or no: the number on the menu."""
     s, h = get_store(), _helper(user.user_id)
+
+    def waits(t: dict) -> bool:
+        if t["status"] != "open" or not t.get("respond_by") or t["respond_by"] < now():
+            return False
+        return t.get("chosen_helper") == user.user_id or (user.user_id in (t.get("asked") or ()) and not t.get("chosen_helper") and
+                                                          not s.get("task_assignments", {"task_id": t["task_id"], "helper_id": user.user_id})
+                                                          and not _clash(user.user_id, t["starts_at"], _minutes(t)))
     if not features.on("helper_jobs") or not h or h["status"] != "approved":
         return {"requests": 0, "plans": 0}
     plans = (s.get("care_plans", {"plan_id": r["plan_id"]}) for r in s.select("care_plans_by_user", {"user_id": user.user_id})) \
         if features.on("visit_plans") else ()
-    return {"requests": sum(t["status"] == "open" and t.get("chosen_helper") == user.user_id and t["respond_by"] > now()
-                            for t in s.scan("tasks", limit=20000)),
+    return {"requests": sum(waits(t) for t in s.scan("tasks", limit=20000)),
             "plans": sum(bool(p) and p["helper_id"] == user.user_id and p["status"] == "asked" and p["respond_by"] > now() for p in plans)}
 
 
@@ -1198,8 +1280,8 @@ def take(task_id: uuid.UUID, user: CurrentUser = Depends(_helper_app)):
     if t.get("chosen_helper"):
         if t["chosen_helper"] != user.user_id:
             raise HTTPException(403, "The customer asked for another helper")
-        if t["respond_by"] < now():
-            raise HTTPException(409, "The time to accept this request is over")
+    if t["status"] == "open" and t.get("respond_by") and t["respond_by"] < now():
+        raise HTTPException(409, "The time to accept this request is over")
     item = get_store().get("service_items", {"slug": t["service_slug"]}) or {}
     if (not t.get("chosen_helper") and t["service_slug"] not in (h.get("skills") or set())) or \
             (item.get("needs_badge") and not _cleared(h, item)):
@@ -1208,6 +1290,8 @@ def take(task_id: uuid.UUID, user: CurrentUser = Depends(_helper_app)):
     old = s.get("task_assignments", {"task_id": task_id, "helper_id": user.user_id})
     if old and old["status"] != "left":
         return _task_out(t, user)
+    if t["kind"] == "task" and t["status"] == "assigned":
+        raise HTTPException(409, TAKEN)
     if _clash(user.user_id, t["starts_at"], _minutes(t, item)):
         raise HTTPException(409, "You already have a job at that time")
     if old:
@@ -1218,21 +1302,25 @@ def take(task_id: uuid.UUID, user: CurrentUser = Depends(_helper_app)):
     return _task_out(s.get("tasks", {"task_id": task_id}), user)
 
 
+TAKEN = "Another helper was faster and took this job"
+NOT_FREE = "Not free"   # on a request sent to many helpers: this one said no
+
+
 def _assign(t: dict, helper_id) -> dict:
     """Gives a place on the task to a helper, with their start code and the chat. Returns the two names."""
     s, task_id = get_store(), t["task_id"]
     row = {"task_id": task_id, "helper_id": helper_id, "status": "assigned",
            "start_otp": f"{secrets.randbelow(10000):04d}", "share_paise": _slot_share(t), "assigned_at": now()}
-    if not s.insert("task_assignments", row, if_not_exists=True):
-        raise HTTPException(409, "Please try again")
-    live = [a for a in _assignments(task_id) if a["status"] != "left"]
     need = t["helpers_needed"] or 1
-    if len(live) > need:   # someone else was faster for the last place
-        s.delete("task_assignments", {"task_id": task_id, "helper_id": helper_id})
-        raise HTTPException(409, "Someone just took the last place on this task")
-    s.insert("assignments_by_helper", {"helper_id": helper_id, "task_id": task_id, "starts_at": t["starts_at"]})
+    if not s.insert_if_room("task_assignments", row, most=need, not_counting={"status": "left"}):
+        raise HTTPException(409, "Someone just took the last place on this task" if need > 1 else TAKEN)   # someone else was faster
+    live = [a for a in _assignments(task_id) if a["status"] != "left"]
     if len(live) == need and t["status"] == "open":
-        s.update("tasks", {"task_id": task_id}, {"status": "assigned", "updated_at": now()}, if_={"status": "open"})
+        if not s.update("tasks", {"task_id": task_id}, {"status": "assigned", "updated_at": now()}, if_={"status": "open"}) and \
+                _get(task_id)["status"] in ("cancelled", "expired"):   # the customer cancelled, or the time ran out, at this very moment
+            s.delete("task_assignments", {"task_id": task_id, "helper_id": helper_id})
+            raise HTTPException(409, "This task is no longer open")
+    s.insert("assignments_by_helper", {"helper_id": helper_id, "task_id": task_id, "starts_at": t["starts_at"]})
     names = _names([helper_id, t["customer_id"]])
     try:   # their chat about this task
         internal.post(settings.chat_url, "/internal/conversations/booking", {
@@ -1257,7 +1345,11 @@ def leave(task_id: uuid.UUID, body: ReasonIn = ReasonIn(), user: CurrentUser = D
         _cancel(t, user.user_id, "The helper can't make it", full=True, tell="task_declined")
         return {"ok": True}
     if t["status"] == "assigned":
-        s.update("tasks", {"task_id": task_id}, {"status": "open", "updated_at": now()}, if_={"status": "assigned"})
+        again = {}
+        if t["kind"] == "task":   # it goes out again to every helper nearby, from the beginning
+            by, ask_next = _accept_by(now(), t["starts_at"])
+            again = {"respond_by": by, "ask_next_at": ask_next, "asked": None}
+        s.update("tasks", {"task_id": task_id}, {"status": "open", "updated_at": now(), **again}, if_={"status": "assigned"})
     _notify(t["customer_id"], "task_helper_left", {"task_id": str(task_id), "title": t["service_name"]})
     if t["starts_at"] > now():
         _tell_later(_get(task_id))
@@ -1294,12 +1386,21 @@ def no_show(task_id: uuid.UUID, body: NoShowIn, user: CurrentUser = Depends(_com
 
 @router.post("/tasks/{task_id}/decline")
 def decline(task_id: uuid.UUID, user: CurrentUser = Depends(_helper_app)):
-    """The helper the customer picked says no: the held money goes back in full."""
+    """The helper the customer picked says no: the held money goes back in full. One of many who were asked: only they
+    stop seeing it, and when all of them said no the next group is asked straight away."""
     t = _get(task_id)
-    if t.get("chosen_helper") != user.user_id:
+    asked = not t.get("chosen_helper") and user.user_id in (t.get("asked") or ())
+    if t.get("chosen_helper") != user.user_id and not asked:
         raise HTTPException(404, "Task not found")
     if t["status"] != "open":
         raise HTTPException(409, "This request is no longer waiting for an answer")
+    if asked:
+        s = get_store()
+        s.insert("task_assignments", {"task_id": task_id, "helper_id": user.user_id, "status": "left", "finish_note": NOT_FREE,
+                                      "assigned_at": now()}, if_not_exists=True)
+        if t["asked"] <= {a["helper_id"] for a in _assignments(task_id) if a["status"] == "left"}:
+            s.update("tasks", {"task_id": task_id}, {"ask_next_at": now()}, if_={"status": "open"})
+        return {"ok": True}
     _cancel(t, user.user_id, "The helper isn't free", full=True, tell="task_declined")
     return {"ok": True}
 
@@ -1472,6 +1573,10 @@ def sweep() -> dict:
                 _notify(t["customer_id"], "task_declined" if t.get("chosen_helper") else "task_expired", {"task_id": str(t["task_id"]), "title": t["service_name"],
                                                            "amount_paise": t["amount_paise"], "no_answer": True})
                 n_exp += 1
+            elif t["status"] == "open" and t.get("ask_next_at") and t["ask_next_at"] < now():
+                _, ask_next = _accept_by(now(), t["starts_at"])
+                if s.update("tasks", {"task_id": t["task_id"]}, {"ask_next_at": ask_next}, if_={"ask_next_at": t["ask_next_at"]}):
+                    _tell_helpers(_get(t["task_id"]))   # nobody has accepted yet: ask the next group
             elif t["status"] in ("completed", "cancelled", "expired"):
                 if not t.get("settled_at") and t["updated_at"] + dt.timedelta(minutes=SETTLE_AGAIN_MINUTES) < now():
                     _settle(t)
@@ -1507,7 +1612,10 @@ def _ask_for_code(t: dict) -> int:
 
 def _behind(t: dict, asg: list[dict] | None = None) -> str | None:
     """'late': a helper hasn't started LATE_MINUTES after the start. 'overdue': no report OVERDUE_HOURS after the end.
-    'no_code': paid online and finished, but the happy code is still missing after PAYOUT_HOLD_HOURS."""
+    'no_code': paid online and finished, but the happy code is still missing after PAYOUT_HOLD_HOURS.
+    'no_answer': half the time to accept is over and no helper has, so our team can phone some."""
+    if t["status"] == "open" and t.get("respond_by") and t["created_at"] + (t["respond_by"] - t["created_at"]) / 2 < now():
+        return "no_answer"
     if t["status"] == "done" and not _direct(t) and t.get("done_at"):
         return "no_code" if t["done_at"] + dt.timedelta(hours=settings.payout_hold_hours) < now() else None
     if t["status"] not in ("assigned", "in_progress") or t["starts_at"] + dt.timedelta(minutes=LATE_MINUTES) > now():
@@ -1760,7 +1868,16 @@ def admin_tasks(status: str = "live", admin: CurrentUser = Depends(require_admin
             if status == "all" or (status == "live" and t["status"] in LIVE) or t["status"] == status
             or (status == "attention" and (t["status"] == "disputed" or _behind(t)))]
     rows.sort(key=lambda t: t["starts_at"], reverse=True)
-    return [{**_task_out(t, admin), "behind": _behind(t)} for t in rows[:500]]
+    return [{**_task_out(t, admin), "behind": _behind(t), "asked": _asked_list(t)} for t in rows[:500]]
+
+
+def _asked_list(t: dict) -> list[dict]:
+    """While nobody has accepted: who was asked, so that our team can phone them."""
+    if t["status"] != "open" or not t.get("asked"):
+        return []
+    no, names = {a["helper_id"] for a in _assignments(t["task_id"])}, _names(list(t["asked"]))
+    return [{"helper_id": str(h), "name": (names.get(str(h)) or {}).get("display_name") or "Helper", "phone": _phone(h), "said_no": h in no}
+            for h in t["asked"]]
 
 
 class ResolveIn(BaseModel):

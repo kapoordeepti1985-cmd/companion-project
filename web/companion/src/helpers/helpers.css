@@ -29,6 +29,17 @@
 .tk-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .tk-card { display: block; color: inherit; text-decoration: none; }
 .tk-wait { padding: 1rem; border-radius: 16px; border: 2px solid #ff9a1f; background: color-mix(in srgb, #ff9a1f 9%, var(--card)); }
+.tk-search { display: flex; gap: 1rem; align-items: flex-start; padding: 1.1rem 1.2rem; border-radius: 16px; border: 2px solid #ff9a1f; background: color-mix(in srgb, #ff9a1f 9%, var(--card)); }
+.tk-search > span { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--card); font-size: 1.5rem; }
+.tk-search > div { flex: 1; min-width: 0; }
+.tk-search h2 { margin: 0; font-size: 1.35rem; }
+.tk-search p { margin: .3rem 0 0; }
+.tk-search .row { margin-top: .8rem; }
+.tk-search.ok { border-color: #1f9d55; background: color-mix(in srgb, #1f9d55 9%, var(--card)); }
+.tk-search.no { border-color: var(--line); background: var(--card); }
+.tk-pulse { animation: tk-pulse 1.6s ease-out infinite; }
+@keyframes tk-pulse { from { box-shadow: 0 0 0 0 rgb(255 154 31 / .55); } to { box-shadow: 0 0 0 18px rgb(255 154 31 / 0); } }
+@media (prefers-reduced-motion: reduce) { .tk-pulse { animation: none; } }
 .tk-wait h1 { margin: 0; font-size: 1.3rem; }
 .tk-wait p { margin: .2rem 0 0; }
 .tk-wait .card { margin-bottom: 0; }

@@ -21,15 +21,16 @@ const load = () => { try { const v = JSON.parse(sessionStorage.getItem(KEY)); re
 const store = (v) => { try { if (v) sessionStorage.setItem(KEY, JSON.stringify(v)); else sessionStorage.removeItem(KEY) } catch { /* private mode */ } }
 
 const PopupCtx = createContext(() => {})
+export const useBook = () => useContext(PopupCtx)
 
 export function BookPopupProvider({ on, title = 'Book a helper', children }) {
   const { user } = useAuth()
   const [choice, setChoice] = useState(() => (on ? load() : null))   // null: closed
   const from = useRef(null)
   useEffect(() => { store(choice) }, [choice])
-  const open = (slug = null, helper = null, kind = null) => {
+  const open = (slug = null, helper = null, kind = null, form = undefined) => {   // form: what is filled in already
     from.current = document.activeElement
-    setChoice({ step: slug ? 'confirm' : 'service', slug, helper, kind, from: slug ? null : helper })
+    setChoice({ step: slug ? 'confirm' : 'service', slug, helper, kind, form, from: slug ? null : helper })
   }
   const close = () => { setChoice(null); setTimeout(() => from.current?.isConnected && from.current.focus()) }
   const onClick = (e) => {
@@ -97,7 +98,7 @@ function Popup({ title, choice, setChoice, onClose }) {
         <div className="bp-body">
           {err ? <Err>{err}</Err> : !cat ? <Loading /> : <>
             {step === 'service' && (choice.from && !chosen ? <Loading /> : <>
-              {choice.from && !mine && <p className="bf-note">This helper isn't available any more. Choose a service and we find another one for you.</p>}
+              {choice.from && !mine && <p className="bf-note">This helper isn't available any more. Choose a service and we ask the helpers near you.</p>}
               <ServicePicker key={mine ? 'mine' : 'all'} cat={list} selected={choice.slug} start={choice.kind} onPick={pick} />
               {mine && <button type="button" className="tk-link bf-change" onClick={() => set({ from: null })}>See all services, with any helper</button>}
             </>)}

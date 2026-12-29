@@ -53,11 +53,12 @@ export function Jobs() {
   const [d, err, reload] = useLoad(() => get('/tasks/jobs/open'))
   const nav = useNavigate()
   const act = useAction()
+  const racing = !!d?.jobs.some((t) => t.asked_me)
   useEffect(() => {   // a new request shows up by itself; the timer is for when the live connection drops
     const off = ws.subscribe((ev) => { if (ev.type === 'notify') reload() })
-    const t = setInterval(() => { if (!document.hidden) reload() }, 60000)
+    const t = setInterval(() => { if (!document.hidden) reload() }, racing ? 20000 : 60000)   // racing: someone else may be faster
     return () => { off(); clearInterval(t) }
-  }, [])   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [racing])   // eslint-disable-line react-hooks/exhaustive-deps
   if (err) return <Err>{err}</Err>
   if (!d) return <Loading />
   if (!d.approved && !d.status) return <Navigate to="/helper-profile" replace />   // just signed up: choose the services first
@@ -71,19 +72,25 @@ export function Jobs() {
       </div>
     )
   }
-  const mine = d.jobs.filter((t) => t.for_me)
-  const others = d.jobs.filter((t) => !t.for_me)
+  const mine = d.jobs.filter((t) => t.for_me || t.asked_me)
+  const others = d.jobs.filter((t) => !t.for_me && !t.asked_me)
+  const accept = (t) => act.run(async () => {
+    try { await post(`/tasks/${t.task_id}/take`) } catch (e) { reload(); window.dispatchEvent(new Event(ANSWERED)); throw e }   // someone was faster: it leaves the list
+    nav(`/my-jobs/${t.task_id}`)
+  })
+  const decline = (t) => act.run(async () => { await post(`/tasks/${t.task_id}/decline`); reload(); window.dispatchEvent(new Event(ANSWERED)) })
   const card = (t) => (
     <div key={t.task_id} className="card stack">
-      {t.for_me && <span><span className="tk-status">⏳ {timeLeft(t.respond_by)}</span> <span className="small muted">Answer by {when(t.respond_by)}</span></span>}
+      {(t.for_me || t.asked_me) && t.respond_by && <span><span className="tk-status">⏳ {timeLeft(t.respond_by)}</span> <span className="small">{t.for_me ? <b>The customer picked you</b> : 'The first helper to accept gets it'}</span></span>}
       <div className="spread"><b>{SERVICE_ICONS[t.service_slug]} {t.service_name}</b><b className="ok">You earn {rupees(t.my_share_paise)}</b></div>
       <div className="small muted">{when(t.starts_at)}{t.hours ? ` · ${t.hours} h` : t.duration_minutes ? ` · ${howLong(t.duration_minutes)}` : ''} · {t.area || ''} {t.city} {t.pincode}{t.kind === 'shift' ? ` · ${t.slots_left} of ${t.helpers_needed} places left` : ''}</div>
       <CustomerScore s={t.customer_score} />
       {t.pay_mode !== 'direct' && <div className="small ok">✓ The customer has already paid</div>}
       {t.details && <p style={{ margin: 0 }}>{t.details}</p>}
       <div className="row">
-        <button disabled={act.busy} onClick={() => act.run(async () => { await post(`/tasks/${t.task_id}/take`); nav(`/my-jobs/${t.task_id}`) })}>{t.for_me ? 'Accept' : 'Take this task'}</button>
-        {t.for_me && <button className="ghost" disabled={act.busy} onClick={() => window.confirm('Decline this request? The customer will pick someone else.') && act.run(async () => { await post(`/tasks/${t.task_id}/decline`); reload(); window.dispatchEvent(new Event(ANSWERED)) })}>Decline</button>}
+        <button disabled={act.busy} onClick={() => accept(t)}>Accept</button>
+        {t.for_me && <button className="ghost" disabled={act.busy} onClick={() => window.confirm('Decline this request? The customer asked only you.') && decline(t)}>Decline</button>}
+        {t.asked_me && !t.for_me && <button className="ghost" disabled={act.busy} onClick={() => decline(t)}>I'm not free</button>}
       </div>
     </div>
   )
@@ -92,16 +99,16 @@ export function Jobs() {
       {mine.length > 0 && (
         <section className="tk-wait stack" aria-label="Requests waiting for you">
           <div><h1>{mine.length === 1 ? '1 request is waiting for your approval' : `${mine.length} requests are waiting for your approval`}</h1>
-            <p className="small">A customer picked you. A request closes by itself when its time runs out.</p></div>
+            <p className="small">Accept to get the job. A request closes by itself when its time runs out.</p></div>
           {mine.map(card)}
         </section>
       )}
       <Err>{act.error}</Err>
       <PlanRequests />
       <KycReminder />
-      <div className="tk-head"><h1 style={{ margin: 0 }}>Tasks near you</h1><button className="ghost" onClick={reload}>Refresh</button></div>
+      <div className="tk-head"><h1 style={{ margin: 0 }}>{mine.length ? 'More tasks near you' : 'Tasks near you'}</h1><button className="ghost" onClick={reload}>Refresh</button></div>
       <Link to="/helper-profile">Change my services and prices →</Link>
-      {!others.length && <p className="muted">{mine.length ? 'No other tasks near you right now.' : 'No requests right now.'} Customers can pick you from the list of helpers near them. Add more skills in your <Link to="/helper-profile">helper profile</Link>, or check again later.</p>}
+      {!others.length && <p className="muted">{mine.length ? 'No other tasks near you right now.' : 'No requests right now.'} We ask you as soon as a customer near you needs a service you offer. Add more skills in your <Link to="/helper-profile">helper profile</Link>, or check again later.</p>}
       {others.map(card)}
     </div>
   )
