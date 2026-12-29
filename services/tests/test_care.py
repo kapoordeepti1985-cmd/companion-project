@@ -94,7 +94,8 @@ def test_photos_only_when_agreed_and_only_for_the_family(clients):
     assert b.get(url, headers=H(a)).status_code == 200 and b.get(url, headers=H(hp)).status_code == 200
     assert b.get(url, headers=H(stranger)).status_code == 404 and b.get(url).status_code == 401
     b.post(f"/tasks/{tid}/finish", headers=H(hp), json={"note": "Done"})
-    b.post(f"/tasks/{tid}/confirm", headers=H(cust))
+    code = b.get(f"/tasks/{tid}", headers=H(cust)).json()["helpers"][0]["finish_otp"]
+    b.post(f"/tasks/{tid}/finish-code", headers=H(hp), json={"otp": code})
     assert b.get(url, headers=H(hp)).status_code == 404 and b.get(f"/tasks/{tid}", headers=H(hp)).json()["photos"] == []
     assert b.delete(url, headers=H(stranger)).status_code == 404
     assert b.delete(url, headers=H(cust)).json()["photos"] == [] and b.get(url, headers=H(cust)).status_code == 404

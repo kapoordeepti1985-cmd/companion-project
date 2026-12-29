@@ -162,7 +162,7 @@ export function OurServices({ site }) {
         {!cat && [0, 1, 2, 3, 4, 5].map((n) => <span key={n} className="os-card os-wait" />)}
         {list.map((s) => <ServiceTile key={s.slug} s={s} />)}
       </div>
-      <p className="os-note">You see the full price before you confirm. {payOnline() ? `Free cancellation until ${cat?.cancel_free_hours ?? 24} hours before the start.` : 'You pay the helper after the job is done.'}</p>
+      <p className="os-note">You see the full price before you confirm. {payOnline() ? `Free cancellation until ${cat?.cancel_free_hours ?? 24} hours before the start.` : 'You pay the helper when the service is complete.'}</p>
     </div>
   )
 }

@@ -329,8 +329,8 @@ export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confi
   }
   const payNote = online
     ? <><b>We hold your money until the job is done.</b> The helper is paid only when you give them your happy code. {toPay === MIN_PAY && toPay > missing ? `The smallest online payment is ${rupees(MIN_PAY)}; what is left stays in your wallet. ` : ''}Free cancellation until {cat.cancel_free_hours} hours before the start, or any time before the helper accepts.{total > 0 && wallet?.available_paise > 0 ? ` ${rupees(Math.min(wallet.available_paise, total))} comes from your wallet.` : ''}</>
-    : repeat ? <>Pay {pick?.name || 'the helper'} after each visit. Skip, pause or stop at any time.</>
-      : <><b>Nothing to pay now.</b> Pay the helper by UPI or cash after the job. Cancelling is free until it starts.</>
+    : repeat ? <>Pay {pick?.name || 'the helper'} when each visit is complete, then give them your code. Skip, pause or stop at any time.</>
+      : <><b>Pay {total > 0 && !(one && !pick?.helper_id) ? rupees(total) : ''} when the service is complete.</b> Nothing to pay now. Pay the helper by UPI or cash, then give them your code to complete the job. Cancelling is free until it starts.</>
   return (
     <>
     <form className="bf" onSubmit={submit} onInvalidCapture={(e) => { if (e.target.closest(".bf-more")) setMore(true) }}>

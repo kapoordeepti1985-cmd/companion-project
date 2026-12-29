@@ -71,18 +71,18 @@ export const helperHome = {
     ['Something went wrong. What now?', 'Use "Report a problem" on the booking. The payment stays on hold while our team looks into it and decides on a refund or the payout.'],
   ],
   direct: {
-    sub: 'Errands, company for your parents, pets, parties, tech setup and staff for your business. Book in a minute and pay the helper after the job is done.',
+    sub: 'Errands, company for your parents, pets, parties, tech setup and staff for your business. Book in a minute and pay when the service is complete.',
     steps: {
       1: ['Confirm your booking', 'Give the time and address. We ask all suitable helpers near you; the first to accept comes. Nothing to pay now.'],
-      2: ['Your helper comes', 'Read out your start code when they arrive. Pay by UPI or cash when the job is done.'],
+      2: ['Your helper comes', 'Read out your start code when they arrive. When the service is complete, pay by UPI or cash and give them your happy code.'],
     },
     points: { 3: ['wallet', 'Pay after the job'] },
     band: { 1: ['wallet', 'Pay only after the job'] },
     faq: {
-      1: ['How do I pay?', 'You pay nothing when you book. After the job, pay the helper directly by UPI or cash: the amount shown on your booking, nothing more.'],
+      1: ['How do I pay?', 'You pay nothing when you book. When the service is complete, pay the helper directly by UPI or cash: the amount shown on your booking, nothing more. Then give them your 4-digit happy code, which marks the job complete.'],
       3: ['What if the helper can\'t do it?', 'If a helper who accepted can\'t come, we ask the others near you again. If nobody accepts in time, we tell you and you pay nothing. How long we look depends on the start: 30 minutes for today, 2 hours for tomorrow, up to 24 hours for later.'],
       4: ['Can I cancel?', 'Yes, free of charge, any time before the helper starts. Please cancel as early as you can so they can plan their day.'],
-      6: ['How do helpers get paid?', 'The customer pays them directly after the job, by UPI or cash.'],
+      6: ['How do helpers get paid?', 'The customer pays them directly when the service is complete, by UPI or cash. The helper then enters the customer\'s happy code to complete the job.'],
       7: ['Something went wrong. What now?', 'Use "Report a problem" on the booking. Our team calls you and the helper and sorts it out.'],
     },
   },
@@ -150,7 +150,8 @@ export const becomeHelper = {
     ['Accept requests near you', 'You get requests from customers near you, and the first helper to accept gets the job. Customers can also pick you in Browse Helpers. Accept, start with the customer\'s code, finish with a short report.'],
   ],
   pay: 'Joining is free and there is no plan to buy. We take a small platform fee only when you complete a job. The customer pays when booking, and your share is locked in your wallet until you finish and enter their happy code. Then you withdraw it to your bank account whenever you like.',
-  direct: { pay: 'Joining is free and there is no plan to buy. You set your own price for each service within our limits, and the customer pays you directly after the job, by UPI or cash. Our platform fee starts when customers pay on the website; until then you keep the full price.' },
+  direct: { pay: 'Joining is free and there is no plan to buy. You set your own price for each service within our limits, and the customer pays you directly when the service is complete, by UPI or cash. It is free for now: you keep the full amount. A fee may come later, and we will tell you before it starts.',
+    steps: { 1: ['Choose your services', 'Tick the work you want to do and set your price for each service. It is free for now, so you keep the full amount. You can change your prices any time. Then add your pincode and take a selfie check.'] } },
 }
 
 // Extra lines for the privacy policy and terms of the helper marketplace. Have a lawyer review them with the rest.
@@ -177,7 +178,7 @@ export function helperLegal(legal, online) {
     } : {
       ...legal.terms,
       body: [...legal.terms.body.filter(([title]) => title !== 'Bookings and payments'),
-        ['Bookings and payments', 'The price is shown before you book. You pay the helper directly after the job, and [company name] does not collect or hold this payment. Helpers are independent: they set their own prices, within limits set by us, and choose the jobs they take.']],
+        ['Bookings and payments', 'The price is shown before you book. You pay the helper directly when the service is complete, and then give them the happy code that completes the job. [company name] does not collect or hold this payment. Helpers are independent: they set their own prices, within limits set by us, and choose the jobs they take.']],
     },
   }
 }
@@ -242,7 +243,7 @@ export const careHome = {
   finalTitle: 'Rather talk to someone first?',
   finalText: 'A short call, no obligation. We\'ll tell you honestly what we can do for your parents.',
   direct: {
-    faq: { 3: ['How do I pay?', 'You pay nothing when you book. After the visit, you or your parents pay the companion directly by UPI or cash: the amount shown on the booking, nothing more.'] },
+    faq: { 3: ['How do I pay?', 'You pay nothing when you book. After the visit, you or your parents pay the companion directly by UPI or cash: the amount shown on the booking, nothing more. Then give them your happy code, which marks the visit complete.'] },
   },
 }
 
