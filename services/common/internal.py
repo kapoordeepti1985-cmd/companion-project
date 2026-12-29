@@ -54,7 +54,7 @@ def _unreachable(method: str, base: str, path: str, e: Exception, ms: float) -> 
            else "it is not running or can't be reached" if isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout))
            else "the connection broke off")
     errorlog.record("server", request_context.service_name, f"{request_context.service_name} asked {other}, but {why}",
-                    f"{method} {path}\n{type(e).__name__}: {e}", "error", method, path, 503)
+                    f"{method} {path}\n{type(e).__name__}: {e}", "error", method, path, 503, about=other)
 
 
 # A service that is down must not slow the others: after 3 failed calls in a row the next ones are refused at once,
@@ -99,7 +99,7 @@ def call(method: str, base: str, path: str, json=None, params=None, ok_404=False
         other = next((n for n, u in SERVICES.items() if u == base), base)
         errorlog.record("server", request_context.service_name,
                         f"{request_context.service_name} did not ask {other}: it is down (see the earlier errors)",
-                        f"{method} {path}", "error", method, path, 503, later=True)
+                        f"{method} {path}", "error", method, path, 503, later=True, about=other)
         raise HTTPException(503, NOT_NOW)
     try:
         r = _send(method, base.rstrip("/") + path, json=json, params=params,
@@ -137,5 +137,14 @@ def post(base, path, json=None, **kw):
 def is_up(base: str) -> bool:
     try:
         return _client().get(base.rstrip("/") + "/health", timeout=3).status_code == 200
+    except httpx.HTTPError:
+        return False
+
+
+def answers(url: str) -> bool:
+    """Any answer at all counts. For the web server: not one of our services, so without the internal token."""
+    try:
+        httpx.get(url, timeout=3)
+        return True
     except httpx.HTTPError:
         return False

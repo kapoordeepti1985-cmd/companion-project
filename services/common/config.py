@@ -102,6 +102,9 @@ class Settings:
         self.smtp_starttls = _bool("SMTP_STARTTLS", True)
         # Messages from the website's Contact page are also emailed here. Empty = the address the website sends from.
         self.contact_email = e("CONTACT_EMAIL", "") or self.smtp_from or self.smtp_user
+        # Errors and services that are down are emailed here (common/alerts.py). ALERT_EMAILS=0 switches that off.
+        self.alert_email = e("ALERT_EMAIL", "") or self.contact_email
+        self.web_url = e("WEB_URL", "")   # where the web server answers inside Docker, so somebody notices when it is down
 
         # media
         self.media_dir = e("MEDIA_DIR", os.path.join(os.path.dirname(__file__), "..", "data", "media"))

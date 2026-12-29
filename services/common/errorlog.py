@@ -15,7 +15,7 @@ import threading
 import time
 import traceback
 
-from . import request_context
+from . import alerts, request_context
 from .store import get_store
 from .web import now, time_id
 
@@ -40,9 +40,10 @@ def _cut(v, n):
 def record(source: str, service: str, message: str, detail: str | None = None, level: str = "error",
            method: str | None = None, path: str | None = None, status: int | None = None,
            user_id: str | None = None, user_agent: str | None = None, request_id: str | None = None,
-           later: bool = False, quiet: bool = False) -> None:
+           later: bool = False, quiet: bool = False, about: str | None = None, alert: bool = True) -> None:
     """later: saved by a background thread, at most once a minute for the same error (for errors that can come in
-    floods, or while the database itself is the problem). quiet: it is already in the service log."""
+    floods, or while the database itself is the problem). quiet: it is already in the service log.
+    Errors (not warnings) are also emailed to us (common/alerts.py); about: the service that is down, when that is the reason."""
     try:
         rid = request_id or request_context.request_id.get()
         uid = user_id or request_context.user_id.get()
@@ -50,6 +51,8 @@ def record(source: str, service: str, message: str, detail: str | None = None, l
             (log.error if level == "error" else log.warning)(
                 '{"error":"%s","source":"%s","svc":"%s","rid":"%s","path":"%s","status":%s}',
                 _cut(message, 300).replace('"', "'"), source, service, rid, path or "-", status or "null")
+        if alert and level == "error":   # first: saving can take long when the database is the problem
+            alerts.report(source, service, message, detail, method, path, rid, about)
         t = now()
         row = {
             "day": t.date(), "error_id": time_id(), "source": source, "service": _cut(service, 60), "level": level,
@@ -148,7 +151,7 @@ class _ToErrorLog(logging.Handler):
             return
         r.recorded = True
         try:
-            message, detail = r.getMessage(), None
+            message, detail = r.getMessage(), f'File "{r.pathname}", line {r.lineno}, in {r.funcName}'
             if r.exc_info and r.exc_info[0]:
                 message = f"{message}: {r.exc_info[0].__name__}: {r.exc_info[1]}"
                 detail = "".join(traceback.format_exception(*r.exc_info))
