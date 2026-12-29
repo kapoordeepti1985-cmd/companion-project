@@ -43,6 +43,7 @@ export function Jobs() {
   return (
     <div className="stack">
       <div className="tk-head"><h1 style={{ margin: 0 }}>Tasks near you</h1><button className="ghost" onClick={reload}>Refresh</button></div>
+      <Link to="/helper-profile">Change my services and prices →</Link>
       <KycReminder />
       <PlanRequests />
       {!d.jobs.length && <p className="muted">No requests right now. Customers can pick you from the list of helpers near them. Add more skills in your <Link to="/helper-profile">helper profile</Link>, or check again later.</p>}
@@ -158,7 +159,8 @@ export function HelperProfile() {
   if (err) return <Err>{err}</Err>
   if (!d) return <Loading />
   const p = d.profile
-  const v = f || { skills: [...(p?.skills || [])], pincode: p?.pincode || user.pincode || '', college: p?.college || '', about: p?.about || '', phone: phoneText(d.phone) }
+  const v = f || { skills: [...(p?.skills || [])], pincode: p?.pincode || user.pincode || '', college: p?.college || '', about: p?.about || '', phone: phoneText(d.phone), rupees: Object.fromEntries(d.services.map((s) => [s.slug, String((d.prices[s.slug] ?? s.price_paise) / 100)])) }
+  const prices = Object.fromEntries(d.services.filter((s) => v.skills.includes(s.slug) && !s.for_business).map((s) => [s.slug, Math.round(+v.rupees[s.slug] * 100)]))
   const toggle = (slug) => setF({ ...v, skills: v.skills.includes(slug) ? v.skills.filter((x) => x !== slug) : [...v.skills, slug] })
   const trust = (
     <div className="card stack">
@@ -182,8 +184,8 @@ export function HelperProfile() {
       {money && <><HelperMoney w={money} /><Link to="/wallet">Open my wallet and withdraw →</Link></>}
       {p && <KycCards />}
       {p && trust}
-      <form className="card stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { if (v.phone !== phoneText(d.phone)) await savePhone(v.phone); await put('/helpers/me', { skills: v.skills, pincode: v.pincode, college: v.college, about: v.about }); setF(null); reload() }) }}>
-        <Offers services={d.services} fee={d.fee_percent} chosen={v.skills} onToggle={toggle} />
+      <form className="card stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { if (v.phone !== phoneText(d.phone)) await savePhone(v.phone); await put('/helpers/me', { skills: v.skills, pincode: v.pincode, college: v.college, about: v.about, prices }); setF(null); reload() }) }}>
+        <Offers services={d.services} fee={d.fee_percent} chosen={v.skills} onToggle={toggle} rupeesOf={v.rupees} onPrice={(slug, r) => setF({ ...v, rupees: { ...v.rupees, [slug]: r } })} />
         <div className="row">
           <PincodeInput required label="Your pincode (tasks near it)" value={v.pincode} onChange={(pincode) => setF({ ...v, pincode })} />
           <label>College and course (if you study)<input maxLength={120} value={v.college} onChange={(e) => setF({ ...v, college: e.target.value })} /></label>
@@ -226,25 +228,30 @@ export function StartWorking() {
   )
 }
 
-// The services to choose from. Prices and the fee come from Admin → Services & prices; helpers can't change them.
-function Offers({ services, fee, chosen, onToggle }) {
+// The services to choose from. The fee, the standard prices and their limits come from
+// Admin → Services & prices; a helper sets their own price within the limits.
+function Offers({ services, fee, chosen, onToggle, rupeesOf, onPrice }) {
   const per = (s) => s.price_type === 'hourly' && <i>/hour</i>
   return (
     <fieldset className="tk-offers">
       <legend>Services and what you earn</legend>
-      <p className="small muted" style={{ margin: 0 }}>Our team sets the prices. We keep {fee}% of what the customer pays, and the rest is yours.</p>
+      <p className="small muted" style={{ margin: 0 }}>Tick a service to set your price. You can change it any time; bookings already made keep their price. We keep {fee}% of what the customer pays, and the rest is yours.</p>
       {!payOnline() && <p className="small" style={{ margin: 0 }}><b>For now you keep the full price.</b> The customer pays you directly after the job. The {fee}% is taken only once customers pay on the website.</p>}
       {services.map((s) => {
-        const cut = Math.round(s.price_paise * fee / 100)
         const on = chosen.includes(s.slug)
+        const edit = on && !s.for_business
+        const price = Math.round(+rupeesOf[s.slug] * 100) || 0
+        const cut = Math.round(price * fee / 100)
         const info = [s.price_type === 'hourly' ? s.min_hours > 1 && `at least ${s.min_hours} hours` : howLong(s.duration_minutes), s.needs_badge && 'needs care clearance', s.for_business && 'business shift'].filter(Boolean).join(' · ')
         return (
           <label key={s.slug} className={on ? 'tk-offer on' : 'tk-offer'}>
             <input type="checkbox" checked={on} onChange={() => onToggle(s.slug)} />
-            <span className="tk-offer-name"><b>{SERVICE_ICONS[s.slug]} {s.name}</b>{info && <span className="small muted">{info}</span>}</span>
-            <span className="tk-offer-sum"><small>Price</small>{rupees(s.price_paise)}{per(s)}</span>
+            <span className="tk-offer-name"><b>{SERVICE_ICONS[s.slug]} {s.name}</b>{info && <span className="small muted">{info}</span>}
+              {edit && <span className="small muted">You can ask {rupees(s.min_price_paise)} to {rupees(s.max_price_paise)}</span>}</span>
+            <span className="tk-offer-sum"><small>{edit ? 'Your price' : 'Price'}{edit && per(s)}</small>
+              {edit ? <span className="tk-offer-in">₹<input type="number" inputMode="numeric" required step={1} min={s.min_price_paise / 100} max={s.max_price_paise / 100} aria-label={`Your price for ${s.name}`} value={rupeesOf[s.slug]} onChange={(e) => onPrice(s.slug, e.target.value)} /></span> : <>{rupees(price)}{per(s)}</>}</span>
             <span className="tk-offer-sum"><small>Our fee {fee}%</small>−{rupees(cut)}</span>
-            <span className="tk-offer-sum get"><small>You earn</small>{rupees(s.price_paise - cut)}{per(s)}</span>
+            <span className="tk-offer-sum get"><small>You earn</small>{rupees(price - cut)}{per(s)}</span>
           </label>
         )
       })}

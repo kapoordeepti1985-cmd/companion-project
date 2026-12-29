@@ -1818,6 +1818,8 @@ CREATE TABLE IF NOT EXISTS service_items (
   description text,
   price_type text,
   price_paise bigint,
+  min_price_paise bigint,
+  max_price_paise bigint,
   min_hours integer,
   duration_minutes integer,
   needs_badge boolean,
@@ -1833,6 +1835,8 @@ ALTER TABLE service_items ADD COLUMN IF NOT EXISTS category text;
 ALTER TABLE service_items ADD COLUMN IF NOT EXISTS description text;
 ALTER TABLE service_items ADD COLUMN IF NOT EXISTS price_type text;
 ALTER TABLE service_items ADD COLUMN IF NOT EXISTS price_paise bigint;
+ALTER TABLE service_items ADD COLUMN IF NOT EXISTS min_price_paise bigint;
+ALTER TABLE service_items ADD COLUMN IF NOT EXISTS max_price_paise bigint;
 ALTER TABLE service_items ADD COLUMN IF NOT EXISTS min_hours integer;
 ALTER TABLE service_items ADD COLUMN IF NOT EXISTS duration_minutes integer;
 ALTER TABLE service_items ADD COLUMN IF NOT EXISTS needs_badge boolean;

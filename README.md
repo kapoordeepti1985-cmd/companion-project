@@ -455,9 +455,9 @@ off is hidden and its API calls are refused). Code: `services/booking_service/ta
 * **Services & prices** (Admin): each service has a fixed price or an hourly rate (with a minimum), and can need a
   care clearance (elders, children, pets) or be a business shift. **Our margin %** (default 20) is the platform's
   share; helpers get the rest. A new margin applies to new bookings only.
-  Prices are set only here: every customer pays the same price, whichever helper comes. The website shows it when the customer
-  confirms, not under the services. Helpers see the price, our fee and what they earn when they choose their services, and
-  can't change it. (The old table `helper_prices` is kept, but nothing uses it.)
+  Each service has a standard price and a lowest and highest price (half and double until you set them). Helpers start at the
+  standard price and can set their own within the limits (`helper_prices`), any time, on their helper profile; bookings already
+  made keep their price. The website shows a price once the customer has a service and a helper, not under the services.
   ▲ and ▼ set the order of categories and services on the website, and a switch shows or hides each one; a hidden one
   can't be booked, and bookings already made are not touched.
 * **Money** (online payment on): the customer pays when booking and the price is held → a nearby approved helper with that

@@ -181,7 +181,7 @@ def test_business_shift_with_several_helpers(clients):
 ORDER = {"day": DAY, "start": "11:00", "hours": 2, "address": "C-7, Sector 50, Noida", "pincode": "201301"}
 
 
-def test_admin_sets_the_price_and_the_customer_picks_a_helper(clients):
+def test_helper_sets_a_price_within_the_limits_and_the_customer_picks_them(clients):
     b, a = clients["booking_service"], _admin(clients)
     b.put("/admin/task-settings", headers=H(a), json={"margin_percent": 10})
     cust = sign_up(clients, "companion", "tk-pick@test.in", "seeker", "Neha")
@@ -189,31 +189,34 @@ def test_admin_sets_the_price_and_the_customer_picks_a_helper(clients):
     one = _helper(clients, "tk-one@test.in", ["shopping_helper", "biz_sales"], a)
     two = _helper(clients, "tk-two@test.in", ["shopping_helper"], a)
     prof = {"skills": ["shopping_helper", "biz_sales"], "pincode": "201301"}
-    set_price = lambda paise, who=a: b.put("/admin/service-catalogue", headers=H(who), json={"prices": {"shopping_helper": paise}})
-    # a price of their own, from an old page or from before prices moved to Admin, changes nothing
-    get_store().insert("helper_prices", {"user_id": uuid.UUID(one["user"]["user_id"]), "service_slug": "shopping_helper", "price_paise": 99900})
-    me = b.put("/helpers/me", headers=H(one), json={**prof, "prices": {"shopping_helper": 77700}}).json()
-    assert me["profile"]["status"] == "approved" and me["fee_percent"] == 10
-    assert next(s for s in me["services"] if s["slug"] == "shopping_helper")["price_paise"] == 14900
-    assert set_price(20000, one).status_code == 403 and set_price(20000, cust).status_code == 403
-    assert set_price(500).status_code == 400 and set_price(10_000_001).status_code == 400
-    assert b.put("/admin/service-catalogue", headers=H(a), json={"prices": {"nosuch": 20000}}).status_code == 400
+    admin_put = lambda who=a, **change: b.put("/admin/service-catalogue", headers=H(who), json=change)
+    mine = lambda paise, slug="shopping_helper": b.put("/helpers/me", headers=H(one), json={**prof, "prices": {slug: paise}})
+    item = next(s for s in b.get("/helpers/me", headers=H(one)).json()["services"] if s["slug"] == "shopping_helper")
+    assert (item["min_price_paise"], item["max_price_paise"], item["limits_set"]) == (7500, 29800, False)   # half and double of Rs 149
+    assert mine(7400).status_code == 400 and mine(29900).status_code == 400 and "₹75" in mine(7400).json()["detail"]
+    me = mine(25000).json()
+    assert me["prices"]["shopping_helper"] == 25000 and me["profile"]["status"] == "approved"   # a new price needs no new approval
+    assert mine(90000, "biz_sales").json()["prices"]["biz_sales"] == 25000   # business shifts pay everyone the same
+    assert mine(25000).status_code == 200
+    assert b.put("/helpers/me", headers=H(one), json=prof).json()["prices"]["shopping_helper"] == 25000   # no prices sent: unchanged
+    for who in (one, cust):
+        assert admin_put(who, prices={"shopping_helper": 20000}).status_code == 403
+    assert admin_put(prices={"shopping_helper": 500}).status_code == 400 and admin_put(prices={"nosuch": 20000}).status_code == 400
+    assert admin_put(price_limits={"shopping_helper": [15000, 30000]}).status_code == 400    # above the standard price
+    assert admin_put(price_limits={"nosuch": [1000, 2000]}).status_code == 400
     ids = {who: x["user"]["user_id"] for who, x in (("one", one), ("two", two))}
     near = {h["helper_id"]: h for h in b.get("/helpers/for/shopping_helper?pincode=201301", headers=H(cust)).json()}
-    assert near[ids["one"]]["price_paise"] == near[ids["two"]]["price_paise"] == 14900   # the same, whoever comes
+    assert near[ids["one"]]["price_paise"] == 25000 and near[ids["two"]]["price_paise"] == 14900   # own / standard
     assert b.get("/helpers/for/shopping_helper?pincode=110001", headers=H(cust)).json() == []
     seen = {h["helper_id"]: h for h in b.get("/helpers/for/shopping_helper?pincode=201301").json()}   # a visitor can choose too
     assert set(near) <= set(seen) and all(h["photo"] is None and h["college"] is None for h in seen.values())
 
     order = {**ORDER, "service_slug": "shopping_helper", "helper_id": ids["one"]}
-    before = b.get("/admin/service-catalogue", headers=H(a)).json()["services"]
-    after = set_price(25000).json()["services"]
-    assert [{**s, "updated_at": 0} for s in after] == [{**s, "updated_at": 0, **({"price_paise": 25000} if s["slug"] == "shopping_helper" else {})} for s in before]
     assert b.post("/tasks", headers=H(cust), json={**order, "unit_price_paise": 14900}).status_code == 409   # price moved
     t = b.post("/tasks", headers=H(cust), json={**order, "unit_price_paise": 25000}).json()
     assert t["amount_paise"] == 50000 and t["fee_paise"] == 5000 and t["chosen_name"] == "Tk-One"
     # a later price change doesn't touch this booking
-    assert set_price(14900).status_code == 200
+    assert mine(20000).status_code == 200
     # only the picked helper can see, accept or decline it
     assert not any(j["task_id"] == t["task_id"] for j in b.get("/tasks/jobs/open", headers=H(two)).json()["jobs"])
     assert b.get(f"/tasks/{t['task_id']}", headers=H(two)).status_code == 404
@@ -241,6 +244,15 @@ def test_admin_sets_the_price_and_the_customer_picks_a_helper(clients):
     tasks.sweep()
     assert b.get(f"/tasks/{t3['task_id']}", headers=H(cust)).json()["status"] == "expired"
     assert _wallet(clients, cust)["available_paise"] == 100000 and _wallet(clients, cust)["held_paise"] == 0
+    # tighter limits from Admin hold at once, also for a price set before; the standard price must stay inside them
+    price_of = lambda: b.get("/helpers/me", headers=H(one)).json()["prices"]["shopping_helper"]
+    assert admin_put(price_limits={"shopping_helper": [12000, 18000]}).status_code == 200 and price_of() == 18000
+    assert admin_put(prices={"shopping_helper": 19000}).status_code == 400
+    d = admin_put(prices={"shopping_helper": 16000}, price_limits={"shopping_helper": [12000, 19000]}).json()
+    assert next(s for s in d["services"] if s["slug"] == "shopping_helper")["max_price_paise"] == 19000 and price_of() == 19000
+    # back to the standard price: from then on it follows the admin's
+    assert mine(16000).status_code == 200 and admin_put(prices={"shopping_helper": 14900}).status_code == 200 and price_of() == 14900
+    get_store().update("service_items", {"slug": "shopping_helper"}, {"min_price_paise": None, "max_price_paise": None})
     # someone who doesn't offer the service, or is far away, can't be picked
     assert b.post("/tasks", headers=H(cust), json={**order, "service_slug": "errands"}).status_code == 409
     assert b.post("/tasks", headers=H(cust), json={**order, "pincode": "560001"}).status_code == 409

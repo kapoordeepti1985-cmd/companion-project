@@ -58,7 +58,7 @@ export const helperHome = {
   faq: [
     ['Who are the helpers?', 'College students and local people who passed our checks: a selfie check, ID and college details, and a call with our team. Care tasks (elders, children, pets) need an extra clearance.'],
     ['How do I pay?', 'On the website when you book, by UPI, card or net banking through Razorpay. We hold the money. When the helper finishes, you get a happy code by email. They are paid only when you give them that code.'],
-    ['Who sets the price?', 'Saathi does: one price for each service, whoever comes. You see the full price before you confirm, and once you\'ve booked it doesn\'t change.'],
+    ['Who sets the price?', 'Each helper sets their own price, within limits set by Saathi. You see it when you have chosen the service and the helper, before you confirm. Once you\'ve booked, it doesn\'t change.'],
     ['What if the helper can\'t do it?', 'They usually have 4 daytime hours to accept, or until the start if that is sooner. If they decline, don\'t answer or can\'t come, the full amount comes back to your wallet and you can pick someone else.'],
     ['Can I cancel?', 'Yes. It\'s free until 24 hours before the start, or any time before the helper accepts. After that, half comes back to you and the helper gets a share for keeping the time free.'],
     ['Is my address safe?', 'Helpers see only your area until they accept. After that they see your address and phone number, so they can find you and call on the day.'],
@@ -97,7 +97,7 @@ export const helperPages = {
     values: [
       ['Checked people', 'Every helper passes a selfie check, an ID check and a call with our team. Care work needs an extra clearance.'],
       ['Clear prices', 'You see the price before you book, and it doesn\'t change after.'],
-      ['Fair to helpers', 'Helpers see the price, our fee and what they earn for every service, and choose the jobs they take.'],
+      ['Fair to helpers', 'Helpers set their own prices within our limits, see our fee and what they earn, and choose the jobs they take.'],
       ['Your privacy', 'A helper sees your address and phone number only after accepting your booking.'],
     ],
   },
@@ -134,16 +134,16 @@ export const business = {
 
 export const becomeHelper = {
   title: 'Earn on your own time, near your home',
-  lead: 'Pick the work you\'re good at: errands, company for elders, pets, events, tech help or business shifts. See what you earn for each one, and work when you\'re free. Joining is free.',
+  lead: 'Pick the work you\'re good at: errands, company for elders, pets, events, tech help or business shifts. Set your own prices, and work when you\'re free. Joining is free.',
   steps: [
     ['Sign up as a helper', 'Use your email. It takes a minute.'],
-    ['Choose your services', 'Tick the work you want to do. For each service you see what the customer pays, our fee and what you earn. Then add your pincode and take a selfie check.'],
+    ['Choose your services', 'Tick the work you want to do. Set your price for each service and see our fee and what you earn. You can change your prices any time. Then add your pincode and take a selfie check.'],
     ['Add your ID and bank details', 'Your Aadhaar (first 8 digits covered), PAN card and a bank account, all in the same name, so we can check who you are and pay you.'],
     ['A short call with our team', 'We check your details and explain how tasks and safety work. Then you\'re approved.'],
-    ['Accept requests near you', 'Customers pick you by your rating. Accept, start with the customer\'s code, finish with a short report.'],
+    ['Accept requests near you', 'Customers pick you by your rating and price. Accept, start with the customer\'s code, finish with a short report.'],
   ],
   pay: 'Joining is free and there is no plan to buy. We take a small platform fee only when you complete a job. The customer pays when booking, and your share is locked in your wallet until you finish and enter their happy code. Then you withdraw it to your bank account whenever you like.',
-  direct: { pay: 'Joining is free and there is no plan to buy. The price of each service is set by us, and the customer pays you directly after the job, by UPI or cash. Our platform fee starts when customers pay on the website; until then you keep the full price.' },
+  direct: { pay: 'Joining is free and there is no plan to buy. You set your own price for each service within our limits, and the customer pays you directly after the job, by UPI or cash. Our platform fee starts when customers pay on the website; until then you keep the full price.' },
 }
 
 // Extra lines for the privacy policy and terms of the helper marketplace. Have a lawyer review them with the rest.
@@ -164,11 +164,11 @@ export function helperLegal(legal, online) {
     terms: online ? {
       ...legal.terms,
       body: [...legal.terms.body.filter(([title]) => title !== 'Bookings and payments'),
-        ['Bookings and payments', 'The price is shown before you book and you pay it online when you book. We hold it until the job is done. It is paid to the helper, less our platform fee, when they enter the happy code you give them, or when our team settles a problem you or the helper reported. If nobody takes the booking or the helper doesn\'t come, the full amount comes back to your wallet. If you cancel late, the part shown before you cancel comes back. We set the price of each service. Helpers are independent and choose the jobs they take.']],
+        ['Bookings and payments', 'The price is shown before you book and you pay it online when you book. We hold it until the job is done. It is paid to the helper, less our platform fee, when they enter the happy code you give them, or when our team settles a problem you or the helper reported. If nobody takes the booking or the helper doesn\'t come, the full amount comes back to your wallet. If you cancel late, the part shown before you cancel comes back. Helpers are independent: they set their own prices, within limits set by us, and choose the jobs they take.']],
     } : {
       ...legal.terms,
       body: [...legal.terms.body.filter(([title]) => title !== 'Bookings and payments'),
-        ['Bookings and payments', 'The price is shown before you book. You pay the helper directly after the job, and [company name] does not collect or hold this payment. We set the price of each service. Helpers are independent and choose the jobs they take.']],
+        ['Bookings and payments', 'The price is shown before you book. You pay the helper directly after the job, and [company name] does not collect or hold this payment. Helpers are independent: they set their own prices, within limits set by us, and choose the jobs they take.']],
     },
   }
 }
@@ -221,7 +221,7 @@ export const careHome = {
   faq: [
     ['Who visits my parents?', 'Local people our team has checked. Visits to elders are done only by companions with an ID check and a police check that are in date, and who our team has cleared for this work. You see the checks on each companion before you book.'],
     ['Do you give medical care?', 'No. Companions are not nurses or doctors. In a medical emergency call 112 or 108.'],
-    ['How much does it cost?', 'Each service has one price, whoever comes. You see the full price before you confirm.'],
+    ['How much does it cost?', 'Each companion sets their own price, within limits set by us. You see the full price when you have chosen the service and the companion, before you confirm.'],
     ['How do I pay?', 'Online, when you book. We hold the money. When the visit is over you get a happy code by email, and the companion is paid only when you or your parent give them that code.'],
     ['Can I book for my parents from abroad?', 'Yes. Sign up with your own email and phone number, and choose "Someone else" under "More options" when you book.'],
     ['Can the same companion come every week?', 'Yes. Choose "Every week" under "More options" when you book, pick the days and the companion. Once they accept, the visits of the next two weeks are always in your bookings. You can skip one, pause or end at any time.'],
