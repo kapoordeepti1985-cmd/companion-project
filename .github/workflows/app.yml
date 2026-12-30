@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{ android: 34, gpu: swiftshader_indirect }, { android: 36, gpu: swangle_indirect }]
+        include: [{ android: 34, gpu: swangle_indirect }, { android: 36, gpu: swangle_indirect }]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
