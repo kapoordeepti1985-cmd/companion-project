@@ -9,6 +9,7 @@ import AdminPage from '@shared/Admin.jsx'
 import Shell from '@shared/Shell.jsx'
 import { HomePage, siteRoutes } from '@shared/site/pages.jsx'
 import { site } from './site.js'
+import { detailsAllowed } from '@shared/consent.js'
 import Footer from './helpers/Footer.jsx'
 import { contactEmail, helperLegal, helperPages } from './helpers/content.js'
 import Explore from './Explore.jsx'
@@ -148,11 +149,7 @@ function Site() {
     post('/site/visit', {
       app: 'companion',
       path: window.location.pathname,
-      referrer: document.referrer || '',
-      timezone: tz,
-      language: navigator.language || '',
-      screen: scr,
-      viewport: vp,
+      ...(detailsAllowed() && { details: true, referrer: document.referrer || '', timezone: tz, language: navigator.language || '', screen: scr, viewport: vp }),
     }).catch(() => {})
   }, [])
   const w = webSite()

@@ -14,9 +14,9 @@ export default {
   'Larger text': 'बड़े अक्षर', 'Normal text size': 'सामान्य अक्षर', 'Language': 'भाषा',
   'This page is in English for now.': 'यह पेज अभी केवल अंग्रेज़ी में है। कुछ समझ न आए तो संपर्क पेज से हमें लिखिए।',
   'Cookie preferences': 'कुकी की पसंद', 'Your privacy, your choice': 'आपकी प्राइवेसी, आपकी मर्ज़ी',
-  'We use essential cookies to keep you signed in. Simple page counts only with your OK. We never sell your data.': 'आपको साइन इन रखने के लिए हम ज़रूरी कुकी इस्तेमाल करते हैं। पेज की गिनती सिर्फ़ आपकी अनुमति से होती है। हम आपकी जानकारी कभी नहीं बेचते।',
-  'Essential': 'ज़रूरी', 'Sign-in, security and your settings. Always on.': 'साइन इन, सुरक्षा और आपकी सेटिंग। हमेशा चालू।', 'Analytics': 'गिनती',
-  'Anonymous page counts that help us improve.': 'बिना नाम की पेज गिनती, जिससे हम सुधार करते हैं।', 'Save my choice': 'मेरी पसंद सेव करें', 'Accept all': 'सब मंज़ूर', 'Essential only': 'सिर्फ़ ज़रूरी', 'Customise': 'खुद चुनें',
+  'We use essential cookies to keep you signed in. We count visits without your name. If you accept, we also record who you are, your IP address, device and place. We never sell your data.': 'आपको साइन इन रखने के लिए हम ज़रूरी कुकी इस्तेमाल करते हैं। हम विज़िट बिना नाम के गिनते हैं। आप मंज़ूरी दें, तो हम यह भी दर्ज करते हैं कि आप कौन हैं, आपका IP पता, फ़ोन या कंप्यूटर और जगह। हम आपकी जानकारी कभी नहीं बेचते।',
+  'Essential': 'ज़रूरी', 'Sign-in, security and your settings. Always on.': 'साइन इन, सुरक्षा और आपकी सेटिंग। हमेशा चालू।', 'Visit details': 'विज़िट की जानकारी', 'Cookie choice': 'कुकी की पसंद',
+  'Your name if signed in, IP address, device and place, to improve the site.': 'साइन इन हों तो आपका नाम, IP पता, फ़ोन या कंप्यूटर और जगह, साइट को बेहतर बनाने के लिए।', 'Save my choice': 'मेरी पसंद सेव करें', 'Accept all': 'सब मंज़ूर', 'Essential only': 'सिर्फ़ ज़रूरी', 'Customise': 'खुद चुनें',
 
   // ---- homepage ----
   'We are hiring helpers': 'हमें हेल्पर चाहिए', 'Become a': 'अपने घर के पास', 'Helper': 'हेल्पर', 'Near Your Home': 'बनिए',

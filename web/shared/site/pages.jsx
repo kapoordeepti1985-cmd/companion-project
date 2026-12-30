@@ -1,3 +1,4 @@
+import { detailsAllowed } from '../consent.js'
 import { inHindi } from '../i18n/index.js'
 import { useLiveProfiles } from '../presence.jsx'
 import { useEffect, useRef, useState } from 'react'
@@ -1038,7 +1039,7 @@ function ProfileView({ site }) {
     const key = p.uid || p.id
     if (clickedRef.current === key) return
     clickedRef.current = key
-    post(`/profiles/${encodeURIComponent(key)}/click`, { app: appName(), profile_name: p.name, source: 'discover' }).catch(() => {})
+    post(`/profiles/${encodeURIComponent(key)}/click`, { app: appName(), profile_name: p.name, source: 'discover', details: detailsAllowed() }).catch(() => {})
   }, [p])
   useMeta(p ? `${p.name} — ${site.brand}` : site.brand, p?.bio)
   if (!p) return <Navigate to="/discover" />

@@ -1176,6 +1176,7 @@ class ProfileClickIn(BaseModel):
     app: str = Field("companion", max_length=20)
     profile_name: str = Field("", max_length=80)
     source: str = Field("profile", max_length=32)
+    details: bool = False   # the visitor accepted the cookie notice: we may record who it was
 
 
 def _optional_user(request: Request) -> CurrentUser | None:
@@ -1228,9 +1229,11 @@ def record_profile_click(profile_key: str, request: Request, body: ProfileClickI
     if app_name not in APPS:
         app_name = "companion"
     pname = _profile_display_name(s, key, (body.profile_name if body else "").strip())
-    vname = _viewer_display_name(s, viewer)
     source = ((body.source if body else "profile") or "profile")[:32]
     vkey = _viewer_key(viewer, request)
+    if not (body and body.details):   # counted, with a code that changes every day instead of who it was
+        vkey, viewer = "anon-" + _one_way(f"{now().date()}:{vkey}"), None
+    vname = _viewer_display_name(s, viewer)
     since = now() - dt.timedelta(hours=VIEW_WINDOW_HOURS)
     if hasattr(s, "pool"):
         _ensure_clicks_table(s)
@@ -1316,6 +1319,7 @@ class SiteVisitIn(BaseModel):
     language: str = Field("", max_length=32)
     screen: str = Field("", max_length=32)
     viewport: str = Field("", max_length=32)
+    details: bool = False   # the visitor accepted the cookie notice: we may record who it was
 
 
 def _client_ip(request: Request) -> str:
@@ -1332,8 +1336,13 @@ def _viewer_key(viewer, request: Request) -> str:
     """Signed-in: the user. Signed-out: a one-way hash of the address (the address itself isn't kept for views)."""
     if viewer:
         return f"u:{viewer.user_id}"
+    return "ip:" + _one_way(_client_ip(request))
+
+
+def _one_way(text: str) -> str:
+    """A code that is always the same for the same text, and from which nobody can work out the text."""
     salt = settings.data_encryption_key or settings.jwt_secret
-    return "ip:" + hashlib.sha256(f"{salt}:{_client_ip(request)}".encode()).hexdigest()[:32]
+    return hashlib.sha256(f"{salt}:{text}".encode()).hexdigest()[:32]
 
 
 def _parse_ua(ua: str) -> tuple[str, str, str]:
@@ -1490,7 +1499,8 @@ def _forget_visitor(s, user_id: uuid.UUID) -> None:
 
 @app.post("/site/visit")
 def record_site_visit(request: Request, body: SiteVisitIn | None = None):
-    """Public: logs a website open with IP, location headers, device/browser/OS, timezone, referrer, and timestamp."""
+    """Public: counts a website open. With the visitor's OK (body.details) also IP, place, browser, referrer and name;
+    without it only the page, phone or computer, and a code that changes every day, so the same visitor counts once a day."""
     s = get_store()
     viewer = _optional_user(request)
     app_name = (body.app if body else None) or (viewer.app if viewer else "companion")
@@ -1508,6 +1518,13 @@ def record_site_visit(request: Request, body: SiteVisitIn | None = None):
     country = (request.headers.get("cf-ipcountry") or request.headers.get("x-geo-country") or "")[:64]
     region = (request.headers.get("x-geo-region") or request.headers.get("cf-region") or "")[:64]
     city = (request.headers.get("x-geo-city") or request.headers.get("cf-ipcity") or "")[:64]
+    if not (body and body.details):
+        if viewer and (viewer.admin or (s.get("users", {"user_id": viewer.user_id}) or {}).get("is_fake")):
+            return {"recorded": False, "reason": "our own account"}   # the charts leave these out by account, which isn't kept here
+        ip_addr = "anon-" + _one_way(f"{now().date()}:{ip_addr}:{ua}")[:16]
+        ua = "bot" if re.search(growth.ROBOTS, ua, re.I) else ""
+        viewer = None
+        referrer = timezone = language = screen = viewport = country = region = city = browser = os_name = ""
     vname = _viewer_display_name(s, viewer)
     since = now() - dt.timedelta(minutes=VISIT_WINDOW_MINUTES)
     _ensure_clicks_table(s)

@@ -231,6 +231,8 @@
 /* footer */
 .lp-foot { background: #0d0914; color: #b9b1c2; padding: 4rem 0 2.75rem; border-top: 1px solid rgba(255,255,255,.06); }
 .lp-foot p { margin: .6rem 0 0; max-width: 24rem; line-height: 1.6; }
+.cookie-again { min-height: 0; padding: .4rem 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; cursor: pointer; }   /* looks like the links around it */
+.cookie-again:hover { background: none; color: #fff; text-decoration: underline; }
 .lp-foot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 2rem; }
 @media (max-width: 760px) { .lp-foot-grid { grid-template-columns: 1fr 1fr; } }
 .lp-foot-grid nav { display: grid; gap: .6rem; align-content: start; }

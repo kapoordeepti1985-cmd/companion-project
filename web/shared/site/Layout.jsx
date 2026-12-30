@@ -6,6 +6,7 @@ import { BrandLogo } from './Logo.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth.jsx'
+import { ASK, askConsent, detailsAllowed, readConsent, saveConsent } from '../consent.js'
 import '../landing.css'
 
 // Sets the browser title and the search-engine description for a page.
@@ -99,28 +100,31 @@ function NavDrop({ to, label, Menu }) {
   )
 }
 
-// Cookie choice banner. The choice is kept in this browser only.
-const CONSENT_KEY = 'cookie-consent-v1'
-function readConsent() { try { return JSON.parse(localStorage.getItem(CONSENT_KEY)) } catch { return null } }
+// Cookie choice banner.
 function CookieConsent() {
   const [choice, setChoice] = useState(readConsent)
   const [custom, setCustom] = useState(false)
-  const [analytics, setAnalytics] = useState(true)
+  const [analytics, setAnalytics] = useState(false)
+  useEffect(() => {
+    const ask = () => { setAnalytics(detailsAllowed()); setChoice(null) }
+    window.addEventListener(ASK, ask)
+    return () => window.removeEventListener(ASK, ask)
+  }, [])
   if (choice) return null
-  const save = (c) => { const v = { ...c, at: new Date().toISOString() }; try { localStorage.setItem(CONSENT_KEY, JSON.stringify(v)) } catch { /* private mode */ } setChoice(v) }
+  const save = (c) => setChoice(saveConsent(c))
   return (
     <div className="lp-cookie" role="dialog" aria-label="Cookie preferences">
       <div className="lp-cookie-head">
         <span className="lp-cookie-ico" aria-hidden="true">🛡️</span>
         <div>
           <h3>Your privacy, your choice</h3>
-          <p>We use essential cookies to keep you signed in. Simple page counts only with your OK. We never sell your data.</p>
+          <p>We use essential cookies to keep you signed in. We count visits without your name. If you accept, we also record who you are, your IP address, device and place. We never sell your data.</p>
         </div>
       </div>
       {custom && (
         <div className="lp-cookie-opts">
           <label><span>Essential<small>Sign-in, security and your settings. Always on.</small></span><input type="checkbox" checked disabled /></label>
-          <label><span>Analytics<small>Anonymous page counts that help us improve.</small></span><input type="checkbox" checked={analytics} onChange={(e) => setAnalytics(e.target.checked)} /></label>
+          <label><span>Visit details<small>Your name if signed in, IP address, device and place, to improve the site.</small></span><input type="checkbox" checked={analytics} onChange={(e) => setAnalytics(e.target.checked)} /></label>
         </div>
       )}
       <div className="lp-cookie-btns">
@@ -142,6 +146,7 @@ function SiteFooter({ site }) {
           <Link to="/" className="lp-logo" aria-label={site.brand}><BrandLogo brand={site.brand} /></Link>
           <p>{site.footerTagline}</p>
           <p className="lp-small">18+ only. © {new Date().getFullYear()} {site.brand}.</p>
+          <button type="button" className="cookie-again" onClick={askConsent}>Cookie choice</button>
           {site.quietHeader && <TextSize />}
         </div>
         {site.footerColumns.map(([title, links]) => (

@@ -1,4 +1,6 @@
 """Profile views and site visits can't be pumped up by repeating requests or faking X-Forwarded-For."""
+import uuid
+
 from tests.conftest import H, sign_up
 
 
@@ -36,17 +38,43 @@ def test_admin_view_pages_load(clients):
     assert r.status_code == 200, r.text
 
 
+def test_without_the_cookie_ok_nobody_can_tell_who_visited(clients):
+    from common.store import get_store
+    p = clients["profile_service"]
+    u = sign_up(clients, "companion", "nocookie@test.in", "seeker", "Nocookie")
+    get_store().update("users", {"user_id": uuid.UUID(u["user"]["user_id"])}, {"is_fake": False})   # test accounts' visits aren't kept
+    h = {"X-Real-IP": "10.6.0.1", "X-Geo-City": "Noida", "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120 Mobile", **H(u)}
+    # even if the page sends details, they are dropped without the OK
+    extra = {"referrer": "https://x.in/?me=1", "timezone": "Asia/Kolkata", "language": "hi", "screen": "1x1", "viewport": "1x1"}
+    def visit(**more):
+        return p.post("/site/visit", json={"app": "companion", "path": "/nocookie", **extra, **more}, headers=h).json()["recorded"]
+    assert visit() and not visit()        # counted, once
+    assert p.post("/profiles/demo-nocookie/click", json={"app": "companion"}, headers=h).json()["recorded"] is True
+    with get_store().pool.connection() as c:
+        (v,) = c.execute("SELECT * FROM site_visits WHERE path = '/nocookie'").fetchall()
+        (k,) = c.execute("SELECT * FROM profile_clicks WHERE profile_key = 'demo-nocookie'").fetchall()
+    kept = {n for n, x in v.items() if x not in (None, "")}
+    assert kept == {"visit_id", "app", "path", "viewer_name", "ip_address", "device_type", "created_at"}, v
+    assert v["viewer_name"] == "Anonymous" and v["ip_address"].startswith("anon-") and v["device_type"]
+    assert k["viewer_user_id"] is None and k["viewer_name"] == "Anonymous" and k["viewer_key"].startswith("anon-")
+    for secret in ("10.6.0.1", u["user"]["user_id"], "Nocookie"):
+        assert secret not in f"{v}{k}"
+    assert visit(details=True)            # with the OK
+    with get_store().pool.connection() as c:
+        v = c.execute("SELECT * FROM site_visits WHERE path = '/nocookie' ORDER BY visit_id DESC LIMIT 1").fetchone()
+    assert (v["viewer_name"], v["ip_address"], v["city"]) == ("Nocookie", "10.6.0.1", "Noida")
+
+
 def test_visit_records_forget_deleted_people_and_old_visits(clients):
     """What the privacy policy says: name, address and area go with the account; everything goes after 13 months."""
-    import uuid
     from common.store import get_store
     from profile_service import main as profiles
     p = clients["profile_service"]
     u = sign_up(clients, "companion", "forget1@test.in", "seeker", "Forgetme")
     h = {"X-Real-IP": "10.7.0.1", "X-Geo-City": "Noida", **H(u)}
-    assert p.post("/site/visit", json={"app": "companion", "path": "/forget"}, headers=h).json()["recorded"] is True
-    assert p.post("/profiles/demo-forget/click", json={"app": "companion"}, headers=h).json()["recorded"] is True
-    assert p.post("/site/visit", json={"app": "companion", "path": "/forget"}, headers={"X-Real-IP": "10.7.0.2"}).json()["recorded"] is True
+    assert p.post("/site/visit", json={"app": "companion", "path": "/forget", "details": True}, headers=h).json()["recorded"] is True
+    assert p.post("/profiles/demo-forget/click", json={"app": "companion", "details": True}, headers=h).json()["recorded"] is True
+    assert p.post("/site/visit", json={"app": "companion", "path": "/forget", "details": True}, headers={"X-Real-IP": "10.7.0.2"}).json()["recorded"] is True
     s = get_store()
 
     def sql(q, *args):
