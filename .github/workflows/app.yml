@@ -77,7 +77,7 @@ jobs:
 
   iphone:
     runs-on: macos-26-intel   # GitHub often has no free Mac behind macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 15   # it takes 5; the test phone sometimes crashes and never answers
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
