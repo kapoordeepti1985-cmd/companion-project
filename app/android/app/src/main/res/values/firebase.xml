@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Firebase project that delivers alerts to this app. These four are not secret: every app carries them. From Firebase
+     console > Project settings > Your apps (google-services.json: mobilesdk_app_id, current_key, project_number, project_id).
+     Empty = no alerts yet, and the app says so. The secret part is FCM_SERVICE_ACCOUNT on the server. -->
+<resources>
+    <string name="google_app_id" translatable="false"></string>
+    <string name="google_api_key" translatable="false"></string>
+    <string name="gcm_defaultSenderId" translatable="false"></string>
+    <string name="project_id" translatable="false"></string>
+</resources>

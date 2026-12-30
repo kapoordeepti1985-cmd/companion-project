@@ -35,8 +35,12 @@ Made once and kept outside this public repository and outside GitHub. Google kee
 jarsigner -keystore saathi-upload.jks -signedjar saathi-play-store.aab saathi-store-unsigned.aab saathi
 ```
 
+## Alerts for new requests
+
+When the app is closed, a request rings for 30 seconds like a ride on a driver's phone: `AlertService.java` shows it, `JobAlerts.java` is what the website switches on, `services/common/push.py` sends it. It needs a free Firebase project: its four public values go in `android/app/src/main/res/values/firebase.xml`, its key file in the server's `.env` (`FCM_SERVICE_ACCOUNT`). While they are empty the app says that alerts come later.
+
 ## Still to do before the stores
 
 * Payments: Razorpay's own phone kit instead of its web page. Razorpay doesn't recommend the web page inside an app: bank pages that open in a new window can fail there. Needs the Razorpay test keys.
-* Notifications on the phone: needs a Firebase project, and the Apple account for iPhone.
+* Alerts on the iPhone: the Apple account, its push key in the same Firebase project, and an iPhone version of `JobAlerts`.
 * iPhone: signing and uploading, once the Apple Developer account exists.
