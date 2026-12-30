@@ -249,6 +249,17 @@ def _notify(user_id, kind, payload):
         pass
 
 
+def _call_off(t: dict, *but) -> None:
+    """The request in `t` (as it was while open) needs no answer any more: the phones that ring for it stop."""
+    asked = {t["chosen_helper"]} if t.get("chosen_helper") else set(t.get("asked") or ())
+    asked -= {a["helper_id"] for a in _assignments(t["task_id"])} | set(but)   # the one who took it, and those who said no
+    if asked:
+        try:
+            internal.post(settings.chat_url, "/internal/call-off", {"task_id": str(t["task_id"]), "user_ids": [str(u) for u in asked]})
+        except HTTPException:
+            pass
+
+
 def _local(day: dt.date, hhmm: str) -> dt.datetime:
     if not re.fullmatch(r"\d{2}:\d{2}", hhmm or ""):
         raise HTTPException(400, "Times look like 09:30")
@@ -983,6 +994,8 @@ def _cancel(t: dict, by, reason: str, full: bool, tell: str | None = "task_cance
         keep = t["amount_paise"] * (100 - settings.late_cancel_refund_percent) // 100
         refund = t["amount_paise"] - (keep // (t["helpers_needed"] or 1)) * len(takers)
     t = _set_status(t, {"open", "assigned"}, "cancelled", {"cancel_reason": reason or None, "cancelled_by": by, "refund_paise": refund})
+    if was == "open":
+        _call_off(t, by)
     _try_settle(t)
     if tell is None:
         return get_store().get("tasks", {"task_id": t["task_id"]})
@@ -1411,6 +1424,8 @@ def _assign(t: dict, helper_id) -> dict:
             s.delete("task_assignments", {"task_id": task_id, "helper_id": helper_id})
             raise HTTPException(409, "This task is no longer open")
     s.insert("assignments_by_helper", {"helper_id": helper_id, "task_id": task_id, "starts_at": t["starts_at"]})
+    if len(live) == need:
+        _call_off(s.get("tasks", {"task_id": task_id}), helper_id)
     names = _names([helper_id, t["customer_id"]])
     try:   # their chat about this task
         internal.post(settings.chat_url, "/internal/conversations/booking", {
@@ -1658,6 +1673,7 @@ def sweep() -> dict:
                     s.update("tasks", {"task_id": t["task_id"]}, {"status": "assigned"}, if_={"status": "open"})
                     continue
                 t = _set_status(t, {"open"}, "expired", {} if _direct(t) else {"refund_paise": t["amount_paise"]})
+                _call_off(t)
                 _try_settle(t)
                 _notify(t["customer_id"], "task_declined" if t.get("chosen_helper") else "task_expired", {"task_id": str(t["task_id"]), "title": t["service_name"],
                                                            "amount_paise": t["amount_paise"], "no_answer": True})

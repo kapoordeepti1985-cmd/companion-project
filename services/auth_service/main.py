@@ -11,6 +11,7 @@ import logging
 from fastapi import Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+from common import push  # noqa: F401  (its job sends the alerts to phones)
 from common import audit, crypto, features, internal, jobs, mailer, phones, pincodes, sites, test_site
 from common.config import settings
 from common.security import (REFRESH_COOKIE, CurrentUser, clear_auth_cookies, current_user, require_admin, set_auth_cookies, decode, hash_password, check_password, hash_secret, make_access_token,

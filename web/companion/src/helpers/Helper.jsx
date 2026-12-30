@@ -17,6 +17,7 @@ import { FREE_TIMES, FreeTimes, FreeTimesCard, timesWrong, toForm, toServer } fr
 import { SERVICE_ICONS } from './icons.jsx'
 import { KycCards, KycReminder } from './Kyc.jsx'
 import { CallLink, PhoneField, savePhone, StarForm, Stars, Status, VisitFor } from './Customer.jsx'
+import { AlertsCard, ANSWERED } from './RequestAlert.jsx'
 import { THANKS } from './Thanks.jsx'
 import { HelperMoney } from '../Wallet.jsx'
 import './helpers.css'
@@ -31,7 +32,6 @@ const HELPER_STATUS = {
 
 // The number of customers waiting for this helper's answer, for the menu. Asked again after each page change, notice or
 // answer, and every 2 minutes.
-const ANSWERED = 'request-answered'
 export function useWaiting(isHelper) {
   const { pathname } = useLocation()
   const [n, setN] = useState({})
@@ -60,7 +60,8 @@ export function Jobs() {
   useEffect(() => {   // a new request shows up by itself; the timer is for when the live connection drops
     const off = ws.subscribe((ev) => { if (ev.type === 'notify') reload() })
     const t = setInterval(() => { if (!document.hidden) reload() }, racing ? 20000 : 60000)   // racing: someone else may be faster
-    return () => { off(); clearInterval(t) }
+    window.addEventListener(ANSWERED, reload)   // answered on the full screen (RequestAlert.jsx), or taken by someone else
+    return () => { off(); clearInterval(t); window.removeEventListener(ANSWERED, reload) }
   }, [racing])   // eslint-disable-line react-hooks/exhaustive-deps
   if (err) return <Err>{err}</Err>
   if (!d) return <Loading />
@@ -70,6 +71,7 @@ export function Jobs() {
       <div className="card stack" style={{ maxWidth: 640 }}>
         <h1 style={{ margin: 0 }}>Welcome, helper!</h1>
         <p style={{ margin: 0 }}>{HELPER_STATUS[d.status]}</p>
+        <AlertsCard />
         <KycReminder />
         <Link to="/helper-profile"><button className="ghost">Open my helper profile</button></Link>
       </div>
@@ -107,6 +109,7 @@ export function Jobs() {
         </section>
       )}
       <Err>{act.error}</Err>
+      <AlertsCard />
       <PlanRequests />
       <KycReminder />
       <div className="tk-head"><h1 style={{ margin: 0 }}>{mine.length ? 'More tasks near you' : 'Tasks near you'}</h1><button className="ghost" onClick={reload}>Refresh</button></div>

@@ -14,12 +14,13 @@ import threading
 import time
 import uuid
 from collections import defaultdict
+from typing import Literal
 
 from fastapi import Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from common import features, internal
+from common import features, internal, push
 from common.config import settings
 from common.security import (ACCESS_COOKIE, CurrentUser, current_user, make_ws_ticket, require_internal, user_from_token,
                              user_from_ws_ticket)
@@ -200,11 +201,29 @@ def notify(body: NotifyIn):
                                                  "payload": json.dumps(body.payload), "read": False})
     hub.send_from_thread(str(body.user_id), {"type": "notify", "kind": body.kind, "payload": body.payload,
                                              "notification_id": str(nid)})
+    try:   # a helper's phone rings for a new request, also when the website is closed
+        push.alert(body.user_id, body.kind, body.payload)
+    except Exception:
+        logging.getLogger("chat").exception("could not queue the alert to the phone")
     try:  # the same notice by email (sent by the job worker in the auth service)
         from common import jobs
         jobs.enqueue("email.notice", {"user_id": str(body.user_id), "kind": body.kind, "payload": body.payload})
     except Exception:
         logging.getLogger("chat").exception("could not queue the notice email")
+    return {"ok": True}
+
+
+class CallOffIn(BaseModel):
+    task_id: uuid.UUID
+    user_ids: list[uuid.UUID]
+
+
+@app.post("/internal/call-off", dependencies=[Depends(require_internal)])
+def call_off(body: CallOffIn):
+    """This request needs no answer any more: phones that ring for it stop. Nothing is saved or emailed."""
+    for uid in body.user_ids:
+        hub.send_from_thread(str(uid), {"type": "job.gone", "task_id": str(body.task_id)})
+        push.alert(uid, push.OVER, {"task_id": str(body.task_id)})
     return {"ok": True}
 
 
@@ -800,6 +819,48 @@ def notifications_read(user: CurrentUser = Depends(current_user)):
         if not r["read"]:
             s.update("notifications_by_user", {"user_id": user.user_id, "notification_id": r["notification_id"]}, {"read": True})
     return {"ok": True}
+
+
+class PhoneIn(BaseModel):
+    platform: Literal["web", "android"]
+    token: str = Field("", max_length=1000)      # the app
+    endpoint: str = Field("", max_length=1000)   # a browser
+    p256dh: str = Field("", max_length=120)
+    auth: str = Field("", max_length=40)
+    lang: Literal["en", "hi"] = "en"
+
+    def text(self) -> str:
+        try:
+            token = self.token.strip() if self.platform == "android" else push.web_token(self.endpoint, self.p256dh, self.auth)
+        except ValueError:
+            raise HTTPException(400, "This browser can't get alerts")
+        if not token:
+            raise HTTPException(400, "The phone sent no address for alerts")
+        return token
+
+
+@app.get("/notifications/phones")
+def alerts_info(user: CurrentUser = Depends(current_user)):
+    return {"key": push.public_key(), "android": bool(push.fcm_account())}
+
+
+@app.post("/notifications/phones")
+def alerts_on(body: PhoneIn, user: CurrentUser = Depends(current_user)):
+    """This phone gets an alert when a request comes for this person."""
+    push.add_device(user.user_id, body.platform, body.text(), body.lang)
+    return {"ok": True}
+
+
+@app.post("/notifications/phones/remove")
+def alerts_off(body: PhoneIn, user: CurrentUser = Depends(current_user)):
+    push.remove_device(user.user_id, body.text())
+    return {"ok": True}
+
+
+@app.post("/notifications/phones/test")
+def alerts_test(user: CurrentUser = Depends(current_user)):
+    """An alert to all my phones in a few seconds: time to lock the phone and hear it."""
+    return {"phones": push.alert(user.user_id, push.TEST, {}, after=now() + dt.timedelta(seconds=6))}
 
 
 @app.get("/config/ice")

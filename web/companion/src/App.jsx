@@ -43,6 +43,7 @@ import { SitesTab, SiteSwitcher } from './helpers/AdminSites.jsx'
 import { TestSiteBar } from './helpers/TestSiteBar.jsx'
 import { Icon } from './helpers/icons.jsx'
 import AppTabs from './helpers/AppTabs.jsx'
+import RequestAlert from './helpers/RequestAlert.jsx'
 import HomeScreenHint from './helpers/HomeScreenHint.jsx'
 import { InstallButton } from './helpers/install.jsx'
 import ServicesMenu from './helpers/ServicesMenu.jsx'
@@ -248,6 +249,7 @@ function MarketplaceApp({ user, isHelper }) {
   const old = (key, el) => (isOn(key) ? el : <Navigate to="/" replace />)
   return (
     <Shell title={site.brand} links={isHelper ? links : customerLinks({}).filter(([to]) => to !== '/contact')} side={side} counts={waiting} sideOut={<Icon name="log-out" />}>
+      {isHelper && isOn('helper_jobs') && <RequestAlert />}
       <Routes>
         <Route path="/" element={isHelper ? <Jobs /> : <CustomerHome more={customerLinks(user).slice(5)} />} />
         {!isHelper && ['/book', '/book/:slug'].map((p) => <Route key={p} path={p} element={<OpenPopup />} />)}

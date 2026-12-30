@@ -76,6 +76,16 @@ Services call each other over HTTP on `/internal/...` paths, protected by a shar
 
 Sign-in tokens: a 30-minute access token (JWT) and a 30-day refresh token that changes every time it is used. The apps refresh automatically.
 
+## Alerts on helpers' phones
+
+A new request rings on the phone of every helper who is asked, like a ride on a driver's phone. Three layers, and email as before:
+
+* **Website or app open:** the request fills the screen and rings for 30 seconds, with Accept (`web/companion/src/helpers/RequestAlert.jsx`).
+* **Website closed, or on the home screen:** a phone notification (Web Push, `services/common/push.py`, `web/companion/public/sw.js`). It needs no account and no key: ours is made from `JWT_SECRET`. The helper taps "Turn on alerts" once. An iPhone allows it only from the home screen.
+* **Android app closed:** the same through Firebase (free), when `FCM_SERVICE_ACCOUNT` is in `.env`: the base64 of the service account's key file. Without it the app says that alerts come later.
+
+chat-service queues an alert for each phone with every request (`KINDS` in push.py); auth-service sends them from a queue of their own. From 22:00 to 8:00 it arrives without a sound, and rings at 8:00 if it is still open. When someone else takes the job, the other phones stop. A phone belongs to the person who signed in on it last, and signing out removes it.
+
 ## Run it on your computer
 
 You need Python 3.11 or newer and Node.js 20 or newer.

@@ -23,6 +23,36 @@ self.addEventListener('activate', (event) => {
   )
 })
 
+// A new request for a helper (services/common/push.py). While the website is open in front of them it rings by itself
+// (RequestAlert.jsx); Apple wants a notification for every message all the same.
+self.addEventListener('push', (event) => {
+  let m
+  try { m = event.data.json() } catch { return }
+  event.waitUntil((async () => {
+    if (m.over) {
+      for (const n of await self.registration.getNotifications({ tag: m.tag })) n.close()
+      return
+    }
+    const open = (await self.clients.matchAll({ type: 'window' })).filter((c) => c.visibilityState === 'visible')
+    open.forEach((c) => c.postMessage({ type: 'job-alert' }))
+    if (open.some((c) => c.focused) && m.tag !== 'test' && !/iPhone|iPad|Macintosh/.test(self.navigator.userAgent)) return
+    await self.registration.showNotification(m.title, {
+      body: m.body, tag: m.tag, icon: '/logo-512.png', badge: '/logo-512.png', renotify: !!m.ring, silent: !m.ring, requireInteraction: true,
+      ...(m.ring ? { vibrate: [500, 200, 500, 200, 500, 600, 500, 200, 500, 200, 500, 600, 500, 200, 500, 200, 500] } : {}),
+    })
+  })())
+})
+
+// A tap opens the website; the request is on the screen there, with Accept.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  event.waitUntil((async () => {
+    const [open] = await self.clients.matchAll({ type: 'window' })
+    if (open) { open.postMessage({ type: 'job-alert' }); return open.focus() }
+    return self.clients.openWindow('/')
+  })())
+})
+
 self.addEventListener('fetch', (event) => {
   const req = event.request
   if (req.method !== 'GET') return
