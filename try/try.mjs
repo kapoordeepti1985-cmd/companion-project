@@ -10,9 +10,11 @@ const sub = await p.evaluate(async (key) => { await navigator.serviceWorker.regi
 const sw = c.serviceWorkers()[0]; sw.on('console', (m) => console.log('sw:', m.text())); await sw.evaluate(() => { self.addEventListener('push', (e) => console.log('push came')) }); console.log(await p.evaluate(() => Notification.permission))
 await p.goto('about:blank')   // the website is closed
 const shown = () => sw.evaluate(async () => (await self.registration.getNotifications()).map((n) => [n.title, n.body, n.tag]))
-const t = Date.now(); console.log(py('send', sub, JSON.stringify({ title: 'New request: Errands', body: '₹199 · Sector 50', tag: 'a', ring: true })))
+await new Promise((r) => setTimeout(r, 8000))
+const again = await sw.evaluate(async () => JSON.stringify(await self.registration.pushManager.getSubscription())); console.log('same subscription:', again === sub)
+const t = Date.now(); console.log(py('send', again, JSON.stringify({ title: 'New request: Errands', body: '₹199 · Sector 50', tag: 'a', ring: true })))
 let got = []; while (!(got = await shown()).length && Date.now() - t < 30000) await new Promise((r) => setTimeout(r, 200))
 console.log(Date.now() - t, 'ms', JSON.stringify(got)); if (!got.length) process.exit(1)
-console.log(py('send', sub, JSON.stringify({ over: true, tag: 'a' })))
+console.log(py('send', again, JSON.stringify({ over: true, tag: 'a' })))
 while ((await shown()).length) { if (Date.now() - t > 60000) process.exit(2); await new Promise((r) => setTimeout(r, 200)) }
 console.log('gone again'); process.exit(0)
