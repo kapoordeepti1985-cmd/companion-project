@@ -41,6 +41,7 @@ import { TestSiteBar } from './helpers/TestSiteBar.jsx'
 import { Icon } from './helpers/icons.jsx'
 import AppTabs from './helpers/AppTabs.jsx'
 import HomeScreenHint from './helpers/HomeScreenHint.jsx'
+import { InstallButton } from './helpers/install.jsx'
 import ServicesMenu from './helpers/ServicesMenu.jsx'
 import { CareHome, CarePlansPage } from './helpers/CareSite.jsx'
 
@@ -62,6 +63,7 @@ const helperSite = () => ({
   workLink: ['/become-a-helper', 'Work with us', 'Want to earn?'],   // always in view at the top, also on a phone
   registerIcon: <Icon name="calendar-days" size={18} />,
   tagline: 'Your Trusted Helper',
+  InstallButton,   // "Install app", at the top right
   quietHeader: true,   // the text size button is in the footer
   ticker: null,
   home: { ...site.home, safety: helperPages.about.values, finalTitle: 'What do you need help with?', ctas: [['/book', 'Book a helper'], ['/become-a-helper', 'Work with us']] },
@@ -156,7 +158,7 @@ function Site() {
   const page = (El) => <SiteLayout site={w}><El site={w} /></SiteLayout>
   return (
     <BookPopupProvider on={marketplace()} title={layout() === 'care' ? w.registerLabel : 'Book a helper'}>
-    {marketplace() && pathname === '/' && <HomeScreenHint brand={w.brand} />}
+    {marketplace() && ['/', '/become-a-helper'].includes(pathname) && <HomeScreenHint brand={w.brand} />}
     <Routes>
       {siteRoutes(w)}
       {marketplace() && [

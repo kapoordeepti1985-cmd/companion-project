@@ -54,12 +54,14 @@ export default function SiteLayout({ site, children }) {
           <nav className={open ? 'lp-links open' : 'lp-links'}>
             {site.nav.map(([to, label]) => site.navMenus?.[to] ? <NavDrop key={to} to={to} label={label} Menu={site.navMenus[to]} /> : to.includes('#') ? <Link key={to} to={to}>{label}</Link> : <NavLink key={to} to={to} end={to === '/'}>{label}</NavLink>)}
             {!user && <Link to="/signin" className="lp-links-signin">Sign in</Link>}
+            {site.InstallButton && <site.InstallButton menu />}
           </nav>
           {site.workLink && <Link to={site.workLink[0]} className="lp-work">{site.workLink[1]}</Link>}
           {user
             ? <Link to="/" className="lp-btn lp-btn-sm">Open app</Link>
             : <><Link to="/signin" className="lp-signin">Sign in</Link><Link to={site.home.ctas[0][0]} className="lp-btn lp-btn-sm">{site.registerIcon}{site.registerLabel || 'Join free'}</Link></>}
           {!site.quietHeader && <TextSize />}
+          {site.InstallButton && <site.InstallButton />}
           <LangPicker />
           <button className="lp-burger" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>☰</button>
         </div>
