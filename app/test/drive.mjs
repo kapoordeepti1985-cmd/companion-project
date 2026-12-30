@@ -77,6 +77,8 @@ const shot = (name) => {
 const back = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
 const inFront = () => String(adb('shell', 'dumpsys', 'activity', 'activities')).match(/(topResumedActivity|ResumedActivity).*/)?.[0].includes(APP)
 
+// a page that is just closing can take the order with it, so ask a second time
+const go = (to) => { const js = `setTimeout(() => location.assign('${to}'), 300), true`; return page(js).catch(() => page(js)) }
 const tap = (href) => page(`document.querySelector('.app-tabs a[href="${href}"]').click()`)
 try {
   await listen()
@@ -113,13 +115,13 @@ try {
     if (platform === 'android') { back(); await until('back goes from Contact to Join', `location.pathname === '/become-a-helper'`) }
     // the same pages in Hindi, for the Hindi store page
     for (const [href, name] of [['/', 'home'], ['/our-services', 'services'], ['/become-a-helper', 'join'], ['/contact', 'contact']]) {
-      await page(`setTimeout(() => location.assign('${href}?lang=hi'), 300), true`)
+      await go(`${href}?lang=hi`)
       await sleep(1500)
       await until(`${name} in Hindi`, `location.pathname === '${href}' && !!document.querySelector('.app-tabs') && /[\u0900-\u097f]/.test(document.querySelector('.app-tabs').innerText)`)
       await sleep(4000)
       shot(`hi-${name}`)
     }
-    await page(`setTimeout(() => location.assign('/?lang=en'), 300), true`)
+    await go('/?lang=en')
     await sleep(1500)
     await until('back to English', `location.pathname === '/' && /Home/.test(document.querySelector('.app-tabs')?.innerText)`)
   }
@@ -153,14 +155,18 @@ try {
     adb('shell', 'am', 'kill', APP)
     const send = (...a) => adb('shell', `am broadcast -f 0x20 -n ${APP}/com.merasaathi.app.TestAlert --es tag t1 ${a.join(' ')}`)
     const alerts = () => String(adb('shell', 'dumpsys', 'notification', '--noredact')).split('NotificationRecord(').slice(1).filter((x) => x.includes(`pkg=${APP}`)).map((x) => x.match(/channel=(\w+)/)?.[1])
+    // For two minutes after it starts, Android 16 holds back every app's banners ("Notification cooldown"): wait until that is over
+    while (parseFloat(String(adb('shell', 'cat', '/proc/uptime'))) < 270) await sleep(5000)
+    adb('shell', 'locksettings', 'set-disabled', 'false')   // a lock screen, as on a real phone
+    adb('logcat', '-b', 'events', '-c')
     send(`--es title 'New request: Errands and shopping' --es body '₹199 · 04 Jan, 04:30 PM · Sector 50'`)
     for (const n of [1, 2, 3, 4]) { await sleep(700); shot(`6-alert-${n}`) }   // the banner stays about 5 seconds; this phone draws slowly
     const lines = (text, want, n) => String(text).split('\n').filter((x) => want.test(x)).slice(-n).map((x) => x.trim().slice(0, 300)).join('\n  ')
     const setting = (where, key) => String(adb('shell', 'settings', 'get', where, key)).trim()
     console.log('set up:', setting('global', 'device_provisioned'), setting('secure', 'user_setup_complete'), '· banners:', setting('global', 'heads_up_notifications_enabled'))
-    console.log('system screen:\n ', lines(adb('shell', 'dumpsys', 'activity', 'service', 'com.android.systemui/.SystemUIService'), /heads.?up|interrupt|peek|suppress/i, 40))
-    console.log('sound and buzz:\n ', lines(adb('shell', 'dumpsys', 'notification', '--noredact'), /mSoundNotificationKey|mVibrateNotificationKey|mInterruptionFilter|mZenMode=/, 8))
-    console.log('buzzed:\n ', lines(adb('shell', 'dumpsys', 'vibrator_manager'), /merasaathi/, 4))
+    // notification_alert: which one, buzz, sound, light, ...
+    console.log('alerted:\n ', lines(adb('logcat', '-b', 'events', '-d'), /notification_alert/, 5))
+    console.log('sound now:\n ', lines(adb('shell', 'dumpsys', 'notification', '--noredact'), /mSoundNotificationKey|mVibrateNotificationKey/, 4))
     adb('shell', 'cmd', 'statusbar', 'expand-notifications')
     await sleep(5000)
     shot('6-alert-list')
