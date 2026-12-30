@@ -347,6 +347,7 @@ CREATE TABLE IF NOT EXISTS site_visits (
   viewport text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE site_visits ADD COLUMN IF NOT EXISTS details_ok boolean;   -- the visitor accepted the cookie notice; empty: from before it was asked
 CREATE INDEX IF NOT EXISTS idx_site_visits_app_created ON site_visits (app, created_at);
 CREATE INDEX IF NOT EXISTS idx_site_visits_dedup ON site_visits (app, ip_address, created_at);
 """

@@ -96,7 +96,7 @@ def _ensure_clicks_table(s) -> None:
                 "viewer_name text", "referrer text", "ip_address text",
                 "country text", "region text", "city text", "timezone text",
                 "language text", "user_agent text", "device_type text",
-                "browser text", "os_name text", "screen text", "viewport text",
+                "browser text", "os_name text", "screen text", "viewport text", "details_ok boolean",
             ):
                 c.execute(f"ALTER TABLE site_visits ADD COLUMN IF NOT EXISTS {col}")
             c.execute("CREATE INDEX IF NOT EXISTS idx_site_visits_app_created ON site_visits (app, created_at)")
@@ -1471,11 +1471,26 @@ def _clear_old_visits(s) -> None:
     before = now() - dt.timedelta(days=VISITS_KEPT_DAYS)
     if hasattr(s, "pool"):
         with s.pool.connection() as c, c.transaction():
+            _forget_unasked_visitors(c)
             c.execute("DELETE FROM site_visits WHERE created_at < %s", (before,))
             c.execute("DELETE FROM profile_clicks WHERE created_at < %s", (before,))
     else:
         _MEM_VISITS[:] = [v for v in _MEM_VISITS if v["created_at"] >= before]
         _MEM_CLICKS[:] = [v for v in _MEM_CLICKS if v["created_at"] >= before]
+
+
+def _forget_unasked_visitors(c) -> None:
+    """Visits recorded before the cookie notice asked for it (details_ok is empty): take out name, IP address and place.
+    The random salt is used once and kept nowhere, so one visitor stays one visitor in the charts, but nobody can work out who.
+    Our own accounts' visits are marked like a robot's: the charts leave them out by account, which is gone after this."""
+    done = c.execute("""UPDATE site_visits v SET
+            user_agent = CASE WHEN EXISTS (SELECT 1 FROM users u WHERE u.user_id = v.viewer_user_id
+                AND (u.is_fake OR lower(COALESCE(u.email, '')) = ANY(%s))) THEN 'bot' ELSE v.user_agent END,
+            ip_address = 'anon-' || left(encode(sha256(convert_to(%s || COALESCE(v.ip_address, ''), 'UTF8')), 'hex'), 16),
+            viewer_user_id = NULL, viewer_name = 'Anonymous', country = NULL, region = NULL, city = NULL, details_ok = false
+        WHERE v.details_ok IS NULL""", (sorted(settings.admin_emails), uuid.uuid4().hex)).rowcount
+    if done:
+        log.info("site_visits: name, address and place taken out of %d older visits", done)
 
 
 def _forget_visitor(s, user_id: uuid.UUID) -> None:
@@ -1538,11 +1553,11 @@ def record_site_visit(request: Request, body: SiteVisitIn | None = None):
                 """INSERT INTO site_visits (
                        app, viewer_user_id, viewer_name, path, referrer,
                        ip_address, country, region, city, timezone, language,
-                       user_agent, device_type, browser, os_name, screen, viewport
-                   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                       user_agent, device_type, browser, os_name, screen, viewport, details_ok
+                   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                 (app_name, viewer.user_id if viewer else None, vname, path, referrer,
                  ip_addr, country, region, city, timezone, language,
-                 ua, device, browser, os_name, screen, viewport),
+                 ua, device, browser, os_name, screen, viewport, bool(body and body.details)),
             )
     else:
         if any(v["app"] == app_name and v["ip_address"] == ip_addr and v["user_agent"] == ua and v["path"] == path and v["created_at"] > since for v in _MEM_VISITS):

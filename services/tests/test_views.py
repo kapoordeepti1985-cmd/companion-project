@@ -54,7 +54,7 @@ def test_without_the_cookie_ok_nobody_can_tell_who_visited(clients):
         (v,) = c.execute("SELECT * FROM site_visits WHERE path = '/nocookie'").fetchall()
         (k,) = c.execute("SELECT * FROM profile_clicks WHERE profile_key = 'demo-nocookie'").fetchall()
     kept = {n for n, x in v.items() if x not in (None, "")}
-    assert kept == {"visit_id", "app", "path", "viewer_name", "ip_address", "device_type", "created_at"}, v
+    assert kept == {"visit_id", "app", "path", "viewer_name", "ip_address", "device_type", "created_at", "details_ok"}, v
     assert v["viewer_name"] == "Anonymous" and v["ip_address"].startswith("anon-") and v["device_type"]
     assert k["viewer_user_id"] is None and k["viewer_name"] == "Anonymous" and k["viewer_key"].startswith("anon-")
     for secret in ("10.6.0.1", u["user"]["user_id"], "Nocookie"):
@@ -96,3 +96,44 @@ def test_visit_records_forget_deleted_people_and_old_visits(clients):
     profiles._visits_cleared = None   # as on the next day
     p.post("/site/visit", json={"app": "companion", "path": "/other"}, headers={"X-Real-IP": "10.7.0.3"})
     assert [v[3] for v in sql(visits)] == [mine[3]]
+
+
+def test_visits_from_before_the_question_lose_name_address_and_place(clients):
+    """One clean-up of the older records: the counts and the number of visitors stay the same."""
+    from common.store import get_store
+    from profile_service import growth, main as profiles
+    from common.config import settings
+    p = clients["profile_service"]
+    real, test = (sign_up(clients, "companion", f"{n}@old.in", "seeker", n) for n in ("Oldreal", "Oldtest"))
+    s = get_store()
+    s.update("users", {"user_id": uuid.UUID(real["user"]["user_id"])}, {"is_fake": False})
+    s.update("users", {"user_id": uuid.UUID(test["user"]["user_id"])}, {"is_fake": True})
+
+    def visit(ip, path, user=None):
+        r = p.post("/site/visit", json={"app": "companion", "path": f"/old{path}", "details": True},
+                   headers={"X-Real-IP": ip, "X-Geo-City": "Noida", "CF-IPCountry": "IN", "User-Agent": "Mozilla/5.0 (Pixel 8)", **(H(user) if user else {})})
+        assert r.json()["recorded"] is True
+    visit("10.5.0.1", "", real); visit("10.5.0.1", "/2"); visit("10.5.0.2", ""); visit("10.5.0.3", "", test)
+
+    def rows():
+        with s.pool.connection() as c:
+            return c.execute("SELECT * FROM site_visits WHERE path LIKE '/old%%' ORDER BY visit_id").fetchall()
+
+    def chart():
+        q = {"app": "companion", "robots": growth.ROBOTS, "admins": sorted(settings.admin_emails)}
+        with s.pool.connection() as c:
+            return tuple(c.execute(f"SELECT count(*) AS n, count(DISTINCT who) AS people FROM ({growth._VISITS}) x", q).fetchone().values())
+    before = chart()
+    with s.pool.connection() as c:   # as the version before this one wrote them; the last one is a visitor who said yes
+        c.execute("UPDATE site_visits SET details_ok = NULL WHERE path LIKE '/old%%'")
+    visit("10.5.0.4", "/yes", real)
+    profiles._visits_cleared = None
+    assert p.post("/site/visit", json={"app": "companion", "path": "/after"}, headers={"X-Real-IP": "10.5.0.9"}).json()["recorded"] is True
+    *old, yes = rows()
+    assert len(old) == 4
+    for v in old:
+        assert (v["viewer_user_id"], v["viewer_name"], v["country"], v["region"], v["city"]) == (None, "Anonymous", None, None, None)
+        assert v["ip_address"].startswith("anon-") and "10.5" not in str(v)
+    assert old[0]["ip_address"] == old[1]["ip_address"] != old[2]["ip_address"]
+    assert (yes["viewer_name"], yes["ip_address"], yes["city"]) == ("Oldreal", "10.5.0.4", "Noida")
+    assert chart() == (before[0] + 2, before[1] + 2)   # only the two new visits were added
