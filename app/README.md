@@ -44,3 +44,4 @@ When the app is closed, a request rings for 30 seconds like a ride on a driver's
 * Payments: Razorpay's own phone kit instead of its web page. Razorpay doesn't recommend the web page inside an app: bank pages that open in a new window can fail there. Needs the Razorpay test keys.
 * Alerts on the iPhone: the Apple account, its push key in the same Firebase project, and an iPhone version of `JobAlerts`.
 * iPhone: signing and uploading, once the Apple Developer account exists.
+
