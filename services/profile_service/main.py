@@ -725,6 +725,7 @@ def internal_erase(user_id: uuid.UUID):
                                                     "languages": None, "relationship_goal": None, "height_cm": None,
                                                     "lat": None, "lon": None, "geohash5": None,
                                                     "ai_simulation_enabled": False, "updated_at": now()})
+    _forget_visitor(s, user_id)
     log.info("profile %s erased for account deletion", user_id)
     return {"erased": True}
 
@@ -1448,6 +1449,45 @@ def admin_profile_clicks(range: str = "all", admin: CurrentUser = Depends(requir
     return {"range": rkey, "total_clicks": len(items), "profiles": profiles}
 
 
+VISITS_KEPT_DAYS = 396   # 13 months, as the privacy policy says; the growth charts go back 12
+_visits_cleared: dt.date | None = None
+
+
+def _clear_old_visits(s) -> None:
+    """Once a day: delete the records of who opened the website or a profile once they are 13 months old."""
+    global _visits_cleared
+    if _visits_cleared == now().date():
+        return
+    _visits_cleared = now().date()
+    before = now() - dt.timedelta(days=VISITS_KEPT_DAYS)
+    if hasattr(s, "pool"):
+        with s.pool.connection() as c, c.transaction():
+            c.execute("DELETE FROM site_visits WHERE created_at < %s", (before,))
+            c.execute("DELETE FROM profile_clicks WHERE created_at < %s", (before,))
+    else:
+        _MEM_VISITS[:] = [v for v in _MEM_VISITS if v["created_at"] >= before]
+        _MEM_CLICKS[:] = [v for v in _MEM_CLICKS if v["created_at"] >= before]
+
+
+def _forget_visitor(s, user_id: uuid.UUID) -> None:
+    """A deleted account: its visits and profile views stay in the counts, without saying who or where it was."""
+    who = f"deleted-{uuid.uuid4().hex[:12]}"   # one made-up value, so the charts still count one visitor
+    if hasattr(s, "pool"):
+        _ensure_clicks_table(s)
+        with s.pool.connection() as c, c.transaction():
+            c.execute("""UPDATE site_visits SET viewer_user_id = NULL, viewer_name = NULL, ip_address = %s, region = NULL,
+                         city = NULL, referrer = NULL WHERE viewer_user_id = %s""", (who, user_id))
+            c.execute("""UPDATE profile_clicks SET viewer_user_id = NULL, viewer_name = NULL, viewer_key = %s
+                         WHERE viewer_user_id = %s""", (who, user_id))
+    else:
+        for v in _MEM_VISITS:
+            if v["viewer_user_id"] == str(user_id):
+                v.update(viewer_user_id=None, viewer_name=None, ip_address=who, region="", city="", referrer="")
+        for v in _MEM_CLICKS:
+            if v["viewer_user_id"] == str(user_id):
+                v.update(viewer_user_id=None, viewer_name=None, viewer_key=who)
+
+
 @app.post("/site/visit")
 def record_site_visit(request: Request, body: SiteVisitIn | None = None):
     """Public: logs a website open with IP, location headers, device/browser/OS, timezone, referrer, and timestamp."""
@@ -1470,8 +1510,9 @@ def record_site_visit(request: Request, body: SiteVisitIn | None = None):
     city = (request.headers.get("x-geo-city") or request.headers.get("cf-ipcity") or "")[:64]
     vname = _viewer_display_name(s, viewer)
     since = now() - dt.timedelta(minutes=VISIT_WINDOW_MINUTES)
+    _ensure_clicks_table(s)
+    _clear_old_visits(s)
     if hasattr(s, "pool"):
-        _ensure_clicks_table(s)
         with s.pool.connection() as c, c.transaction():
             if c.execute("""SELECT 1 FROM site_visits WHERE app = %s AND ip_address = %s AND path IS NOT DISTINCT FROM %s
                             AND user_agent IS NOT DISTINCT FROM %s AND created_at > %s LIMIT 1""", (app_name, ip_addr, path, ua, since)).fetchone():

@@ -6,7 +6,7 @@
 .app body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--app-top); background: var(--card, #fff); z-index: 90; }   /* behind the clock and battery */
 .app .lp-nav { top: var(--app-top); }
 .app .bp-back, .app .modal-back { padding-top: var(--app-top); padding-bottom: var(--app-bottom); }
-@media (max-width: 720px) { .app .bp { height: 100%; } }
+@media (max-width: 720px) { .app .bp { height: 100%; } .app .bp-back { background: var(--card, #fff); } }   /* no dark strip by the home bar */
 .app .support-fab { bottom: calc(1rem + var(--app-tabs) + var(--app-bottom)); }
 .app .lp-cookie { bottom: calc(.6rem + var(--app-tabs) + var(--app-bottom)); }
 

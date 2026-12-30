@@ -34,3 +34,37 @@ def test_admin_view_pages_load(clients):
     assert p.get("/admin/profile-clicks/demo-view-test-2", headers=H(admin)).status_code == 200
     r = p.get("/admin/site-visits", headers=H(admin))
     assert r.status_code == 200, r.text
+
+
+def test_visit_records_forget_deleted_people_and_old_visits(clients):
+    """What the privacy policy says: name, address and area go with the account; everything goes after 13 months."""
+    import uuid
+    from common.store import get_store
+    from profile_service import main as profiles
+    p = clients["profile_service"]
+    u = sign_up(clients, "companion", "forget1@test.in", "seeker", "Forgetme")
+    h = {"X-Real-IP": "10.7.0.1", "X-Geo-City": "Noida", **H(u)}
+    assert p.post("/site/visit", json={"app": "companion", "path": "/forget"}, headers=h).json()["recorded"] is True
+    assert p.post("/profiles/demo-forget/click", json={"app": "companion"}, headers=h).json()["recorded"] is True
+    assert p.post("/site/visit", json={"app": "companion", "path": "/forget"}, headers={"X-Real-IP": "10.7.0.2"}).json()["recorded"] is True
+    s = get_store()
+
+    def sql(q, *args):
+        with s.pool.connection() as c:
+            return [tuple(r.values()) for r in c.execute(q, args).fetchall()]
+    visits = "SELECT viewer_name, city, viewer_user_id IS NULL AS gone, ip_address FROM site_visits WHERE path = '/forget' ORDER BY visit_id"
+    assert sql(visits)[0] == ("Forgetme", "Noida", False, "10.7.0.1")
+
+    profiles._forget_visitor(s, uuid.UUID(u["user"]["user_id"]))
+    mine, other = sql(visits)   # still counted, but nobody can tell who it was; the other visitor is untouched
+    assert mine[:3] == (None, None, True) and mine[3].startswith("deleted-")
+    assert other[3] == "10.7.0.2"
+    (click,) = sql("SELECT viewer_name, viewer_user_id, viewer_key FROM profile_clicks WHERE profile_key = 'demo-forget'")
+    assert click[:2] == (None, None) and click[2].startswith("deleted-")
+
+    with s.pool.connection() as c:
+        c.execute("UPDATE site_visits SET created_at = now() - interval '397 days' WHERE ip_address = '10.7.0.2'")
+        c.execute("UPDATE site_visits SET created_at = now() - interval '390 days' WHERE ip_address = %s", (mine[3],))
+    profiles._visits_cleared = None   # as on the next day
+    p.post("/site/visit", json={"app": "companion", "path": "/other"}, headers={"X-Real-IP": "10.7.0.3"})
+    assert [v[3] for v in sql(visits)] == [mine[3]]
