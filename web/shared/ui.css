@@ -40,6 +40,11 @@ input, select, textarea { font: inherit; padding: .55rem .7rem; border: 1px soli
 input[type=checkbox] { width: auto; display: inline; margin-right: .4rem; }
 button { font: inherit; padding: .55rem 1rem; border-radius: 999px; border: 1px solid var(--brand); background: var(--brand); color: var(--brand-ink); cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
+/* set by useAction (ui.jsx) while the press is being handled */
+button[data-loading]:disabled { opacity: .85; }
+button[data-loading] { cursor: progress; }
+button[data-loading]::after { content: ''; display: inline-block; width: 1em; height: 1em; margin-inline-start: .55em; vertical-align: -.15em; box-sizing: border-box; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: button-loading .8s linear infinite; }
+@keyframes button-loading { to { transform: rotate(360deg); } }
 button.ghost { background: transparent; color: var(--text); border-color: var(--line); }
 button.danger { background: var(--bad); border-color: var(--bad); }
 button.small { padding: .3rem .7rem; font-size: .85rem; }

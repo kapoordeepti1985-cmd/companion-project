@@ -12,13 +12,36 @@ export function useLoad(fn, deps = []) {
   return [data, error, reload, setData]
 }
 
-// Wrap an action so the button shows it's busy and errors are shown.
+// The button that was just pressed (or that Enter in a field stands for), only while the page handles that press.
+let pressed = null
+if (typeof document !== 'undefined') {
+  const hold = (b) => { if (b) { pressed = b; setTimeout(() => { if (pressed === b) pressed = null }) } }
+  document.addEventListener('click', (e) => hold(e.target.closest?.('button')), true)
+  document.addEventListener('submit', (e) => hold(e.submitter), true)
+}
+const SHOWN = 400   // ms: a fast answer still shows that the press was seen
+
+// A loading circle in the button (ui.css) from now until the returned function is called.
+function loading(button) {
+  if (!button) return () => {}
+  const mine = String(Math.random()), from = Date.now()
+  button.dataset.loading = mine
+  button.setAttribute('aria-busy', 'true')
+  return () => setTimeout(() => {
+    if (button.dataset.loading !== mine) return   // pressed again since
+    delete button.dataset.loading
+    button.removeAttribute('aria-busy')
+  }, Math.max(0, SHOWN - (Date.now() - from)))
+}
+
+// Wrap an action: the button that started it shows a loading circle, and errors are shown.
 export function useAction() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const run = useCallback(async (fn) => {
+    const stop = loading(pressed)
     setBusy(true); setError(null)
-    try { return await fn() } catch (e) { setError(e.message); return undefined } finally { setBusy(false) }
+    try { return await fn() } catch (e) { setError(e.message); return undefined } finally { setBusy(false); stop() }
   }, [])
   return { busy, error, run, setError }
 }
