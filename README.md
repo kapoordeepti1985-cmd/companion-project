@@ -117,6 +117,29 @@ python ../scripts/smoke_e2e.py              # see below
 
 `smoke_e2e.py` signs up test people and runs both apps' main flows through the dev servers. Run it on a fresh local database with `PAYMENT_PROVIDER=mock` and `ADMIN_EMAILS=admin@example.com`, with all services and both dev servers running.
 
+## Hiring helpers first, then opening booking by area
+
+The main website starts with **hiring helpers only** (`features.HIRING`): every page speaks to helpers
+(`web/companion/src/helpers/Hiring.jsx`, words in `hiring.js`) and the API refuses every new booking. The customer pages are
+hidden, not deleted. **Admin → Helpers by area** (`services/booking_service/launch.py`) shows the approved helpers of each
+district and service, and opens booking in the districts you tick: their pincodes become "Where we work", the customer
+website comes back, and the people and helpers there are told by email. The same page closes booking again. Added websites
+and test websites start without hiring. A helper gets requests around the home pincode and in up to 10 other areas
+(`helper_profiles.work_pincodes`). The customer website as it was before: branch `backup-customer-website-2026-12-29`.
+
+## Hindi and English
+
+The helper website and a helper's own pages have a language drop-down (English / हिन्दी). The choice is kept on the device
+(`saathi.lang`); a link with `?lang=hi` opens Hindi directly. Admin, the customer pages, the legal pages and the emails are
+English only.
+
+- The code stays in English. `web/shared/i18n/` swaps a text for its Hindi one when the page is drawn: `hi-site.js` (public
+  pages) and `hi-app.js` (sign-in, registration, a helper's pages, error messages). `{}` stands for any text, `{#}` for a number.
+- **When you change an English text, change its line there too**, else the page shows that sentence in English.
+  `window.i18nMissing` in the browser console lists what has no Hindi yet.
+- The Hindi name of a service is set in Admin → Services & prices (table `service_names`).
+- Mark what people typed themselves (messages, names) with `translate="no"`.
+
 ## Admin → Growth
 
 `services/profile_service/growth.py` counts visitors, new customers and helpers, bookings and people served from the real
@@ -502,7 +525,8 @@ off is hidden and its API calls are refused). Code: `services/booking_service/ta
   share; helpers get the rest. A new margin applies to new bookings only.
   Each service has a standard price and a lowest and highest price (half and double until you set them). Helpers start at the
   standard price and can set their own within the limits (`helper_prices`), any time, on their helper profile; bookings already
-  made keep their price. The website shows a price once the customer has a service and a helper, not under the services.
+  made keep their price. A helper can also tick "Other" and name a service we don't have (`helper_profiles.other_service`): it
+  comes to `CONTACT_EMAIL` and Admin → Messages (`common/inbox.py`), and is offered only once you add it. The website shows a price once the customer has a service and a helper, not under the services.
   ▲ and ▼ set the order of categories and services on the website, and a switch shows or hides each one; a hidden one
   can't be booked, and bookings already made are not touched.
 * **Money** (online payment on): the customer pays when booking and the price is held → a nearby approved helper with that
@@ -550,7 +574,7 @@ off is hidden and its API calls are refused). Code: `services/booking_service/ta
 The cheapest way: the whole Docker setup on one small server, with Caddy in front for HTTPS
 (`deploy/server/`). Works on ARM (Oracle Ampere) and normal (x86) servers.
 
-1. Point your address at the server's public IP (a domain, or a free DuckDNS name like `saathi-tarun.duckdns.org`).
+1. Point your address at the server's public IP (a domain, or a free DuckDNS name like `my-saathi.duckdns.org`).
 2. Open ports 80 and 443 in the cloud's firewall (Oracle: VCN → Security List → Ingress rules).
 3. On the server: `git clone` this repo, `cd` into it, `bash deploy/server/setup.sh`. The first run asks for
    the address, the admin email and a Gmail App password, writes `.env` with fresh secrets, opens the server's

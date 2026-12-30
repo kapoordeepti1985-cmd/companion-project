@@ -1,4 +1,5 @@
 // Public pages of the helper marketplace: home, services, for business, become a helper.
+import { addNames } from '@shared/i18n/index.js'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import SiteLayout, { PageHead, useMeta } from '@shared/site/Layout.jsx'
@@ -14,6 +15,7 @@ import './helpers.css'
 
 export function useCatalogue() {
   const [cat, err] = useLoad(() => get('/service-catalogue'))
+  if (cat) addNames(Object.fromEntries(cat.services.filter((s) => s.name_hi).map((s) => [s.name, s.name_hi])))
   return [cat, err]
 }
 

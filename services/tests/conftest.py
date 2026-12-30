@@ -128,8 +128,9 @@ def _all_features_on(request, monkeypatch):
     They run with every part on; tests marked `default_features` see the real defaults."""
     from common import features
     features.clear_cache()
-    # tests written before helpers had to send an ID and bank details run without it; test_kyc.py switches it on
+    # tests written before helpers had to send an ID and bank details run without it; test_kyc.py switches it on.
+    # The live website starts with hiring helpers only (nobody can book); test_launch.py covers that
     now_on = features.DEFAULT if "default_features" in request.keywords else {k: True for k in features.KEYS}
-    monkeypatch.setattr(features, "DEFAULT", {**now_on, "helper_kyc": False})
+    monkeypatch.setattr(features, "DEFAULT", {**now_on, "helper_kyc": False, features.HIRING: False})
     yield
     features.clear_cache()

@@ -1,6 +1,8 @@
+import { tr } from './i18n/index.js'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { get, post } from './api.js'
+import { brandSettings } from './brand.js'
 import { useAuth } from './auth.jsx'
 import { timeOnly, when } from './format.js'
 import { SafetyButton } from './Safety.jsx'
@@ -29,7 +31,7 @@ export default function Chats({ headerExtra, emptyText, Paywall }) {
       key: `r-${c.conversation_id}`,
       to: `/chats/${c.conversation_id}`,
       name: c.other_name,
-      preview: c.closed ? 'Chat closed' : c.preview || 'Say hello',
+      preview: c.closed ? tr('Chat closed') : c.preview || tr('Say hello'),
       online: c.online,
       unread: c.unread_count,
       active: c.conversation_id === id,
@@ -40,7 +42,7 @@ export default function Chats({ headerExtra, emptyText, Paywall }) {
       key: `a-${c.persona_id}`,
       to: `/saathi-chat/${c.persona_id}`,
       name: c.persona?.name || 'AI',
-      preview: c.preview || 'Say hello',
+      preview: c.preview || tr('Say hello'),
       online: false,
       unread: 0,
       active: false,
@@ -52,7 +54,9 @@ export default function Chats({ headerExtra, emptyText, Paywall }) {
   const seenUsers = new Set(list.map((c) => c.other_user_id).filter(Boolean))
   const wantGender = GENDER_OF_PREF[user?.prefers]
   const viewCount = (p) => Number((clicksData || {})[p.source_profile_id || p.persona_id] || 0)
-  const related = (personasData?.personas || [])
+  // sample people belong to the old companion pages: a helper or a customer sees only their own chats
+  const helpersOnly = brandSettings().features?.companion_listing === false
+  const related = (helpersOnly ? [] : personasData?.personas || [])
     .filter((p) => !seenPersonas.has(p.persona_id))
     .filter((p) => !p.source_profile_id || (p.source_profile_id !== user?.user_id && !seenUsers.has(p.source_profile_id)))
     .filter((p) => !wantGender || !p.gender || p.gender === wantGender)
@@ -74,7 +78,7 @@ export default function Chats({ headerExtra, emptyText, Paywall }) {
             <Avatar name={c.name} size={40} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="spread"><b>{c.name}</b>{c.online && <span className="dot" title="Online" />}</div>
-              <div className="muted small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <div className="muted small" translate="no" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {c.preview}
               </div>
             </div>
@@ -203,7 +207,7 @@ function Room({ id, headerExtra, Paywall, onChange }) {
           return (
             <div key={m.message_id} style={{ display: 'contents' }}>
               {showDay && <p className="muted small" style={{ textAlign: 'center' }}>{when(m.sent_at, { timeStyle: undefined })}</p>}
-              <div className={m.sender_id === user.user_id ? 'msg me' : 'msg'}>
+              <div translate="no" className={m.sender_id === user.user_id ? 'msg me' : 'msg'}>
                 {m.body}<span className="t">{timeOnly(m.sent_at)}</span>
               </div>
             </div>

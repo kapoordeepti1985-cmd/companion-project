@@ -777,7 +777,7 @@ CREATE TABLE IF NOT EXISTS contact_messages (
   app         text,
   name        text,
   email       text,
-  topic       text,           -- 'general' | 'safety' | 'account' | 'payments' | 'companions' | 'press' | 'quote' | 'callback'
+  topic       text,           -- 'general' | 'safety' | 'account' | 'payments' | 'companions' | 'press' | 'quote' | 'callback' | 'new_service'
   phone       text,           -- quote and call-back requests
   message     text,
   status      text,           -- 'open' | 'closed'
@@ -1172,6 +1172,11 @@ CREATE TABLE IF NOT EXISTS service_items (         -- what customers can book, a
   updated_at        timestamp
 );
 
+CREATE TABLE IF NOT EXISTS service_names (         -- a service's name on the Hindi website, when typed in Admin
+  slug              text PRIMARY KEY,   -- no row = the built-in name (web/shared/i18n/hi-site.js), else the English one
+  name_hi           text
+);
+
 CREATE TABLE IF NOT EXISTS helper_profiles (       -- a person who does tasks (role 'companion' in the companion app)
   user_id         uuid PRIMARY KEY,
   status          text,      -- 'pending' | 'approved' | 'rejected' | 'paused'
@@ -1180,8 +1185,10 @@ CREATE TABLE IF NOT EXISTS helper_profiles (       -- a person who does tasks (r
   pincode         text,
   city            text,
   state           text,
+  work_pincodes   set<text>, -- other areas they can work in, next to the one around their own pincode
   college         text,      -- students: college and course; others blank
   about           text,
+  other_service   text,      -- a service they can do that isn't in our list, in their own words; an admin adds it or not
   phone_verified  boolean,
   tasks_done      int,
   rating_sum      int,

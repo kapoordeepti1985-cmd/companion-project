@@ -1856,6 +1856,15 @@ ALTER TABLE service_items ADD COLUMN IF NOT EXISTS sort integer;
 ALTER TABLE service_items ADD COLUMN IF NOT EXISTS updated_at timestamptz;
 ALTER TABLE service_items ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
+CREATE TABLE IF NOT EXISTS service_names (
+  slug text NOT NULL,
+  name_hi text,
+  _expires_at timestamptz,
+  CONSTRAINT service_names_pkey PRIMARY KEY (slug)
+);
+ALTER TABLE service_names ADD COLUMN IF NOT EXISTS name_hi text;
+ALTER TABLE service_names ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
 CREATE TABLE IF NOT EXISTS helper_profiles (
   user_id uuid NOT NULL,
   status text,
@@ -1864,8 +1873,10 @@ CREATE TABLE IF NOT EXISTS helper_profiles (
   pincode text,
   city text,
   state text,
+  work_pincodes text[],
   college text,
   about text,
+  other_service text,
   phone_verified boolean,
   tasks_done integer,
   rating_sum integer,
@@ -1887,8 +1898,10 @@ ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS badges text[];
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS pincode text;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS city text;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS state text;
+ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS work_pincodes text[];
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS college text;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS about text;
+ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS other_service text;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS phone_verified boolean;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS tasks_done integer;
 ALTER TABLE helper_profiles ADD COLUMN IF NOT EXISTS rating_sum integer;

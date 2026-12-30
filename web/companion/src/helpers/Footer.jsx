@@ -15,7 +15,7 @@ export default function Footer({ site }) {
   const { support_phone: phone, support_whatsapp: whatsapp } = brandSettings()
   const email = contactEmail()
   const columns = [
-    ['Services', [...kinds.map(([key, name]) => [`/our-services?kind=${key}`, name]), ['/our-services', 'All services']]],
+    [site.footerServices || 'Services', [...kinds.map(([key, name]) => [`/our-services?kind=${key}`, name]), ['/our-services', site.footerServices ? 'All work and prices' : 'All services']]],
     ['Company', site.footerCompany],
     ['Work with us', site.footerWork],
   ]
@@ -30,8 +30,9 @@ export default function Footer({ site }) {
     <footer className="ft" onClick={go}>
       <div className="lp-wrap">
         <div className="ft-band">
-          <div><b>Life is better with {site.brand}</b><span>Your trusted helper, always by your side.</span></div>
-          <Link to="/book" className="ft-go">Book a helper →</Link>
+          {site.footerBand
+            ? <><div><b>{site.footerBand[0]}</b><span>{site.footerBand[1]}</span></div><Link to={site.footerBand[2]} className="ft-go">{site.footerBand[3]} →</Link></>
+            : <><div><b>Life is better with {site.brand}</b><span>Your trusted helper, always by your side.</span></div><Link to="/book" className="ft-go">Book a helper →</Link></>}
         </div>
         <div className="ft-grid">
           <div className="ft-about">

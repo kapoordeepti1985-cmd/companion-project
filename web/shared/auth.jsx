@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { appName, getAuth, logout, onAuth, post, put, setAuth } from './api.js'
 import { brandSettings } from './brand.js'
+import LangPicker from './i18n/LangPicker.jsx'
 import * as ws from './ws.js'
 import { Err, useAction } from './ui.jsx'
 import { PincodeFields } from './pincode.jsx'
@@ -116,7 +117,7 @@ export function SignIn({ title, tagline, roles }) {
 
   return (
     <div className="shell" style={{ maxWidth: 420, paddingTop: '10vh' }}>
-      <h1 style={{ color: 'var(--brand)' }}>{title}</h1>
+      <div className="spread"><h1 style={{ color: 'var(--brand)' }}>{title}</h1><LangPicker /></div>
       <p className="muted">{tagline}</p>
       <div className="card">
         {!signupToken && <EmailSignIn onNew={(t, to) => { setNewEmail(to); setSignupToken(t) }} />}

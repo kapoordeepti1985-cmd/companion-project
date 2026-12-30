@@ -13,7 +13,7 @@ from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from common import audit, catalogue, geo, internal, jobs, pincodes, sample_data
+from common import audit, catalogue, geo, inbox, internal, pincodes, sample_data
 from common.config import settings
 from common.security import CurrentUser, current_user, current_user_for_files, require_admin, require_internal
 from common.site_settings import APPS, site_settings as site_settings_of
@@ -598,6 +598,16 @@ def internal_erase(user_id: uuid.UUID):
             os.remove(os.path.join(settings.media_dir, row["storage_key"]))
         except OSError:
             pass
+    for v in s.select("verifications_by_user", {"user_id": user_id}):   # a selfie nobody decided on yet
+        if v.get("evidence_key"):
+            s.update("verifications_by_user", {"user_id": user_id, "created_at": v["created_at"], "verification_id": v["verification_id"]},
+                     {"status": "deleted", "evidence_key": None})
+            s.delete("verification_queue", {"status": "pending", "day": v["created_at"].date(),
+                                            "created_at": v["created_at"], "verification_id": v["verification_id"]})
+            try:
+                os.remove(os.path.join(settings.media_dir, v["evidence_key"]))
+            except OSError:
+                pass
     if p:
         _reindex(p, {**p, "geohash5": None})
         s.update("profiles", {"user_id": user_id}, {"display_name": "Deleted user", "bio": None, "job_title": None,
@@ -670,6 +680,7 @@ def internal_report(body: InternalReport):
 
 CONTACT_TOPICS = {"general", "safety", "account", "payments", "companions", "press",
                   "quote",       # a business asking for staff (Design: helpers → For business)
+                  "booking",     # someone who wants to book, while we are still hiring helpers
                   "callback"}    # a family asking us to call about care for their parents (Design: care)
 NEEDS_PHONE = {"quote", "callback"}
 CONTACT_PER_HOUR = 5
@@ -713,13 +724,7 @@ def contact(body: ContactIn, request: Request):
             raise HTTPException(429, "Too many messages. Please try again in an hour.")
     for sender in (f"ip:{_sender_ip(request)}", f"email:{email}"):
         s.insert("contact_rate", {"sender": sender, "created_at": t}, ttl=86400)
-    mid = new_id()
-    s.insert("contact_messages", {"message_id": mid, "app": body.app, "name": body.name.strip(), "email": email,
-                                  "topic": body.topic, "phone": phone or None, "message": body.message.strip(), "status": "open",
-                                  "created_at": t})
-    s.insert("contact_by_status", {"status": "open", "day": t.date(), "created_at": t, "message_id": mid,
-                                   "app": body.app, "topic": body.topic})
-    jobs.enqueue("email.contact", {"message_id": str(mid)})   # the auth service emails it to us (this one has no internet)
+    inbox.add(body.app, body.topic, body.name.strip(), email, body.message.strip(), phone or None)
     return {"sent": True}
 
 
