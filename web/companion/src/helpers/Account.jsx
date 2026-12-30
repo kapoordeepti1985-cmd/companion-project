@@ -7,6 +7,7 @@ import { PasswordCard, useAuth } from '@shared/auth.jsx'
 import { hiring, payOnline } from '@shared/brand.js'
 import DeleteAccount from '@shared/DeleteAccount.jsx'
 import { howLong, phoneText, rupees, when } from '@shared/format.js'
+import { CheckedForm } from '@shared/form.jsx'
 import { PincodeInput } from '@shared/pincode.jsx'
 import { Avatar, Err, Loading, useAction, useLoad } from '@shared/ui.jsx'
 import { partOn } from './Care.jsx'
@@ -217,8 +218,7 @@ export function CustomerProfile() {
   const base = { name: me.display_name || '', phone: phoneText(user.phone), pincode: user.pincode || '', address: user.address_line || '' }
   const v = f || base
   const set = (k, x) => { setSaved(false); setF({ ...v, [k]: x }) }
-  const save = (e) => {
-    e.preventDefault()
+  const save = () => {
     act.run(async () => {
       if (v.phone !== base.phone) await savePhone(v.phone)
       if (v.pincode && (v.pincode !== base.pincode || v.address !== base.address)) {
@@ -249,15 +249,15 @@ export function CustomerProfile() {
         </div>
         <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={change} />
       </div>
-      <form className="card stack" onSubmit={save}>
+      <CheckedForm className="card stack" onSubmit={save}>
         <h2>Edit profile</h2>
         <label>Name<input required maxLength={40} autoComplete="name" value={v.name} onChange={(e) => set('name', e.target.value)} /></label>
         <PhoneField value={v.phone} required={!!base.phone} onChange={(x) => set('phone', x)} hint="A helper sees it only after they accept your booking." />
         <PincodeInput value={v.pincode} required={!!(base.pincode || v.address)} onChange={(x) => set('pincode', x)} />
         <label>Address<input maxLength={200} autoComplete="street-address" value={v.address} onChange={(e) => set('address', e.target.value)} placeholder="House, street, area" /></label>
-        <div className="row"><button disabled={act.busy || !f}>{act.busy ? 'Saving…' : 'Save changes'}</button>{saved && <span className="ok" role="status">✓ Saved</span>}</div>
+        <div className="row"><button disabled={act.busy}>{act.busy ? 'Saving…' : 'Save changes'}</button>{saved && <span className="ok" role="status">✓ Saved</span>}</div>
         <Err>{act.error}</Err>
-      </form>
+      </CheckedForm>
       <PasswordCard />
       <DeleteAccount />
     </div>

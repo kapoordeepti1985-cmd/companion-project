@@ -444,3 +444,11 @@ label > .small { font-weight: 400; }
   .ar-table td:last-child { margin-top: .3rem; }
 }
 .ar-svc.enough { border-color: var(--ok); }
+
+/* what is wrong with a field (CheckedForm), where the field sits in a grid or a row */
+.tk-offer > .field-err { grid-column: 1 / -1; text-align: right; }
+.tk-offers-top .field-err { margin: 0; padding: .7rem .9rem; border-radius: 12px; background: color-mix(in srgb, var(--bad) 9%, transparent); }
+.tk-stars, .tk-days { flex-wrap: wrap; }
+.tk-stars .field-err, .tk-days .field-err { flex-basis: 100%; }
+.tk-code { margin: 0; }
+@media (max-width: 640px) { .tk-offer > .field-err { text-align: left; } }

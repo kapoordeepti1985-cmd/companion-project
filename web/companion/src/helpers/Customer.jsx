@@ -5,9 +5,12 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { del, get, getAuth, post, put, setAuth } from '@shared/api.js'
+import { useAuth } from '@shared/auth.jsx'
 import { howLong, phoneText, rupees, when } from '@shared/format.js'
+import { CheckedForm } from '@shared/form.jsx'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
 import * as ws from '@shared/ws.js'
+import { Thanks } from './Thanks.jsx'
 import { useBook } from './BookPopup.jsx'
 import { Alerts, Checks, partOn, Photos, SosButton, Wellbeing } from './Care.jsx'
 import './helpers.css'
@@ -24,7 +27,7 @@ export function CallLink({ name, phone }) { return <a className="tk-call" href={
 
 export function PhoneField({ value, onChange, hint, label = 'Your mobile number', required = true }) {
   return (
-    <label>{label}<input type="tel" autoComplete="off" required={required} maxLength={25} value={value} onChange={(e) => onChange(e.target.value)} placeholder="98765 43210" />
+    <label>{label}<input data-mobile type="tel" autoComplete="off" required={required} maxLength={25} value={value} onChange={(e) => onChange(e.target.value)} placeholder="98765 43210" />
       {hint && <span className="small muted">{hint}</span>}</label>
   )
 }
@@ -86,18 +89,53 @@ function Search({ t, direct }) {
   )
 }
 
-export function TaskDetail() {
-  const { id } = useParams()
+// A booking that keeps itself up to date: "Looking for a helper" becomes "Confirmed" by itself
+function useTask(id) {
   const [t, err, reload] = useLoad(() => get(`/tasks/${id}`), [id])
-  const act = useAction()
-  const [ask, setAsk] = useState(null)   // 'cancel' | 'dispute'
-  const [text, setText] = useState('')
   const waiting = t?.status === 'open'
-  useEffect(() => {   // "Looking for a helper" becomes "Confirmed" by itself
+  useEffect(() => {
     const off = ws.subscribe((ev) => { if (ev.type === 'notify') reload() })
     const timer = waiting && setInterval(() => { if (!document.hidden) reload() }, 20000)
     return () => { off(); clearInterval(timer) }
   }, [id, waiting])   // eslint-disable-line react-hooks/exhaustive-deps
+  return [t, err, reload]
+}
+
+// Right after booking. Nobody has accepted yet at that moment, so it says "sent", and below it what happens with the request.
+export function BookingThanks() {
+  const { id } = useParams()
+  const { user } = useAuth()
+  const [t, err] = useTask(id)
+  useEffect(() => { window.scrollTo(0, 0) }, [])
+  if (err) return <Err>{err}</Err>
+  if (!t) return <Loading />
+  const direct = t.pay_mode === 'direct'
+  const over = ['expired', 'cancelled'].includes(t.status)
+  return (
+    <div className="thanks stack">
+      {!over && (
+        <Thanks title="Thank you for your booking!">
+          {t.status === 'open' && <><p>Your request is sent. It is confirmed as soon as a helper accepts it.</p><p className="thanks-mail">We will send the answer to your email, {user.email}.</p></>}
+        </Thanks>
+      )}
+      <Search t={t} direct={direct} />
+      <div className="card stack">
+        <b>{t.service_name}</b>
+        <p style={{ margin: 0 }}>{when(t.starts_at)}{t.hours ? ` · ${t.hours} h` : t.duration_minutes ? ` · ${howLong(t.duration_minutes)}` : ''}</p>
+        <p className="muted" style={{ margin: 0 }}>{[t.address, t.area, t.landmark, t.city, t.pincode].filter(Boolean).join(', ')}</p>
+        {!over && <div className="tk-price"><span>{direct ? 'Pay the helper when the service is complete' : 'Paid. We hold it until you give your happy code'}</span><b>{rupees(t.amount_paise)}</b></div>}
+      </div>
+      <div className="row"><Link to={`/my-tasks/${id}`}><button type="button">See my booking</button></Link><Link to="/"><button type="button" className="ghost">Go to my dashboard</button></Link></div>
+    </div>
+  )
+}
+
+export function TaskDetail() {
+  const { id } = useParams()
+  const [t, err, reload] = useTask(id)
+  const act = useAction()
+  const [ask, setAsk] = useState(null)   // 'cancel' | 'dispute'
+  const [text, setText] = useState('')
   if (err) return <Err>{err}</Err>
   if (!t) return <Loading />
   const run = (fn) => act.run(async () => { await fn(); setAsk(null); setText(''); reload() })
@@ -181,13 +219,13 @@ export function TaskDetail() {
       )}
       {ask === 'dispute' && (
         <Modal title="Report a problem" onClose={() => setAsk(null)}>
-          <div className="stack">
+          <CheckedForm className="stack" summary={false} onSubmit={() => run(() => post(`/tasks/${id}/dispute`, { reason: text }))}>
             <p style={{ margin: 0 }}>{direct ? 'Our team will look into it and contact you and the helper.' : "The payment stays on hold while our team looks into it. We'll contact you and the helper."}</p>
-            <label>What went wrong?<textarea rows={3} maxLength={300} required value={text} onChange={(e) => setText(e.target.value)} /></label>
-            <button disabled={act.busy || !text.trim()} onClick={() => run(() => post(`/tasks/${id}/dispute`, { reason: text }))}>Send to support</button>
+            <label>What went wrong?<textarea rows={3} maxLength={300} required data-msg="Tell us what went wrong." value={text} onChange={(e) => setText(e.target.value)} /></label>
+            <button disabled={act.busy}>Send to support</button>
             <p className="small muted" style={{ margin: 0 }}>In danger? Call 112.</p>
             <Err>{act.error}</Err>
-          </div>
+          </CheckedForm>
         </Modal>
       )}
     </div>
@@ -200,15 +238,15 @@ export function StarForm({ title, hint, onSend }) {
   const [text, setText] = useState('')
   const act = useAction()
   return (
-    <form className="stack tk-rate" onSubmit={(e) => { e.preventDefault(); act.run(() => onSend(stars, text)) }}>
+    <CheckedForm className="stack tk-rate" summary={false} check={() => [!stars && ['.tk-stars', 'Tap a star to rate.']]} onSubmit={() => act.run(() => onSend(stars, text))}>
       <b>{title}</b>
       <div className="tk-stars" role="radiogroup" aria-label={title}>
         {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" role="radio" aria-checked={n === stars} aria-label={`${n} star${n > 1 ? 's' : ''}`} className={n <= stars ? 'on' : ''} onClick={() => setStars(n)}>★</button>)}
       </div>
       {stars > 0 && <label>A few words (optional)<textarea rows={2} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} />{hint && <span className="small muted">{hint}</span>}</label>}
-      <button disabled={act.busy || !stars}>{stars ? 'Send rating' : 'Tap a star to rate'}</button>
+      <button disabled={act.busy}>Send rating</button>
       <Err>{act.error}</Err>
-    </form>
+    </CheckedForm>
   )
 }
 

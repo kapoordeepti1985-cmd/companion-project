@@ -31,10 +31,11 @@ import { hiringPages, JOIN } from './helpers/hiring.js'
 import { AreasTab } from './helpers/AdminAreas.jsx'
 import BrowseHelpers from './helpers/Browse.jsx'
 import { BookPopupProvider, OpenBooking } from './helpers/BookPopup.jsx'
-import { TaskDetail } from './helpers/Customer.jsx'
+import { BookingThanks, TaskDetail } from './helpers/Customer.jsx'
 import { CustomerHome, CustomerProfile, CustomerRatings, MyTasks, Payments } from './helpers/Account.jsx'
 import { FamilyPage, JoinFamily, RegularVisits } from './helpers/Care.jsx'
 import { HelperProfile, HelperRatings, JobDetail, Jobs, MyJobs, StartWorking, useWaiting } from './helpers/Helper.jsx'
+import { HelperThanks, THANKS } from './helpers/Thanks.jsx'
 import { FeaturesTab, HelpersTab, ServicesTab, TasksTab } from './helpers/AdminHelpers.jsx'
 import { SitesTab, SiteSwitcher } from './helpers/AdminSites.jsx'
 import { TestSiteBar } from './helpers/TestSiteBar.jsx'
@@ -254,12 +255,14 @@ function MarketplaceApp({ user, isHelper }) {
         {!isHelper && ['/book', '/book/:slug'].map((p) => <Route key={p} path={p} element={<OpenPopup />} />)}
         {!isHelper && <Route path="/my-tasks" element={<MyTasks />} />}
         {!isHelper && <Route path="/my-tasks/:id" element={<TaskDetail />} />}
+        {!isHelper && <Route path="/my-tasks/:id/thank-you" element={<BookingThanks />} />}
         {isOn('visit_plans') && <Route path="/regular-visits" element={<RegularVisits />} />}
         {!isHelper && isOn('family_sharing') && <Route path="/family" element={<FamilyPage />} />}
         {!isHelper && isOn('family_sharing') && <Route path="/family/join/:code" element={<JoinFamily />} />}
         {isHelper && <Route path="/my-jobs" element={<MyJobs />} />}
         {isHelper && <Route path="/my-jobs/:id" element={<JobDetail />} />}
         {isHelper && <Route path="/helper-profile" element={<HelperProfile />} />}
+        {isHelper && <Route path={THANKS} element={<HelperThanks />} />}
         {!isHelper && <Route path="/helper-profile" element={<StartWorking />} />}
         <Route path="/chats" element={<BookingChats />} />
         <Route path="/chats/:id" element={<BookingChats />} />

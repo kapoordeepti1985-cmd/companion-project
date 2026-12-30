@@ -440,3 +440,17 @@ input[readonly] { background: #f7f6fa; color: var(--muted); }
 html:lang(hi) :is(h1, h2, h3, b, .lp-logo) { letter-spacing: 0; }
 html:lang(hi) :is(h1, h2) { line-height: 1.3; }
 @media (max-width: 640px) { .lp-nav .lang-pick { padding: .4rem .3rem; font-size: .8rem; } }
+
+/* CheckedForm (form.jsx): what is wrong with a field, under it */
+.field-err { display: block; margin-top: .3rem; font-size: .88rem; font-weight: 600; color: var(--bad); }
+.field-err::before { content: '⚠ '; }
+input[aria-invalid=true], select[aria-invalid=true], textarea[aria-invalid=true] { border-color: var(--bad); outline: 2px solid color-mix(in srgb, var(--bad) 25%, transparent); }
+
+/* Thank you pages */
+.thanks { max-width: 620px; }
+.thanks-top { text-align: center; padding: 1.6rem 1.2rem; }
+.thanks-top .thanks-tick { display: grid; place-items: center; width: 68px; height: 68px; margin: 0 auto; border-radius: 50%; background: var(--ok); color: #fff; font-size: 2.1rem; font-weight: 700; }
+.thanks-top h1 { margin: .8rem 0 .3rem; }
+.thanks-top p { margin: .3rem 0 0; }
+.thanks-mail { font-weight: 600; overflow-wrap: anywhere; }
+.thanks-todo { display: flex; gap: .8rem; align-items: center; justify-content: space-between; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: .75rem; }
