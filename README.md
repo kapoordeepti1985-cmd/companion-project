@@ -549,6 +549,11 @@ off is hidden and its API calls are refused). Code: `services/booking_service/ta
 * **Where you work** (Admin → Services & prices → Where we work): the pincodes you serve, or their first 3 to 5 digits. Blank
   means everywhere, so **fill this in before launch**. Someone at another pincode can't book; they can ask to be told, and
   get a notice when you add their pincode. The card also shows where people are waiting.
+* **When a helper can work** (`booking_service/hours.py`, `helpers/FreeTimes.jsx`): asked at registration and changed any time under
+  **My free times** (`/free-times`): any time (also when they never said anything), or certain days and hours, plus dates off and extra
+  days. A helper is asked only for jobs that fit completely; one picked by name can't be booked at another time. Jobs already accepted
+  stay, and the page lists the ones that no longer fit. A regular visit on a day off becomes a request they accept or decline. Admin
+  sees the times under Helper approvals. Tables `availability_rules` and `availability_exceptions` (shared with the old companion site).
 * **Alerts to helpers**: when a job or business shift opens, or a helper steps back, every approved helper nearby who does that
   service and is free then gets a notice (in the app and by email, best rated first, 200 at most).
 * **Time to answer**: a helper picked by the customer has `BOOKING_ACCEPT_HOURS` (24) to accept. A job that starts sooner closes 2 hours

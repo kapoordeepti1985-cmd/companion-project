@@ -51,6 +51,7 @@ from common.textsafety import mask_contacts
 from common.web import jsonable, new_id, now
 
 from . import checks
+from . import hours as worktime
 
 router = APIRouter()
 log = logging.getLogger("tasks")
@@ -316,11 +317,16 @@ def _clash(helper_id, starts_at: dt.datetime, minutes: int) -> bool:
     return False
 
 
+def _free(helper_id, starts_at: dt.datetime, minutes: int) -> bool:
+    """They said they can work then (hours.py), and have no other job at that time."""
+    return worktime.free(helper_id, starts_at, minutes) and not _clash(helper_id, starts_at, minutes)
+
+
 def _suitable(item: dict, where: dict, customer_id, starts_at: dt.datetime, minutes: int, skip=()) -> list[dict]:
     """Helpers near `where` (pincode, city) who can do this service and are free then, best rated first."""
     found = [h for h in get_store().scan("helper_profiles", limit=20000)
              if h["user_id"] not in skip and h["user_id"] != customer_id and _near(h, where) and _can_do(h, item)
-             and not _clash(h["user_id"], starts_at, minutes)]
+             and _free(h["user_id"], starts_at, minutes)]
     return sorted(found, key=_rank, reverse=True)
 
 
@@ -764,6 +770,8 @@ def book_task(body: TaskIn, user: CurrentUser = Depends(_companion_app)):
         chosen = body.helper_id
         if _clash(chosen, starts_at, minutes):
             raise HTTPException(409, "This helper already has a job at that time. Please pick another time or helper.")
+        if not worktime.free(chosen, starts_at, minutes):
+            raise HTTPException(409, f"This helper isn't free at that time. {worktime.words(chosen, body.day)} Please pick another time or helper.".replace("  ", " "))
     elif not shift and features.on("helper_jobs") and \
             not _suitable(item, {"pincode": body.pincode, "city": pin.get("district") or pin.get("city")}, user.user_id, starts_at, minutes):
         raise HTTPException(409, NOBODY_FREE)   # before any money is taken
@@ -1028,6 +1036,7 @@ class HelperIn(BaseModel):
     work_pincodes: list[str] | None = Field(None, max_length=MAX_REGIONS)   # other areas they can work in; None = leave them
     college: str = Field("", max_length=120)
     about: str = Field("", max_length=600)
+    availability: worktime.HoursIn | None = None   # when they can work; None = leave it
 
 
 def _helper_app(user: CurrentUser = Depends(_companion_app)) -> CurrentUser:
@@ -1047,6 +1056,7 @@ def my_helper_profile(user: CurrentUser = Depends(_helper_app)):
             "prices": {r["slug"]: _price_of(r, own) for r in items},   # what a customer who picks them pays today
             "margin_percent": margin_percent() if features.on("online_payment") else 0,   # what is taken today
             "fee_percent": margin_percent(),   # what we take once customers pay online
+            "availability": worktime.get(user.user_id),
             "phone": _phone(user.user_id), "checks": checks.listing(user.user_id), "checks_missing": checks.missing(user.user_id)}
 
 
@@ -1072,6 +1082,8 @@ def save_helper_profile(body: HelperIn, user: CurrentUser = Depends(_helper_app)
         lo, hi = _limits(items[k])
         if not lo <= v <= hi:
             raise HTTPException(400, f"Your price for {items[k]['name']} must be between ₹{lo / 100:,.0f} and ₹{hi / 100:,.0f}")
+    if body.availability is not None:
+        worktime.check(body.availability)
     s = get_store()
     suggested = other if other.lower() != had.lower() else ""   # new to us: tell our team
     if suggested:
@@ -1091,6 +1103,8 @@ def save_helper_profile(body: HelperIn, user: CurrentUser = Depends(_helper_app)
     else:
         s.insert("helper_profiles", {"user_id": user.user_id, "status": "pending", "badges": set(), "tasks_done": 0,
                                      "rating_sum": 0, "rating_count": 0, "applied_at": now(), **vals})
+    if body.availability is not None:
+        worktime.save(user.user_id, body.availability)
     if body.prices is not None:   # new bookings only: a booking keeps the price it was made with
         old = _prices(user.user_id)
         for k in known:
@@ -1103,6 +1117,30 @@ def save_helper_profile(body: HelperIn, user: CurrentUser = Depends(_helper_app)
         name = (_names([user.user_id]).get(str(user.user_id)) or {}).get("display_name")
         inbox.add(user.app, "new_service", name or "A helper", user.email, suggested)
     return my_helper_profile(user)
+
+
+def _hours_out(user_id) -> dict:
+    """When they can work, and the accepted jobs that are outside it: those stay, so the helper must know."""
+    s, outside = get_store(), []
+    for r in s.select("assignments_by_helper", {"helper_id": user_id}):
+        if r["starts_at"] < now():
+            continue
+        a, t = s.get("task_assignments", {"task_id": r["task_id"], "helper_id": user_id}), s.get("tasks", {"task_id": r["task_id"]})
+        if a and t and a["status"] == "assigned" and t["status"] in ("open", "assigned", "in_progress") and \
+                not worktime.free(user_id, t["starts_at"], _minutes(t)):
+            outside.append({"task_id": str(t["task_id"]), "service_name": t["service_name"], "starts_at": t["starts_at"].isoformat()})
+    return {**worktime.get(user_id), "jobs_outside": sorted(outside, key=lambda j: j["starts_at"])}
+
+
+@router.get("/helpers/me/availability")
+def my_hours(user: CurrentUser = Depends(_helper_app)):
+    return _hours_out(user.user_id)
+
+
+@router.put("/helpers/me/availability")
+def save_my_hours(body: worktime.HoursIn, user: CurrentUser = Depends(_helper_app)):
+    worktime.save(user.user_id, body)
+    return _hours_out(user.user_id)
 
 
 def _regions(h: dict | None) -> list[dict]:
@@ -1242,6 +1280,8 @@ def job_board(user: CurrentUser = Depends(_helper_app)):
         if any(a["helper_id"] == user.user_id and (a["status"] != "left" or a.get("finish_note") == NOT_FREE) for a in asg) or \
                 sum(a["status"] != "left" for a in asg) >= (t["helpers_needed"] or 1):
             continue
+        if not worktime.free(user.user_id, t["starts_at"], _minutes(t, item)):
+            continue
         if t["kind"] == "task" and _clash(user.user_id, t["starts_at"], _minutes(t, item)):
             continue
         jobs.append(_task_out(t, user))
@@ -1259,7 +1299,7 @@ def waiting_requests(user: CurrentUser = Depends(_helper_app)):
             return False
         return t.get("chosen_helper") == user.user_id or (user.user_id in (t.get("asked") or ()) and not t.get("chosen_helper") and
                                                           not s.get("task_assignments", {"task_id": t["task_id"], "helper_id": user.user_id})
-                                                          and not _clash(user.user_id, t["starts_at"], _minutes(t)))
+                                                          and _free(user.user_id, t["starts_at"], _minutes(t)))
     if not features.on("helper_jobs") or not h or h["status"] != "approved":
         return {"requests": 0, "plans": 0}
     plans = (s.get("care_plans", {"plan_id": r["plan_id"]}) for r in s.select("care_plans_by_user", {"user_id": user.user_id})) \
@@ -1885,7 +1925,7 @@ def admin_helpers(status: str = "pending", admin: CurrentUser = Depends(require_
     for h in rows:
         p = names.get(str(h["user_id"])) or {}
         out.append({**jsonable(h), "name": p.get("display_name"), "selfie_verified": bool(p.get("is_verified")),
-                    "trust": _trust(h, p), "regions": _regions(h), "photo_state": browse.photo_state(h), "checks": checks.listing(h["user_id"], notes=True), "checks_missing": checks.missing(h["user_id"]),
+                    "trust": _trust(h, p), "regions": _regions(h), "availability": worktime.get(h["user_id"]), "photo_state": browse.photo_state(h), "checks": checks.listing(h["user_id"], notes=True), "checks_missing": checks.missing(h["user_id"]),
                     "kyc": (states.get(h["user_id"]) or kyc.state(h["user_id"])) if ask else None})
     out.sort(key=lambda r: r.get("applied_at") or "", reverse=True)
     return out

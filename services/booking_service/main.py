@@ -967,8 +967,10 @@ def internal_open_bookings(user_id: uuid.UUID):
 
 @app.post("/internal/account/{user_id}/erase", dependencies=[Depends(require_internal)])
 def internal_erase_account(user_id: uuid.UUID):
-    """An admin deleted the account for good: remove the people they booked for, with their phones and health notes."""
+    """An admin deleted the account for good: remove the people they booked for, with their phones and health notes,
+    and the times they can work."""
     _tasks.erase_people(user_id)
+    _tasks.worktime.clear(user_id)
     return {"ok": True}
 
 

@@ -13,6 +13,7 @@ import { Err, Loading, useAction, useLoad } from '@shared/ui.jsx'
 import * as ws from '@shared/ws.js'
 import { PhotoChoice } from './Browse.jsx'
 import { Alerts, partOn, PhotoUpload, PlanRequests, SosButton, WellbeingForm } from './Care.jsx'
+import { FREE_TIMES, FreeTimes, FreeTimesCard, timesWrong, toForm, toServer } from './FreeTimes.jsx'
 import { SERVICE_ICONS } from './icons.jsx'
 import { KycCards, KycReminder } from './Kyc.jsx'
 import { CallLink, PhoneField, savePhone, StarForm, Stars, Status, VisitFor } from './Customer.jsx'
@@ -109,7 +110,7 @@ export function Jobs() {
       <PlanRequests />
       <KycReminder />
       <div className="tk-head"><h1 style={{ margin: 0 }}>{mine.length ? 'More tasks near you' : 'Tasks near you'}</h1><button className="ghost" onClick={reload}>Refresh</button></div>
-      <Link to="/helper-profile">Change my services and prices →</Link>
+      <div className="tk-also"><Link to="/helper-profile">Change my services and prices →</Link><Link to={FREE_TIMES}>Change my free times →</Link></div>
       {!others.length && hiring() ? <p className="muted">You are approved. Customers can't book yet: we open booking area by area, and tell you by email when it opens in yours. Until then, you can add services and regions in your <Link to="/helper-profile">helper profile</Link>.</p>
         : !others.length && <p className="muted">{mine.length ? 'No other tasks near you right now.' : 'No requests right now.'} We ask you as soon as a customer near you needs a service you offer. Add more skills in your <Link to="/helper-profile">helper profile</Link>, or check again later.</p>}
       {others.map(card)}
@@ -256,7 +257,7 @@ export function HelperProfile() {
   if (err) return <Err>{err}</Err>
   if (!d) return <Loading />
   const p = d.profile
-  const v = f || { regions: d.regions.filter((r) => r.pincode !== p?.pincode), skills: [...new Set([...(p?.skills || []), ...(!p && d.services.some((s) => s.slug === want) ? [want] : [])])], pincode: p?.pincode || user.pincode || '', college: p?.college || '', about: p?.about || '', other: !!p?.other_service || (!p && want === 'other'), otherName: p?.other_service || '', phone: phoneText(d.phone), rupees: Object.fromEntries(d.services.map((s) => [s.slug, String((d.prices[s.slug] ?? s.price_paise) / 100)])) }
+  const v = f || { regions: d.regions.filter((r) => r.pincode !== p?.pincode), skills: [...new Set([...(p?.skills || []), ...(!p && d.services.some((s) => s.slug === want) ? [want] : [])])], pincode: p?.pincode || user.pincode || '', college: p?.college || '', about: p?.about || '', other: !!p?.other_service || (!p && want === 'other'), otherName: p?.other_service || '', phone: phoneText(d.phone), times: toForm(d.availability), rupees: Object.fromEntries(d.services.map((s) => [s.slug, String((d.prices[s.slug] ?? s.price_paise) / 100)])) }
   const prices = Object.fromEntries(d.services.filter((s) => v.skills.includes(s.slug) && !s.for_business).map((s) => [s.slug, Math.round(+v.rupees[s.slug] * 100)]))
   const toggle = (slug) => setF({ ...v, skills: v.skills.includes(slug) ? v.skills.filter((x) => x !== slug) : [...v.skills, slug] })
   const trust = (
@@ -276,22 +277,24 @@ export function HelperProfile() {
   return (
     <div className="stack" style={{ maxWidth: 760 }}>
       <h1 style={{ margin: 0 }}>{p ? 'My helper profile' : 'Which services do you want to provide?'}</h1>
-      {!p && <p style={{ margin: 0 }}>Tick every service you can do and set your price. Then choose the regions you can work in, and send it for approval.</p>}
+      {!p && <p style={{ margin: 0 }}>Tick every service you can do and set your price. Then choose the regions and times you can work, and send it for approval.</p>}
       {p && <div className="card"><b>Status:</b> {HELPER_STATUS[p.status]}</div>}
       {money && <><HelperMoney w={money} /><Link to="/wallet">Open my wallet and withdraw →</Link></>}
+      {p && <FreeTimesCard a={d.availability} />}
       {p && <KycCards />}
       {p && trust}
       {p && partOn('helper_browse') && <PhotoChoice state={d.photo_state} photo={d.trust.photo} onDone={reload} />}
-      <CheckedForm className="card stack" onSubmit={() => act.run(async () => { if (v.phone !== phoneText(d.phone)) await savePhone(v.phone); await put('/helpers/me', { skills: v.skills, other_service: v.other ? v.otherName.trim() : '', pincode: v.pincode, work_pincodes: v.regions.map((r) => r.pincode), college: v.college, about: v.about, prices }); nav(THANKS) })}
-        check={() => [!v.skills.length && !v.other && ['.tk-offers-top', 'Tick at least one service you can do.'], ...unadded()]}>
+      <CheckedForm className="card stack" onSubmit={() => act.run(async () => { if (v.phone !== phoneText(d.phone)) await savePhone(v.phone); await put('/helpers/me', { skills: v.skills, other_service: v.other ? v.otherName.trim() : '', pincode: v.pincode, work_pincodes: v.regions.map((r) => r.pincode), college: v.college, about: v.about, prices, ...(!p && { availability: toServer(v.times) }) }); nav(THANKS) })}
+        check={() => [!v.skills.length && !v.other && ['.tk-offers-top', 'Tick at least one service you can do.'], ...unadded(), ...(p ? [] : timesWrong(v.times))]}>
         <Offers services={d.services} fee={d.fee_percent} chosen={v.skills} onToggle={toggle} rupeesOf={v.rupees} onPrice={(slug, r) => setF({ ...v, rupees: { ...v.rupees, [slug]: r } })}
           other={v.other} onOther={(other) => setF({ ...v, other })} otherName={v.otherName} onOtherName={(otherName) => setF({ ...v, otherName })} />
         <Regions home={v.pincode} onHome={(pincode) => setF({ ...v, pincode })} list={v.regions} onList={(change) => setF((x) => ({ ...(x || v), regions: change((x || v).regions) }))} />
+        {!p && <FreeTimes value={v.times} onChange={(times) => setF({ ...v, times })} />}
         <div className="row">
           <label>College and course (if you study)<input maxLength={120} value={v.college} onChange={(e) => setF({ ...v, college: e.target.value })} /></label>
         </div>
         <PhoneField value={v.phone} onChange={(phone) => setF({ ...v, phone })} hint="Customers see it only after you accept their job." />
-        <label>About you<textarea rows={3} maxLength={600} value={v.about} onChange={(e) => setF({ ...v, about: e.target.value })} placeholder="Languages, experience, the hours you're usually free." /></label>
+        <label>About you<textarea rows={3} maxLength={600} value={v.about} onChange={(e) => setF({ ...v, about: e.target.value })} placeholder="Languages you speak, and your experience." /></label>
         <button disabled={act.busy}>{act.busy ? 'Saving…' : p ? 'Save' : 'Send for approval'}</button>
         <Err>{act.error}</Err>
       </CheckedForm>

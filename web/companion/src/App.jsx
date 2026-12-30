@@ -35,6 +35,7 @@ import { BookPopupProvider, OpenBooking } from './helpers/BookPopup.jsx'
 import { BookingThanks, TaskDetail } from './helpers/Customer.jsx'
 import { CustomerHome, CustomerProfile, CustomerRatings, MyTasks, Payments } from './helpers/Account.jsx'
 import { FamilyPage, JoinFamily, RegularVisits } from './helpers/Care.jsx'
+import { FREE_TIMES, FreeTimesPage } from './helpers/FreeTimes.jsx'
 import { HelperProfile, HelperRatings, JobDetail, Jobs, MyJobs, StartWorking, useWaiting } from './helpers/Helper.jsx'
 import { HelperThanks, THANKS } from './helpers/Thanks.jsx'
 import { FeaturesTab, HelpersTab, ServicesTab, TasksTab } from './helpers/AdminHelpers.jsx'
@@ -242,7 +243,7 @@ const customerLinks = (user) => (isHiring() ? [
 function MarketplaceApp({ user, isHelper }) {
   const { pathname } = useLocation()
   const waiting = useWaiting(isHelper)
-  const links = [['/', 'Tasks near me'], ['/my-jobs', 'My jobs'], ['/ratings', 'Ratings'], ...(isOn('visit_plans') ? [['/regular-visits', 'Regular visits']] : []), ['/chats', 'Chats'], ...(payOnline() ? [['/wallet', 'Earnings']] : []), ['/helper-profile', 'Helper profile'], ['/profile', 'Profile']]
+  const links = [['/', 'Tasks near me'], ['/my-jobs', 'My jobs'], [FREE_TIMES, 'My free times'], ['/ratings', 'Ratings'], ...(isOn('visit_plans') ? [['/regular-visits', 'Regular visits']] : []), ['/chats', 'Chats'], ...(payOnline() ? [['/wallet', 'Earnings']] : []), ['/helper-profile', 'Helper profile'], ['/profile', 'Profile']]
   const side = !isHelper && !pathname.startsWith('/admin') && customerLinks(user).map(([to, label, icon]) => [to, label, <Icon key={to} name={icon} />])
   const old = (key, el) => (isOn(key) ? el : <Navigate to="/" replace />)
   return (
@@ -259,6 +260,7 @@ function MarketplaceApp({ user, isHelper }) {
         {isHelper && <Route path="/my-jobs" element={<MyJobs />} />}
         {isHelper && <Route path="/my-jobs/:id" element={<JobDetail />} />}
         {isHelper && <Route path="/helper-profile" element={<HelperProfile />} />}
+        {isHelper && <Route path={FREE_TIMES} element={<FreeTimesPage />} />}
         {isHelper && <Route path={THANKS} element={<HelperThanks />} />}
         {!isHelper && <Route path="/helper-profile" element={<StartWorking />} />}
         <Route path="/chats" element={<BookingChats />} />
