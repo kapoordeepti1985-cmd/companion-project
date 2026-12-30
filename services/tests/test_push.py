@@ -59,6 +59,11 @@ def net(monkeypatch):
     _work()
 
 
+def _old(who):
+    for d in _devices(who):
+        get_store().update("devices_by_user", {"user_id": d["user_id"], "push_token": d["push_token"]}, {"updated_at": T.now() - dt.timedelta(hours=1)})
+
+
 def _work():
     while jobs.process_batch():
         pass
@@ -173,6 +178,10 @@ def test_a_phone_belongs_to_who_signed_in_last(clients, net):
     net.clear()   # alerts switched off in the browser: it is forgotten
     push.alert(_id(two), push.TEST, {})
     _work()
+    assert len(_devices(two)) == push.MAX_DEVICES   # but not in its first minutes: a new one can be unknown for some seconds
+    _old(two)
+    push.alert(_id(two), push.TEST, {})
+    _work()
     assert not _devices(two)
 
 
@@ -208,6 +217,7 @@ def test_the_android_app(clients, monkeypatch):
     assert by[0][:2] == ("https://fcm.googleapis.com/v1/projects/demo/messages:send", "Bearer tok")
     assert by[0][2]["token"] == "phone-1" and by[0][2]["data"]["ring"] == "true" and "अलर्ट" in by[0][2]["data"]["title"]
     assert by[1][2]["android"]["priority"] == "NORMAL" and by[1][2]["data"]["over"] == "true"
+    _old(who)
     push.alert(_id(who), push.TEST, {})
     _work()
     assert not _devices(who)   # the app was removed from the phone
