@@ -28,10 +28,26 @@
 .app-photo img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .app-offline body::after { content: "No internet connection"; position: fixed; inset: auto 0 calc(var(--app-tabs) + var(--app-bottom)); z-index: 91; padding: .5rem; background: #7f1d1d; color: #fff; text-align: center; font-size: .9rem; font-weight: 600; }
 
-/* in a phone's browser: "Add Saathi to your Home screen" (HomeScreenHint.jsx) */
+/* "Install app" at the top right (install.jsx) */
+.lp-install { flex: none; display: inline-flex; align-items: center; gap: .4rem; padding: .55rem .9rem; border: 1.5px solid var(--brand); border-radius: 13px; background: var(--card, #fff); color: var(--brand); font-size: .92rem; font-weight: 700; line-height: 1.15; white-space: nowrap; }
+.lp-install-menu { display: none; }
+@media (max-width: 720px) {   /* no room in the top bar of a phone: the line above it and the ☰ menu have it */
+  .lp-nav-in > .lp-install { display: none; }
+  .lp-install-menu { display: inline-flex; align-self: flex-start; margin-top: .9rem; }
+}
+@media (min-width: 721px) { .home-hint { display: none !important; } }
+/* the words don't fit next to everything else: only the arrow */
+@media (min-width: 721px) and (max-width: 800px), (min-width: 1121px) and (max-width: 1300px) { .lp-nav-in > .lp-install { padding: .55rem .7rem; } .lp-nav-in > .lp-install span { display: none; } }
+@media (min-width: 1121px) and (max-width: 1440px) { .companion .lp-nav-in { gap: .8rem; } .companion .lp-links { gap: 1.2rem; } }
+@media (min-width: 1121px) and (max-width: 1160px) { .companion .lp-links { gap: .8rem; } }
+.install-steps ol { margin: .6rem 0 .2rem; padding-left: 1.5rem; line-height: 1.8; }
+.install-steps svg { vertical-align: -3px; }
+
+/* in a phone's browser: "Saathi on your phone, Install app" (HomeScreenHint.jsx) */
 .home-hint { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; padding: .5rem .8rem; background: var(--pale, var(--card)); font-size: .92rem; font-weight: 600; }
 .home-hint img { border-radius: 9px; }
 .home-hint span { flex: 1; min-width: 0; }
+@media (max-width: 350px) { .home-hint { padding-inline: .5rem; gap: .3rem; } .home-hint .lp-install { padding-inline: .6rem; } }
 .home-hint-x { background: none; border: 0; color: var(--muted); padding: .6rem; line-height: 1; }
 .home-hint ol { flex: 1 0 100%; margin: .2rem 0 .4rem; padding-left: 1.5rem; font-weight: 400; line-height: 1.6; }
 .home-hint svg { vertical-align: -3px; }

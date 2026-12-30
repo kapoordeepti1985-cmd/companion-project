@@ -7,6 +7,7 @@ import { post } from '@shared/api.js'
 import { useAuth } from '@shared/auth.jsx'
 import { brandSettings, payOnline } from '@shared/brand.js'
 import { howLong, rupees } from '@shared/format.js'
+import { CheckedForm } from '@shared/form.jsx'
 import { PincodeInput } from '@shared/pincode.jsx'
 import { Err, useAction } from '@shared/ui.jsx'
 import { categoryPhoto, contactEmail, forPayMode, photoUrl, servicePhoto, servicesPhoto } from './content.js'
@@ -181,11 +182,11 @@ export function NotOpenYet({ onClose }) {
       <p style={{ margin: 0 }}>We are adding helpers first, so that someone can come when you book. Then booking opens area by area.</p>
       {asked ? <p className="ok" role="status" style={{ margin: 0 }}>Thank you. We tell you by email when booking opens at {pincode}.</p>
         : user?.role === 'seeker' ? (
-          <form className="stack" onSubmit={ask}>
+          <CheckedForm className="stack" summary={false} onSubmit={ask}>
             <PincodeInput required label="Your pincode" value={pincode} onChange={setPincode} />
             <button disabled={act.busy}>Tell me when it opens</button>
             <Err>{act.error}</Err>
-          </form>
+          </CheckedForm>
         ) : !user && <Link to="/contact?topic=booking" onClick={onClose}><button type="button">Tell us your pincode</button></Link>}
       {!user && <p style={{ margin: 0 }}>Want to earn instead? <Link to={JOIN} onClick={onClose}>Join as a helper →</Link></p>}
     </div>

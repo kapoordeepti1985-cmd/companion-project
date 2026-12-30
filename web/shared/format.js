@@ -11,6 +11,9 @@ export function phoneText(p) {
   return m ? `${m[1]} ${m[2]}` : p || ''
 }
 
+// the same check as services/common/phones.py
+export const phoneOk = (raw) => { const t = raw.replace(/[\s().-]/g, ''); return /^(?:\+?91|0)?[6-9]\d{9}$/.test(t) || /^(?:\+|00)(?!91)[1-9]\d{7,14}$/.test(t) }
+
 export function when(iso, opts = {}) {
   if (!iso) return ''
   return new Date(iso).toLocaleString('en-IN', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short', ...opts })

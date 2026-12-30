@@ -7,7 +7,8 @@ import { del, get, post, put } from '@shared/api.js'
 import { Choices, useAuth } from '@shared/auth.jsx'
 import { payOnline } from '@shared/brand.js'
 import { Calendar } from '@shared/Calendar.jsx'
-import { dayLabel, indiaDay, phoneText, rupees } from '@shared/format.js'
+import { dayLabel, indiaDay, phoneOk, phoneText, rupees } from '@shared/format.js'
+import { CheckedForm } from '@shared/form.jsx'
 import { PincodeInput } from '@shared/pincode.jsx'
 import { Err, Loading, useAction, useLoad } from '@shared/ui.jsx'
 import { payWithRazorpay } from '@shared/razorpay.js'
@@ -125,10 +126,6 @@ const MIN_PAY = 5000   // the smallest online payment, same as MIN_RECHARGE on t
 
 const START_TIMES = []
 for (let h = 6; h <= 21; h++) for (const m of ['00', '30']) START_TIMES.push(`${String(h).padStart(2, '0')}:${m}`)
-
-// the same check as services/common/phones.py
-const phoneOk = (raw) => { const t = raw.replace(/[\s().-]/g, ''); return /^(?:\+?91|0)?[6-9]\d{9}$/.test(t) || /^(?:\+|00)(?!91)[1-9]\d{7,14}$/.test(t) }
-
 
 const time12 = (t) => { const h = +t.slice(0, 2); return `${h % 12 || 12}:${t.slice(3)} ${h < 12 ? 'am' : 'pm'}` }
 
@@ -276,8 +273,7 @@ export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confi
             : one && !pick.helper_id ? (liked ? "The helper you picked doesn't work near this pincode. You can ask all helpers near you instead." : 'There is no helper for weekly visits near this pincode yet. Please choose "Just once".')
               : choose && !one && near?.helpers === 0 ? 'No helper near you is free at that time. Please try another day or time.'
               : repeat && !days.length ? 'Choose the days of the week.' : null)
-  const submit = (e) => {
-    e.preventDefault()
+  const submit = () => {
     const wrong = problem()
     act.setError(wrong)
     if (wrong) return
@@ -296,7 +292,7 @@ export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confi
       if (repeat) {
         const { address, area, landmark, pincode, details, start } = f
         await post('/tasks/plans', { service_slug: slug, helper_id: pick.helper_id, person_id: personId, weekdays: days, start, hours, starts_on: f.day, details, address, area, landmark, pincode, photos_ok: photosOk, unit_price_paise: priced.price_paise })
-        done('/regular-visits')
+        done('/regular-visits?sent=1')
         return
       }
       const order = { ...f, photos_ok: photosOk, person_id: personId, hours, helpers, service_slug: slug, unit_price_paise: priced.price_paise, helper_id: one ? pick.helper_id : null }
@@ -317,7 +313,7 @@ export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confi
     const key = JSON.stringify(order)
     if (sent.current.key !== key) sent.current = { key, id: newId() }
     const t = await (online ? post('/tasks', order) : post('/tasks', { ...order, request_id: sent.current.id }, { again: true }))
-    done(`/my-tasks/${t.task_id}`)
+    done(`/my-tasks/${t.task_id}/thank-you`)
   }
   const pay = async (paise) => {
     const o = await post('/wallet/recharge', { amount_paise: paise })
@@ -333,7 +329,8 @@ export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confi
       : <><b>Pay {total > 0 && !(one && !pick?.helper_id) ? rupees(total) : ''} when the service is complete.</b> Nothing to pay now. Pay the helper by UPI or cash, then give them your code to complete the job. Cancelling is free until it starts.</>
   return (
     <>
-    <form className="bf" onSubmit={submit} onInvalidCapture={(e) => { if (e.target.closest(".bf-more")) setMore(true) }}>
+    <CheckedForm className="bf" onSubmit={submit} summary={false}
+      check={() => [repeat && !days.length && ['.tk-days', 'Choose the days of the week.']]}>
       <When cat={cat} day={f.day} start={f.start} onChange={(v) => setF({ ...f, ...v })} />
       {item.price_type === 'hourly' && <Stepper label="For how long?" value={hours} min={item.min_hours || 1} max={12} unit="hour" onChange={(h) => setF({ ...f, hours: h })} />}
       {item.for_business && <Stepper label="How many helpers?" value={f.helpers} min={1} max={25} unit="helper" onChange={(n) => setF({ ...f, helpers: n })} />}
@@ -372,7 +369,7 @@ export default function BookForm({ slug, wanted, draft, onDraft, onSignIn, confi
         <span className="bf-total">{one && !pick?.helper_id ? <small>{notHere || pick ? '' : 'Enter your pincode to see the price'}</small> : <><b>{rupees(total)}</b><small>{repeat ? 'for each visit' : item.price_type === 'hourly' ? `${rupees(priced.price_paise)} × ${hours} h${helpers > 1 ? ` × ${helpers}` : ''}` : helpers > 1 ? `${rupees(priced.price_paise)} × ${helpers}` : 'full price'}</small></>}</span>
         <button disabled={act.busy || notHere}>{act.busy ? 'Booking…' : notHere ? 'Not available here' : online && toPay ? `Pay ${one && !pick?.helper_id ? '' : `${rupees(toPay)} `}and book` : 'Confirm booking'}</button>
       </div>
-    </form>
+    </CheckedForm>
     {/* outside the form: its buttons must not submit the booking */}
     {topUp && (
       <RechargeModal title={`Pay ${rupees(topUp.due)} to book`} amounts={[topUp.due]}

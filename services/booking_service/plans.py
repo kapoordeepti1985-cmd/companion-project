@@ -21,6 +21,7 @@ from common.store import get_store
 from common.textsafety import mask_contacts
 from common.web import new_id, now
 
+from . import hours as worktime
 from . import tasks as T
 from .clock import today
 
@@ -132,6 +133,11 @@ def ask(body: PlanIn, user: CurrentUser = Depends(T._customer)):
         raise HTTPException(409, f"The price just changed to ₹{item['price_paise'] / 100:,.0f}. Please check it and ask again.")
     hours = body.hours if item["price_type"] == "hourly" else 0
     amount, _ = T.price(item, hours, 1)
+    days = [body.starts_on + dt.timedelta(days=(d - body.starts_on.weekday()) % 7) for d in sorted(set(body.weekdays))]
+    for day in days:   # their normal week; a day off now and then only makes that one visit a request
+        if not worktime.free(body.helper_id, T._local(day, body.start), T._minutes({"hours": hours}, item), week_only=True):
+            raise HTTPException(409, "This helper isn't free at that time every week. "
+                                     f"{worktime.words(body.helper_id, day, week_only=True)} Please pick another day or time.")
     t, plan_id = now(), new_id()
     row = {"plan_id": plan_id, "customer_id": user.user_id, "helper_id": body.helper_id, "person_id": body.person_id,
            "service_slug": item["slug"], "service_name": item["name"], "weekdays": {str(d) for d in body.weekdays},
@@ -246,8 +252,8 @@ def make_visits(p: dict) -> int:
             continue   # another copy of the service was faster
         s.insert("tasks_by_customer", {"customer_id": p["customer_id"], "created_at": t, "task_id": task_id})
         n += 1
-        if T._clash(p["helper_id"], starts_at, T._minutes(row, item)):
-            # they took another job at that time: this one visit becomes a request they can accept or decline
+        if not T._free(p["helper_id"], starts_at, T._minutes(row, item)):
+            # they took another job at that time, or said they aren't free: this one visit becomes a request they can accept or decline
             T._notify(p["helper_id"], "task_request", {"task_id": str(task_id), "title": p["service_name"],
                                                        "amount_paise": p["visit_paise"], "hours": settings.booking_accept_hours})
         else:

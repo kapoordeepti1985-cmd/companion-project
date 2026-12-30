@@ -8,7 +8,7 @@ export async function lookupPincode(pin) {
   return r.json()
 }
 
-export function PincodeInput({ value, onChange, onFound, label = 'Pincode', required = false }) {
+export function PincodeInput({ value, onChange, onFound, label = 'Pincode', name, required = false }) {
   const [state, setState] = useState({ status: 'idle', place: null })
   useEffect(() => {
     const pin = (value || '').trim()
@@ -24,7 +24,7 @@ export function PincodeInput({ value, onChange, onFound, label = 'Pincode', requ
   }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <label>{label}
-      <input inputMode="numeric" maxLength={6} pattern="[1-9][0-9]{5}" required={required} value={value || ''}
+      <input name={name} data-pin={state.status} data-msg="Enter the 6 digits of the pincode." inputMode="numeric" maxLength={6} pattern="[1-9][0-9]{5}" required={required} value={value || ''}
         onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6 digits" />
       {state.status === 'looking' && <span className="small muted">Finding your area…</span>}
       {state.status === 'ok' && <span className="small ok">📍 {state.place.district}, {state.place.state}</span>}

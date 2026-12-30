@@ -2,6 +2,7 @@
 // Both go to Admin → Support → Messages, with the phone number to call back.
 import { useState } from 'react'
 import { post } from '@shared/api.js'
+import { CheckedForm } from '@shared/form.jsx'
 import { Err, useAction } from '@shared/ui.jsx'
 
 const QUOTE_FIELDS = [
@@ -47,7 +48,7 @@ export default function LeadForm({ kind, plans = [], plan = '', onPlan, title, s
     )
   }
   return (
-    <form className="lp-form lp-feat" id="lead-form" onSubmit={submit}>
+    <CheckedForm className="lp-form lp-feat" id="lead-form" onSubmit={submit}>
       {title && <h3 className="lp-h3" style={{ marginTop: 0 }}>{title}</h3>}
       {kind === 'callback' && plans.length > 0 && (
         <label>What are you looking for?
@@ -73,6 +74,6 @@ export default function LeadForm({ kind, plans = [], plan = '', onPlan, title, s
       <input className="lp-hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.website} onChange={set('website')} />
       <button className="lp-btn" disabled={act.busy}>{act.busy ? 'Sending…' : submitLabel || 'Send'}</button>
       <Err>{act.error}</Err>
-    </form>
+    </CheckedForm>
   )
 }

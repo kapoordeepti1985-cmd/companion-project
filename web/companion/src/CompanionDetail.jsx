@@ -1,3 +1,4 @@
+import { detailsAllowed } from '@shared/consent.js'
 import { useAuth } from '@shared/auth.jsx'
 import { SaveButton } from './Saved.jsx'
 import { brandSettings } from '@shared/brand.js'
@@ -22,7 +23,7 @@ export default function CompanionDetail() {
   useEffect(() => {
     if (!c || clickedRef.current === id) return
     clickedRef.current = id
-    post(`/profiles/${encodeURIComponent(id)}/click`, { app: 'companion', profile_name: c.profile?.display_name || '', source: 'explore' }).catch(() => {})
+    post(`/profiles/${encodeURIComponent(id)}/click`, { app: 'companion', profile_name: c.profile?.display_name || '', source: 'explore', details: detailsAllowed() }).catch(() => {})
   }, [c, id])
   if (err) return <Err>{err}</Err>
   if (!c) return <Loading />

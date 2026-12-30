@@ -1,3 +1,4 @@
+import { detailsAllowed } from '../consent.js'
 import { inHindi } from '../i18n/index.js'
 import { useLiveProfiles } from '../presence.jsx'
 import { useEffect, useRef, useState } from 'react'
@@ -5,6 +6,7 @@ import { Link, Navigate, Route, useNavigate, useParams, useSearchParams } from '
 import { useAuth } from '../auth.jsx'
 import { PlanCards } from './Plans.jsx'
 import { appName, get, post } from '../api.js'
+import { CheckedForm } from '../form.jsx'
 import { Err, useAction } from '../ui.jsx'
 import SiteLayout, { CtaBand, PageHead, useMeta } from './Layout.jsx'
 import { CITY_COORDS, chooseCity, detectCity, useMyCity } from './location.js'
@@ -480,7 +482,7 @@ function Contact({ site }) {
                 <p>Your message reached our team. We reply by email to <b>{form.email}</b>, usually within two working days.</p>
               </div>
             ) : (
-              <form className="lp-form" onSubmit={submit}>
+              <CheckedForm className="lp-form" onSubmit={submit}>
                 <label>Your name<input required maxLength={80} value={form.name} onChange={set('name')} /></label>
                 <label>Email<input type="email" required maxLength={200} value={form.email} onChange={set('email')} /></label>
                 <label>What is it about?
@@ -491,7 +493,7 @@ function Contact({ site }) {
                 <input className="lp-hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={form.website} onChange={set('website')} />
                 <button className="lp-btn" disabled={busy}>{busy ? 'Sending…' : 'Send message'}</button>
                 <Err>{error}</Err>
-              </form>
+              </CheckedForm>
             )}
           </div>
           <div className="lp-prose">
@@ -1037,7 +1039,7 @@ function ProfileView({ site }) {
     const key = p.uid || p.id
     if (clickedRef.current === key) return
     clickedRef.current = key
-    post(`/profiles/${encodeURIComponent(key)}/click`, { app: appName(), profile_name: p.name, source: 'discover' }).catch(() => {})
+    post(`/profiles/${encodeURIComponent(key)}/click`, { app: appName(), profile_name: p.name, source: 'discover', details: detailsAllowed() }).catch(() => {})
   }, [p])
   useMeta(p ? `${p.name} — ${site.brand}` : site.brand, p?.bio)
   if (!p) return <Navigate to="/discover" />

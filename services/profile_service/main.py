@@ -96,7 +96,7 @@ def _ensure_clicks_table(s) -> None:
                 "viewer_name text", "referrer text", "ip_address text",
                 "country text", "region text", "city text", "timezone text",
                 "language text", "user_agent text", "device_type text",
-                "browser text", "os_name text", "screen text", "viewport text",
+                "browser text", "os_name text", "screen text", "viewport text", "details_ok boolean",
             ):
                 c.execute(f"ALTER TABLE site_visits ADD COLUMN IF NOT EXISTS {col}")
             c.execute("CREATE INDEX IF NOT EXISTS idx_site_visits_app_created ON site_visits (app, created_at)")
@@ -725,6 +725,7 @@ def internal_erase(user_id: uuid.UUID):
                                                     "languages": None, "relationship_goal": None, "height_cm": None,
                                                     "lat": None, "lon": None, "geohash5": None,
                                                     "ai_simulation_enabled": False, "updated_at": now()})
+    _forget_visitor(s, user_id)
     log.info("profile %s erased for account deletion", user_id)
     return {"erased": True}
 
@@ -1175,6 +1176,7 @@ class ProfileClickIn(BaseModel):
     app: str = Field("companion", max_length=20)
     profile_name: str = Field("", max_length=80)
     source: str = Field("profile", max_length=32)
+    details: bool = False   # the visitor accepted the cookie notice: we may record who it was
 
 
 def _optional_user(request: Request) -> CurrentUser | None:
@@ -1227,9 +1229,11 @@ def record_profile_click(profile_key: str, request: Request, body: ProfileClickI
     if app_name not in APPS:
         app_name = "companion"
     pname = _profile_display_name(s, key, (body.profile_name if body else "").strip())
-    vname = _viewer_display_name(s, viewer)
     source = ((body.source if body else "profile") or "profile")[:32]
     vkey = _viewer_key(viewer, request)
+    if not (body and body.details):   # counted, with a code that changes every day instead of who it was
+        vkey, viewer = "anon-" + _one_way(f"{now().date()}:{vkey}"), None
+    vname = _viewer_display_name(s, viewer)
     since = now() - dt.timedelta(hours=VIEW_WINDOW_HOURS)
     if hasattr(s, "pool"):
         _ensure_clicks_table(s)
@@ -1315,6 +1319,7 @@ class SiteVisitIn(BaseModel):
     language: str = Field("", max_length=32)
     screen: str = Field("", max_length=32)
     viewport: str = Field("", max_length=32)
+    details: bool = False   # the visitor accepted the cookie notice: we may record who it was
 
 
 def _client_ip(request: Request) -> str:
@@ -1331,8 +1336,13 @@ def _viewer_key(viewer, request: Request) -> str:
     """Signed-in: the user. Signed-out: a one-way hash of the address (the address itself isn't kept for views)."""
     if viewer:
         return f"u:{viewer.user_id}"
+    return "ip:" + _one_way(_client_ip(request))
+
+
+def _one_way(text: str) -> str:
+    """A code that is always the same for the same text, and from which nobody can work out the text."""
     salt = settings.data_encryption_key or settings.jwt_secret
-    return "ip:" + hashlib.sha256(f"{salt}:{_client_ip(request)}".encode()).hexdigest()[:32]
+    return hashlib.sha256(f"{salt}:{text}".encode()).hexdigest()[:32]
 
 
 def _parse_ua(ua: str) -> tuple[str, str, str]:
@@ -1448,9 +1458,64 @@ def admin_profile_clicks(range: str = "all", admin: CurrentUser = Depends(requir
     return {"range": rkey, "total_clicks": len(items), "profiles": profiles}
 
 
+VISITS_KEPT_DAYS = 396   # 13 months, as the privacy policy says; the growth charts go back 12
+_visits_cleared: dt.date | None = None
+
+
+def _clear_old_visits(s) -> None:
+    """Once a day: delete the records of who opened the website or a profile once they are 13 months old."""
+    global _visits_cleared
+    if _visits_cleared == now().date():
+        return
+    _visits_cleared = now().date()
+    before = now() - dt.timedelta(days=VISITS_KEPT_DAYS)
+    if hasattr(s, "pool"):
+        with s.pool.connection() as c, c.transaction():
+            _forget_unasked_visitors(c)
+            c.execute("DELETE FROM site_visits WHERE created_at < %s", (before,))
+            c.execute("DELETE FROM profile_clicks WHERE created_at < %s", (before,))
+    else:
+        _MEM_VISITS[:] = [v for v in _MEM_VISITS if v["created_at"] >= before]
+        _MEM_CLICKS[:] = [v for v in _MEM_CLICKS if v["created_at"] >= before]
+
+
+def _forget_unasked_visitors(c) -> None:
+    """Visits recorded before the cookie notice asked for it (details_ok is empty): take out name, IP address and place.
+    The random salt is used once and kept nowhere, so one visitor stays one visitor in the charts, but nobody can work out who.
+    Our own accounts' visits are marked like a robot's: the charts leave them out by account, which is gone after this."""
+    done = c.execute("""UPDATE site_visits v SET
+            user_agent = CASE WHEN EXISTS (SELECT 1 FROM users u WHERE u.user_id = v.viewer_user_id
+                AND (u.is_fake OR lower(COALESCE(u.email, '')) = ANY(%s))) THEN 'bot' ELSE v.user_agent END,
+            ip_address = 'anon-' || left(encode(sha256(convert_to(%s || COALESCE(v.ip_address, ''), 'UTF8')), 'hex'), 16),
+            viewer_user_id = NULL, viewer_name = 'Anonymous', country = NULL, region = NULL, city = NULL, details_ok = false
+        WHERE v.details_ok IS NULL""", (sorted(settings.admin_emails), uuid.uuid4().hex)).rowcount
+    if done:
+        log.info("site_visits: name, address and place taken out of %d older visits", done)
+
+
+def _forget_visitor(s, user_id: uuid.UUID) -> None:
+    """A deleted account: its visits and profile views stay in the counts, without saying who or where it was."""
+    who = f"deleted-{uuid.uuid4().hex[:12]}"   # one made-up value, so the charts still count one visitor
+    if hasattr(s, "pool"):
+        _ensure_clicks_table(s)
+        with s.pool.connection() as c, c.transaction():
+            c.execute("""UPDATE site_visits SET viewer_user_id = NULL, viewer_name = NULL, ip_address = %s, region = NULL,
+                         city = NULL, referrer = NULL WHERE viewer_user_id = %s""", (who, user_id))
+            c.execute("""UPDATE profile_clicks SET viewer_user_id = NULL, viewer_name = NULL, viewer_key = %s
+                         WHERE viewer_user_id = %s""", (who, user_id))
+    else:
+        for v in _MEM_VISITS:
+            if v["viewer_user_id"] == str(user_id):
+                v.update(viewer_user_id=None, viewer_name=None, ip_address=who, region="", city="", referrer="")
+        for v in _MEM_CLICKS:
+            if v["viewer_user_id"] == str(user_id):
+                v.update(viewer_user_id=None, viewer_name=None, viewer_key=who)
+
+
 @app.post("/site/visit")
 def record_site_visit(request: Request, body: SiteVisitIn | None = None):
-    """Public: logs a website open with IP, location headers, device/browser/OS, timezone, referrer, and timestamp."""
+    """Public: counts a website open. With the visitor's OK (body.details) also IP, place, browser, referrer and name;
+    without it only the page, phone or computer, and a code that changes every day, so the same visitor counts once a day."""
     s = get_store()
     viewer = _optional_user(request)
     app_name = (body.app if body else None) or (viewer.app if viewer else "companion")
@@ -1468,10 +1533,18 @@ def record_site_visit(request: Request, body: SiteVisitIn | None = None):
     country = (request.headers.get("cf-ipcountry") or request.headers.get("x-geo-country") or "")[:64]
     region = (request.headers.get("x-geo-region") or request.headers.get("cf-region") or "")[:64]
     city = (request.headers.get("x-geo-city") or request.headers.get("cf-ipcity") or "")[:64]
+    if not (body and body.details):
+        if viewer and (viewer.admin or (s.get("users", {"user_id": viewer.user_id}) or {}).get("is_fake")):
+            return {"recorded": False, "reason": "our own account"}   # the charts leave these out by account, which isn't kept here
+        ip_addr = "anon-" + _one_way(f"{now().date()}:{ip_addr}:{ua}")[:16]
+        ua = "bot" if re.search(growth.ROBOTS, ua, re.I) else ""
+        viewer = None
+        referrer = timezone = language = screen = viewport = country = region = city = browser = os_name = ""
     vname = _viewer_display_name(s, viewer)
     since = now() - dt.timedelta(minutes=VISIT_WINDOW_MINUTES)
+    _ensure_clicks_table(s)
+    _clear_old_visits(s)
     if hasattr(s, "pool"):
-        _ensure_clicks_table(s)
         with s.pool.connection() as c, c.transaction():
             if c.execute("""SELECT 1 FROM site_visits WHERE app = %s AND ip_address = %s AND path IS NOT DISTINCT FROM %s
                             AND user_agent IS NOT DISTINCT FROM %s AND created_at > %s LIMIT 1""", (app_name, ip_addr, path, ua, since)).fetchone():
@@ -1480,11 +1553,11 @@ def record_site_visit(request: Request, body: SiteVisitIn | None = None):
                 """INSERT INTO site_visits (
                        app, viewer_user_id, viewer_name, path, referrer,
                        ip_address, country, region, city, timezone, language,
-                       user_agent, device_type, browser, os_name, screen, viewport
-                   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                       user_agent, device_type, browser, os_name, screen, viewport, details_ok
+                   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                 (app_name, viewer.user_id if viewer else None, vname, path, referrer,
                  ip_addr, country, region, city, timezone, language,
-                 ua, device, browser, os_name, screen, viewport),
+                 ua, device, browser, os_name, screen, viewport, bool(body and body.details)),
             )
     else:
         if any(v["app"] == app_name and v["ip_address"] == ip_addr and v["user_agent"] == ua and v["path"] == path and v["created_at"] > since for v in _MEM_VISITS):

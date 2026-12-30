@@ -40,6 +40,11 @@ input, select, textarea { font: inherit; padding: .55rem .7rem; border: 1px soli
 input[type=checkbox] { width: auto; display: inline; margin-right: .4rem; }
 button { font: inherit; padding: .55rem 1rem; border-radius: 999px; border: 1px solid var(--brand); background: var(--brand); color: var(--brand-ink); cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
+/* set by useAction (ui.jsx) while the press is being handled */
+button[data-loading]:disabled { opacity: .85; }
+button[data-loading] { cursor: progress; }
+button[data-loading]::after { content: ''; display: inline-block; width: 1em; height: 1em; margin-inline-start: .55em; vertical-align: -.15em; box-sizing: border-box; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: button-loading .8s linear infinite; }
+@keyframes button-loading { to { transform: rotate(360deg); } }
 button.ghost { background: transparent; color: var(--text); border-color: var(--line); }
 button.danger { background: var(--bad); border-color: var(--bad); }
 button.small { padding: .3rem .7rem; font-size: .85rem; }
@@ -440,3 +445,17 @@ input[readonly] { background: #f7f6fa; color: var(--muted); }
 html:lang(hi) :is(h1, h2, h3, b, .lp-logo) { letter-spacing: 0; }
 html:lang(hi) :is(h1, h2) { line-height: 1.3; }
 @media (max-width: 640px) { .lp-nav .lang-pick { padding: .4rem .3rem; font-size: .8rem; } }
+
+/* CheckedForm (form.jsx): what is wrong with a field, under it */
+.field-err { display: block; margin-top: .3rem; font-size: .88rem; font-weight: 600; color: var(--bad); }
+.field-err::before { content: '⚠ '; }
+input[aria-invalid=true], select[aria-invalid=true], textarea[aria-invalid=true] { border-color: var(--bad); outline: 2px solid color-mix(in srgb, var(--bad) 25%, transparent); }
+
+/* Thank you pages */
+.thanks { max-width: 620px; }
+.thanks-top { text-align: center; padding: 1.6rem 1.2rem; }
+.thanks-top .thanks-tick { display: grid; place-items: center; width: 68px; height: 68px; margin: 0 auto; border-radius: 50%; background: var(--ok); color: #fff; font-size: 2.1rem; font-weight: 700; }
+.thanks-top h1 { margin: .8rem 0 .3rem; }
+.thanks-top p { margin: .3rem 0 0; }
+.thanks-mail { font-weight: 600; overflow-wrap: anywhere; }
+.thanks-todo { display: flex; gap: .8rem; align-items: center; justify-content: space-between; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: .75rem; }

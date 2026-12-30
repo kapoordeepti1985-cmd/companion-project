@@ -7,6 +7,7 @@ import { phoneText, rupees, when } from '@shared/format.js'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
 import { indiaDay } from '@shared/format.js'
 import { Alerts, Photos, Wellbeing } from './Care.jsx'
+import { TimesText } from './FreeTimes.jsx'
 import { KycCheck } from './Kyc.jsx'
 import { PhotoCheck } from './Browse.jsx'
 import { CATEGORY_ICONS } from './icons.jsx'
@@ -257,6 +258,7 @@ function HelperRow({ h, badgeable, act, reload }) {
       <p className="small" style={{ margin: 0 }}>Skills: {(h.skills || []).join(', ').replaceAll('_', ' ') || 'none from our list'}</p>
       {h.other_service && <p className="small warn" style={{ margin: 0 }}>Other service they can do: <b>{h.other_service}</b>. To offer it, add it in Services &amp; prices; then the helper can tick it.{!(h.skills || []).length && ' They picked none of our services, so they get no jobs until then.'}</p>}
       {h.about && <p className="small muted" style={{ margin: 0 }}>{h.about}</p>}
+      {h.availability && <div className="small">When they can work: <TimesText a={h.availability} /></div>}
       <PhotoCheck h={h} reload={reload} />
       <KycCheck h={h} reload={reload} />
       <CheckList h={h} reload={reload} />

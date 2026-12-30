@@ -40,6 +40,7 @@ export const hiringHome = {
     ['Which services can I provide?', 'As many as you like from our list: home and errands, care and company, pets, events, tech, and shifts for businesses. If your work isn\'t in the list, choose "Other" and type it. We send it to our team, and if we add it you can set your price.'],
     ['Who sets the price?', 'Each service has a standard price. You can set your own price within the limits shown. Customers who choose you in Browse Helpers pay your price. When a request goes to all helpers nearby, the standard price counts. You always see the price before you accept.'],
     ['In which regions can I work?', 'Around your home pincode, and in up to 10 more areas that you add. You can change them any time in your helper profile.'],
+    ['Can I choose when I work?', 'Yes. Choose your days and hours when you join, and mark the dates when you are not free. You can change them any day under "My free times".'],
     ['When do I get my first job?', 'We are adding helpers first. Then we open booking for customers area by area, starting where enough helpers have joined. We tell you by email when it opens in your area. We can\'t promise a number of jobs.'],
     ['How do I get paid?', 'The customer pays online when booking. Your share is locked in your wallet until you finish the job and enter their happy code. Then you can withdraw it to your bank account.'],
     ['Is this a job with a salary?', 'No. You work for yourself. You choose the services, the price, the regions and which requests you accept.'],

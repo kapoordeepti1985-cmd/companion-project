@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { get, post } from '@shared/api.js'
 import { useAuth } from '@shared/auth.jsx'
+import { CheckedForm } from '@shared/form.jsx'
 import { rupees, when } from '@shared/format.js'
 import { payWithRazorpay } from '@shared/razorpay.js'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
@@ -25,7 +26,7 @@ function Withdraw({ w, bankAt, onDone }) {
       <h2 style={{ margin: 0 }}>Withdraw to your bank</h2>
       {!bank.bank_added ? <p style={{ margin: 0 }}>Add your bank account first, in your <Link to={bankAt}>{bankAt === '/' ? 'dashboard' : 'helper profile'}</Link>.</p>
         : w.available_paise < min ? <p className="muted" style={{ margin: 0 }}>You can withdraw once you have {rupees(min)} or more.</p> : (
-          <form className="row" onSubmit={(e) => { e.preventDefault(); setDone(''); act.run(async () => {
+          <CheckedForm className="row" summary={false} onSubmit={() => { setDone(''); act.run(async () => {
             const r = await post('/wallet/withdraw', { amount_paise: paise })
             setDone(r.razorpay_status === 'checking'
               ? `Your withdrawal of ${rupees(paise)} is being checked with the bank. If it doesn't go through, the money comes back to your wallet.`
@@ -34,9 +35,9 @@ function Withdraw({ w, bankAt, onDone }) {
           }) }}>
             <label>Amount (₹)<input type="number" required min={min / 100} max={w.available_paise / 100} step="0.01" value={v} onChange={(e) => setV(e.target.value)} style={{ width: 160 }} /></label>
             <button type="button" className="ghost" onClick={() => setV(String(w.available_paise / 100))}>All of it</button>
-            <button disabled={act.busy || !(paise >= min && paise <= w.available_paise)}>{act.busy ? 'Sending…' : 'Withdraw'}</button>
+            <button disabled={act.busy}>{act.busy ? 'Sending…' : 'Withdraw'}</button>
             <span className="small muted">To {bank.holder_name}, ••••{bank.account_last4}</span>
-          </form>
+          </CheckedForm>
         )}
       {done && <p className="ok" style={{ margin: 0 }}>{done}</p>}
       <Err>{act.error}</Err>
@@ -146,10 +147,10 @@ export default function Wallet({ bankAt = '/helper-profile' }) {
           <div className="wallet-packs">
             {PACKS.map((p) => <button key={p} type="button" className={need && p >= need && PACKS.find((x) => x >= need) === p ? 'wallet-pack hot' : 'wallet-pack'} disabled={act.busy} onClick={() => start(p)}>{rupees(p)}</button>)}
           </div>
-          <form className="row" onSubmit={(e) => { e.preventDefault(); const v = Math.round(Number(custom) * 100); if (v >= 5000) start(v) }}>
-            <label>Other amount (₹)<input type="number" min={50} max={100000} value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="e.g. 750" style={{ width: 160 }} /></label>
-            <button className="ghost" disabled={act.busy || Number(custom) < 50}>Recharge</button>
-          </form>
+          <CheckedForm className="row" summary={false} onSubmit={() => start(Math.round(Number(custom) * 100))}>
+            <label>Other amount (₹)<input type="number" required min={50} max={100000} value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="e.g. 750" style={{ width: 160 }} /></label>
+            <button className="ghost" disabled={act.busy}>Recharge</button>
+          </CheckedForm>
           <Err>{act.error}</Err>
         </div>
       )}
