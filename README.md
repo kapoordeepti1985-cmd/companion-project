@@ -449,6 +449,8 @@ Add HTTPS (for example with certbot) before going live. Photos and selfies are s
 ### On a server: install once, then update from GitHub by itself
 
 * **Install**: `bash deploy/server/setup.sh` on a fresh Ubuntu server (adds swap on a small one).
+* **Ubuntu's own security updates** run at about 3 AM India time with low priority (`deploy/server/night-upgrades.sh`): on a
+  1 GB server they slow the website for a minute.
 * **Sign-in email**: `bash deploy/server/set-mail-password.sh info@mera-saathi.com` asks for the mailbox password, sends a
   test email to the admin, and saves it on the server only. Works with Hostinger mailboxes, Gmail (App password) and others.
 * **Website address**: point the DNS to the server, then `bash deploy/server/set-domain.sh mera-saathi.com`. Older addresses
