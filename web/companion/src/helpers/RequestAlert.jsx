@@ -83,7 +83,8 @@ export default function RequestAlert() {
     document.addEventListener('visibilitychange', back)
     document.addEventListener('pointerdown', unlock)   // browsers allow sound only after the first touch
     navigator.serviceWorker?.addEventListener('message', fromSw)
-    return () => { clearInterval(t); offWs(); document.removeEventListener('visibilitychange', back); document.removeEventListener('pointerdown', unlock); navigator.serviceWorker?.removeEventListener('message', fromSw) }
+    const fromApp = window.Capacitor?.Plugins?.JobAlerts?.addListener('request', load)
+    return () => { Promise.resolve(fromApp).then((x) => x?.remove()).catch(() => {}); clearInterval(t); offWs(); document.removeEventListener('visibilitychange', back); document.removeEventListener('pointerdown', unlock); navigator.serviceWorker?.removeEventListener('message', fromSw) }
   }, [load])
 
   const now = Date.now()
