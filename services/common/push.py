@@ -259,7 +259,8 @@ def _send_android(token: str, msg: dict, ttl: int) -> None:
 @jobs.handler("push.send")
 def _send(job: dict) -> None:
     # signed out, or switched off, since this was queued
-    if not get_store().get("devices_by_user", {"user_id": uuid.UUID(job["user_id"]), "push_token": job["token"]}):
+    phone = get_store().get("devices_by_user", {"user_id": uuid.UUID(job["user_id"]), "push_token": job["token"]})
+    if not phone:
         return
     got = message(job)
     if not got:
@@ -267,4 +268,6 @@ def _send(job: dict) -> None:
     try:
         (_send_android if job["platform"].startswith("android") else _send_web)(job["token"], *got)
     except Gone:
+        if phone["updated_at"] > now() - dt.timedelta(minutes=2):   # Google says so for the first seconds of a new one: the job tries again
+            raise RuntimeError("the push service doesn't know this new phone yet")
         remove_device(uuid.UUID(job["user_id"]), job["token"])
