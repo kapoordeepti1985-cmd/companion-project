@@ -1,0 +1,11 @@
+name: Try a real browser alert
+on: { push: { branches: [try-real-push] } }
+permissions: { contents: read }
+jobs:
+  try:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - run: pip install -q -r services/requirements.txt && npm i --no-save --silent playwright-core
+      - run: xvfb-run -a node try/try.mjs
