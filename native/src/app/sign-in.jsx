@@ -1,6 +1,7 @@
 // Email → 6-digit code (or password). Only the first time: a short registration. The same rules as the website.
+import { router } from 'expo-router'
 import { useState } from 'react'
-import { Image, View } from 'react-native'
+import { Image, Pressable, View } from 'react-native'
 import { phoneOk } from '../../../web/shared/format.js'
 import { post, setUser, useAction } from '../lib/api.js'
 import { C } from '../lib/theme.js'
@@ -26,6 +27,7 @@ export default function SignIn() {
       {step === 'register' ? <Register email={email} token={token} onBack={() => setStep('email')} />
         : <Card>{step === 'code' ? <Code email={email} onNew={(t) => { setToken(t); setStep('register') }} onStep={setStep} /> : <Email email={email} setEmail={setEmail} withPassword={step === 'password'} onStep={setStep} />}</Card>}
       {step === 'email' && <T small muted center>New or already registered: it is the same. We email you a code, and the code signs you in.</T>}
+      <Row style={{ justifyContent: 'center', gap: 22 }}>{[['Terms', '/legal/terms'], ['Privacy', '/legal/privacy'], ['Contact us', '/contact']].map(([text, to]) => <Pressable key={to} accessibilityRole="link" hitSlop={10} onPress={() => router.push(to)}><T small bold color={C.brand}>{text}</T></Pressable>)}</Row>
     </Screen>
   )
 }

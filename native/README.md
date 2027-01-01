@@ -15,11 +15,18 @@ with the website: the Hindi dictionary and how dates and prices are written (`we
 | `src/app/` | the screens; the file name is the address (expo-router) |
 | `src/ui/` | the parts of a screen: buttons, fields, lists, the request over the whole screen |
 | `src/lib/` | the services (`api.js`), requests near the helper (`board.js`), Hindi (`i18n.js`, `hi-native.js`) |
+| `modules/` | our own Android code: alerts and the ring |
 | `test/` | `npm test`, and the run through the app on an Android emulator (`drive.mjs`) |
 
-It is for helpers only, like the website today. What is not in it yet, and opens on the website: ID and PAN, photo and selfie check,
-chats, contact. Not in it at all yet: alerts while the app is closed (they need Firebase, as in `app/`), photos of a visit, regular
-visits, wallet and online payment.
+It is for helpers only, like the website today. **Nothing in it opens the website** (a test checks this). Not in it yet: the
+customer's side, a helper's side on an iPhone that was tried, and receiving payments online beyond the wallet page.
+
+- **Alerts while the app is closed** (Android): `modules/job-alerts`, the same as in `app/`: Firebase, one channel that rings and one
+  that doesn't. The values in its `firebase.xml` are public ones. An iPhone needs Apple's account first.
+- **Aadhaar**: the helper covers the first 8 digits on the phone (`src/ui/Photo.jsx`). Only the covered picture is sent; the emulator
+  run checks the picture the server got.
+- **Privacy policy and terms** are the website's own text (`web/companion/src/site.js`), packed into the app. After a change there,
+  the app needs an update too.
 
 ## Working on it
 

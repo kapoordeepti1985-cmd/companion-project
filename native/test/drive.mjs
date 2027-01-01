@@ -1,7 +1,8 @@
 // Uses the app on an Android emulator like a helper: registers, chooses services, is approved, gets a request, does the job.
 // node test/drive.mjs, with the test copy of the services on port 8090 (.github/workflows/native.yml starts both).
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as people from './people.mjs'
 
@@ -22,15 +23,15 @@ function screen() {
   return [...xml.matchAll(/<node [^>]*>/g)].map(([t]) => {
     const at = (k) => un(t.match(new RegExp(` ${k}="([^"]*)"`))?.[1] || '')
     const [x1, y1, x2, y2] = at('bounds').match(/\d+/g).map(Number)
-    return { text: at('text'), desc: at('content-desc'), cls: at('class'), x: (x1 + x2) >> 1, y: (y1 + y2) >> 1, h: y2 - y1 }
+    return { text: at('text'), desc: at('content-desc'), cls: at('class'), x: (x1 + x2) >> 1, y: (y1 + y2) >> 1, x1, y1, w: x2 - x1, h: y2 - y1 }
   }).filter((e) => e.h > 8)
 }
 const has = (want) => (e) => [e.text, e.desc].some((s) => (want instanceof RegExp ? want.test(s) : s === want))
-async function see(want, { ms = 25000, scroll = false } = {}) {
+async function see(want, { ms = 25000, scroll = false, first = false } = {}) {
   const end = Date.now() + ms
   for (let i = 0; Date.now() < end; i++) {
     const found = screen().filter(has(want))
-    if (found.length) return found[found.length - 1]
+    if (found.length) return found[first ? 0 : found.length - 1]
     if (scroll) adb('shell', 'input', 'swipe', '540', '1500', '540', '800', '350')
     await sleep(500)
   }
@@ -44,7 +45,7 @@ async function type(want, text, o) {
     for (const part of text.match(/.{1,8}/g)) adb('shell', 'input', 'text', part.replace(/ /g, '%s'))
     await sleep(700)
     const all = screen()
-    if (all.some((e) => e.text.includes(text))) return
+    if (all.some((e) => e.text.includes(text)) || (o?.goesOn && !all.some(has(want)))) return   // goesOn: the last digit opens the next page
     const there = all.find((e) => e.cls.endsWith('EditText') && has(want)({ text: '', desc: e.desc }))
     console.log(`  typed again: ${want} held "${there?.text}"`)
     adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END'); adb('shell', 'input', 'keyevent', ...Array(40).fill('KEYCODE_DEL'))
@@ -55,7 +56,23 @@ const hideKeys = async () => { if (/mInputShown=true/.test(String(adb('shell', '
 const ok = (what) => console.log(`✓ ${what}`)
 const open = () => { adb('shell', 'am', 'force-stop', APP); adb('shell', 'monkey', '-p', APP, '-c', 'android.intent.category.LAUNCHER', '1') }
 
+// The phone's own photo picker: takes the newest picture.
+async function pick(button, o) {
+  await tap(button, o)
+  const e = await see(/^(Photo|Media|Image)\b.*(taken|\d)/i, { first: true }); shot('picker')
+  adb('shell', 'input', 'tap', String(e.x), String(e.y)); await sleep(1500)
+  const add = screen().find(has(/^(Add|Done|Select)\b/)); if (add) { adb('shell', 'input', 'tap', String(add.x), String(add.y)); await sleep(1500) }
+}
+const notes = () => String(adb('shell', 'dumpsys', 'notification', '--noredact'))
+// What Firebase would deliver (Google's own sending is not part of this test).
+const push = (d) => adb('shell', `am broadcast -a com.google.android.c2dm.intent.RECEIVE -n ${APP}/com.google.firebase.iid.FirebaseInstanceIdReceiver ${Object.entries(d).map(([k, v]) => `--es ${k} '${v}'`).join(' ')}`)
+async function until(f, what) { for (let i = 0; i < 20; i++) { if (f()) return; await sleep(1000) } throw new Error(`✗ ${what}`) }
+
 try {
+  adb('root'); adb('wait-for-device'); await sleep(2000)   // only root may act as Firebase
+  const dir = mkdtempSync(join(tmpdir(), 'saathi-'))
+  execFileSync('python3', [join(shots, '../pictures.py'), 'make', dir])
+  adb('push', join(dir, 'card.jpg'), '/sdcard/Pictures/card.jpg'); adb('shell', 'content', 'call', '--method', 'scan_volume', '--uri', 'content://media', '--arg', 'external_primary')
   adb('reverse', 'tcp:8090', 'tcp:8090')
   open()
   await see('Email me a code', { ms: 90000 }); await sleep(1500); shot('start')
@@ -63,7 +80,7 @@ try {
   await type('Email', mail); shot('email-typed'); await hideKeys()
   await tap('Email me a code')
   const code = (await see(/Your code is \d{6}/)).text.match(/\d{6}/)[0]
-  await type('Code', code)
+  await type('Code', code, { goesOn: true })
   await see('Create your helper account'); ok('the code works, and someone new gets the registration')
   await hideKeys(); await type('First name', 'Ravi'); await hideKeys()
   await tap(/Day/); await see('1'); shot('day'); await tap('5')
@@ -78,13 +95,45 @@ try {
   await tap('Send for approval'); await see('Thank you!'); shot('thanks'); await tap('OK')
   await see('Approval pending'); shot('pending'); ok('sent for approval')
 
-  const a = await people.admin(); await people.approve(a); await people.openBooking(a)
-  const c = await people.customer(), job = await people.book(c)
+  await tap('Turn on alerts', { scroll: true }); await tap('Allow'); await see('Job alerts are on', { ms: 60000, scroll: true }); shot('alerts-on'); ok('alerts are on, with an address from Firebase')
+  adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); await sleep(1500); adb('shell', 'am', 'kill', APP); await sleep(1500)
+  push({ tag: 't1', title: 'New request near you', body: 'Errands and shopping', ring: 'true' })
+  await until(() => /New request near you/.test(notes()), 'no alert while the app is closed'); adb('shell', 'cmd', 'statusbar', 'expand-notifications'); await sleep(1500); shot('alert-while-closed')
+  push({ tag: 't1', over: 'true' }); await until(() => !/New request near you/.test(notes()), 'the alert stays after someone else took the job'); ok('an alert rings while the app is closed, and goes away when the job is taken')
+  adb('shell', 'cmd', 'statusbar', 'collapse'); open(); await see('Approval pending', { ms: 60000 })
+
+  const a = await people.admin(), [me] = (await people.call(a, 'GET', '/admin/helpers')).data
+  await people.call(a, 'PUT', '/admin/features', { key: 'helper_kyc', enabled: true })
+  await tap('Account'); await tap('ID and PAN', { scroll: true }); await see('1. Aadhaar card'); await sleep(1000); shot('papers')
+  await type('Name on the Aadhaar card, in English', 'Ravi Test', { scroll: true }); await hideKeys()
+  await type('Last 4 digits of the Aadhaar number', '2222', { scroll: true }); await hideKeys()
+  await pick('Choose a photo', { scroll: true, first: true })
+  const pic = await see('Photo to cover'); await sleep(1000)
+  const at = (x, y) => [String(Math.round(pic.x1 + pic.w * x)), String(Math.round(pic.y1 + pic.h * y))]
+  adb('shell', 'input', 'swipe', ...at(0.03, 0.72), ...at(0.6, 0.96), '900'); await sleep(800); shot('cover')
+  await tap('Use this photo'); await see('✓ Covered', { scroll: true })
+  await type('Name on the PAN card', 'Ravi Test', { scroll: true }); await hideKeys()
+  await type('PAN number', 'ABCPK1234F', { scroll: true }); await hideKeys()
+  await pick('Choose a photo', { scroll: true }); await tap(/^I agree/, { scroll: true }); shot('papers-filled')
+  await tap('Send ID and PAN', { scroll: true }); await see('Thank you!'); shot('papers-sent')
+  const kyc = (await people.call(a, 'GET', `/admin/helpers/${me.user_id}/kyc`)).data
+  writeFileSync(join(dir, 'got.jpg'), await people.file(a, kyc.id_url))
+  console.log('  ' + String(execFileSync('python3', [join(shots, '../pictures.py'), 'check', join(dir, 'got.jpg')])).trim()); ok('ID and PAN sent, with the Aadhaar number covered')
+  await tap('OK'); await tap('Account'); await tap('My photo and checks', { scroll: true }); await see('My photo'); await pick('Choose a photo', { first: true }); await see('Delete'); shot('profile'); ok('a photo of the helper')
+  adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await tap('Home')
+
+  await people.approve(a); await people.openBooking(a)
+  const c = await people.customer(), job = await people.book(c, { photos_ok: true })
   await see('New request near you', { ms: 60000 }); await sleep(800); shot('request'); ok('a new request fills the screen by itself')
   await tap('Accept'); await see('When you arrive'); await sleep(800); shot('job'); ok('accepted')
+  await tap('Chat with the customer', { scroll: true }); await tap('Asha'); await type('Type a message', 'I will come at 11'); shot('chat-keyboard'); await tap('Send')
+  const [talk] = (await people.call(c, 'GET', '/conversations')).data
+  await people.call(c, 'POST', `/conversations/${talk.conversation_id}/messages`, { body: 'Please ring the bell' }); await see('Please ring the bell', { ms: 8000 }); await hideKeys(); shot('chat'); ok('chat, both ways')
+  adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await sleep(800); adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await see('When you arrive', { scroll: true })
   sql(`update tasks set starts_at=now() where task_id='${job.task_id}'`)
   await type('Start code', (await people.task(c, job.task_id)).helpers[0].start_otp, { scroll: true }); shot('start-code'); await hideKeys()
   await tap('Start the task', { scroll: true })
+  await see('Photos for the family', { scroll: true }); await pick('Choose photos', { scroll: true }); await see('Photo of the visit'); shot('visit-photos'); ok('photos of the visit')
   await type('Short report for the customer', 'Bought everything', { scroll: true }); shot('report'); await hideKeys()
   await tap('Mark as finished', { scroll: true })
   await see("Enter the customer's happy code", { scroll: true })
@@ -96,7 +145,9 @@ try {
   open(); await see('Requests', { ms: 60000 }); ok('still signed in after the app was closed')
   adb('reverse', '--remove', 'tcp:8090'); await tap('My jobs'); await see(/No internet connection/, { ms: 60000 }); await see('Errands and shopping'); shot('no-internet'); ok('the jobs can be read without internet')
   adb('reverse', 'tcp:8090', 'tcp:8090')
-  await tap('Account'); await tap('हिन्दी'); await see('खाता'); shot('hindi-account')
+  await tap('Account'); await tap('Ratings', { scroll: true }); await sleep(1500); shot('ratings'); adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+  await tap('Privacy policy', { scroll: true }); await see('Who we are'); shot('privacy'); adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); ok('ratings and the privacy policy')
+  open(); await see('Requests', { ms: 60000 }); await tap('Account'); await tap('हिन्दी'); await see('खाता'); shot('hindi-account')
   await tap('मेरी सेवाएँ'); await see('₹199 प्रति घंटा'); shot('hindi-services'); ok('Hindi')
   await tap('होम'); await tap('मेरा खाली समय', { scroll: true }); await sleep(1500); shot('hindi-free-times')
   console.log('All good')

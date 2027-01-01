@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { Platform } from 'react-native'
 
 export const SITE = Constants.expoConfig.extra.api
-const BASE = Platform.OS === 'web' ? '' : SITE   // web: only for looking at the screens on a computer
+export const BASE = Platform.OS === 'web' ? '' : SITE   // web: only for looking at the screens on a computer
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export const NO_NET = 'No internet connection. Check it and try again.'
 
@@ -36,14 +36,14 @@ const renew = () => (renewing ||= send('POST', '/auth/refresh').then((r) => { se
 }).finally(() => { renewing = null }))
 
 async function send(method, path, body) {
-  const stop = new AbortController()
-  const t = setTimeout(() => stop.abort(), 25000)
+  const stop = new AbortController(), form = body instanceof FormData
+  const t = setTimeout(() => stop.abort(), form ? 120000 : 25000)
   try {
     let r
     try {
       r = await fetch(BASE + path, { method, credentials: 'include', signal: stop.signal,
-        headers: { 'X-Requested-With': 'fetch', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+        headers: { 'X-Requested-With': 'fetch', ...(body === undefined || form ? {} : { 'Content-Type': 'application/json' }) },
+        ...(body === undefined ? {} : { body: form ? body : JSON.stringify(body) }) })
     } catch { throw Object.assign(new Error(NO_NET), { offline: true }) }
     const text = await r.text()
     let data = null
@@ -66,6 +66,14 @@ export async function api(method, path, body) {
 export const get = (p) => api('GET', p)
 export const post = (p, b = {}) => api('POST', p, b)
 export const put = (p, b = {}) => api('PUT', p, b)
+export const del = (p) => api('DELETE', p)
+export function upload(p, fields) {
+  const form = new FormData()
+  for (const [k, v] of Object.entries(fields)) form.append(k, typeof v === 'object' ? v : String(v))
+  return api('POST', p, form)
+}
+export const picture = (url) => (url && !/^https?:/.test(url) ? BASE + url : url)
+export const siteSettings = () => settings
 
 // Once, when the app opens.
 export async function start() {
@@ -75,18 +83,23 @@ export async function start() {
   else if (user === undefined) setUser(me.offline || me.status >= 500 ? await kept('me') : null)   // no signal: still signed in, with what was saved
 }
 
+const leaving = new Set()
+export const beforeSignOut = (f) => { leaving.add(f) }   // runs while they are still signed in
 export async function signOut() {
+  await Promise.race([Promise.allSettled([...leaving].map((f) => f())), sleep(3000)])
   await post('/auth/logout').catch(() => {})
   await wipe()
   setUser(null)
 }
 
 // Reads a page's data. Without a connection: what was read last, and offline = true.
+// path null: nothing to read.
 export function useLoad(path) {
   const [s, set] = useState({})
   const live = useRef(path)
   live.current = path
   const load = useCallback(async () => {
+    if (!path) return
     try {
       const data = await get(path)
       keep(path, data)

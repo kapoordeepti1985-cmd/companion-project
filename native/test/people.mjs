@@ -9,6 +9,7 @@ export async function call(who, method, path, body) {
   if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${JSON.stringify(data)}`)
   return { data, cookie: r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ') }
 }
+export const file = async (who, path) => Buffer.from(await (await fetch(BASE + path, { headers: { cookie: who.cookie, 'X-Requested-With': 'fetch' } })).arrayBuffer())
 export const codeFor = async (email) => (await call(null, 'POST', '/auth/otp/request', { app: 'companion', email })).data.dev_code
 export async function signIn(email, signup) {
   const r = await call(null, 'POST', '/auth/otp/verify', { app: 'companion', email, code: await codeFor(email) })

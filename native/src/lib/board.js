@@ -1,8 +1,11 @@
-// The requests near this helper, asked again every 20 seconds while the app is open in front of them. One copy for the whole
+// The requests near this helper, asked again every 20 seconds while the app is open in front of them, and at once when
+// the live connection or an alert says so. One copy for the whole
 // app: the home page, the number on the tab and the full-screen request (ui/RequestAlert.jsx) all use it.
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
+import { clearAlert, onAlert } from './alerts.js'
 import { get, useUser } from './api.js'
+import { connect, disconnect, onLive } from './live.js'
 
 const EVERY = 20000
 let board = {}
@@ -25,7 +28,12 @@ export function useKeepBoard() {
   useEffect(() => {
     if (!helper || !front) return undefined
     loadBoard()
+    connect()
     const t = setInterval(loadBoard, EVERY)
-    return () => clearInterval(t)
+    const off = [onAlert(loadBoard), onLive((ev) => {
+      if (ev.type === 'job.gone') clearAlert(ev.task_id)
+      if (ev.type === 'job.gone' || ev.type === 'notify') loadBoard()
+    })]
+    return () => { clearInterval(t); off.forEach((f) => f()); disconnect() }
   }, [helper, front, user?.user_id])
 }

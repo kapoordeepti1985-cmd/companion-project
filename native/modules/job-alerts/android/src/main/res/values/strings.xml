@@ -1,0 +1,4 @@
+<resources>
+    <string name="channel_ring">New job requests</string>
+    <string name="channel_quiet">New job requests at night, without sound</string>
+</resources>

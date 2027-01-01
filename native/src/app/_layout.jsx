@@ -2,7 +2,7 @@ import { Stack } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
-import { start, useUser } from '../lib/api.js'
+import { payOnline, start, useUser } from '../lib/api.js'
 import { useKeepBoard } from '../lib/board.js'
 import { startLang, tr, useLang } from '../lib/i18n.js'
 import { C } from '../lib/theme.js'
@@ -28,9 +28,19 @@ export default function Root() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: '' }} />
           <Stack.Screen name="job/[id]" options={{ title: tr('My job') }} />
           <Stack.Screen name="free-times" options={{ title: tr('My free times') }} />
+          <Stack.Screen name="papers" options={{ title: tr(payOnline() ? 'ID, PAN and bank account' : 'ID and PAN') }} />
+          <Stack.Screen name="profile" options={{ title: tr('My photo and checks') }} />
+          <Stack.Screen name="chats" options={{ title: tr('Chats') }} />
+          <Stack.Screen name="chat/[id]" options={{ title: '' }} />
+          <Stack.Screen name="notices" options={{ title: tr('Notifications') }} />
+          <Stack.Screen name="ratings" options={{ title: tr('Ratings') }} />
+          <Stack.Screen name="regular-visits" options={{ title: tr('Regular visits') }} />
+          <Stack.Screen name="wallet" options={{ title: tr('Wallet') }} />
           <Stack.Screen name="thanks" options={{ headerShown: false, gestureEnabled: false }} />
         </Stack.Protected>
         <Stack.Protected guard={!!user}><Stack.Screen name="delete-account" options={{ title: tr('Delete my account') }} /></Stack.Protected>
+        <Stack.Screen name="contact" options={{ title: tr('Contact us') }} />
+        <Stack.Screen name="legal/[page]" options={{ title: '' }} />
       </Stack>
       {helper && <RequestAlert />}
     </>

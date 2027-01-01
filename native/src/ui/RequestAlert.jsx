@@ -1,9 +1,10 @@
-// A new request fills the screen and the phone shakes for half a minute, like a ride on a driver's phone. Only while the app is
-// open; alerts for a closed app come with Firebase, as in the app before this one.
+// A new request fills the screen and the phone rings and shakes for half a minute, like a ride on a driver's phone. For a
+// closed app: lib/alerts.js.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useState } from 'react'
 import { Modal, StyleSheet, Vibration, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { clearAlert, quiet, ring } from '../lib/alerts.js'
 import { useBoard, waitingIn } from '../lib/board.js'
 import { C, SERVICE_ICONS } from '../lib/theme.js'
 import { rupees, when } from '../lib/words.js'
@@ -28,10 +29,12 @@ function Full({ t, onDone }) {
   const a = useAnswer(t, onDone)
   const [, tick] = useState(0)
   useEffect(() => {
-    if (!night()) Vibration.vibrate([0, 350, 150, 350, 150, 600, 900], true)
-    const stop = setTimeout(() => Vibration.cancel(), 30000)
+    clearAlert(t.task_id)
+    if (!night()) { ring(); Vibration.vibrate([0, 350, 150, 350, 150, 600, 900], true) }
+    const hush = () => { quiet(); Vibration.cancel() }
+    const stop = setTimeout(hush, 30000)
     const clock = setInterval(() => tick((n) => n + 1), 1000)
-    return () => { clearTimeout(stop); clearInterval(clock); Vibration.cancel() }
+    return () => { clearTimeout(stop); clearInterval(clock); hush() }
   }, [])
   const left = Math.max(0, Math.round((new Date(t.respond_by) - Date.now()) / 1000))
   return (

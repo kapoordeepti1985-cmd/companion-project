@@ -10,4 +10,9 @@ export function timeLeft(iso) {
   const min = Math.max(1, Math.round((new Date(iso) - Date.now()) / 60000))
   return min < 60 ? `${min} min left` : `${Math.floor(min / 60)} h ${min % 60} min left`
 }
+export const day = (iso) => when(iso, { timeStyle: undefined })
+export function ago(iso) {
+  const m = Math.round((Date.now() - new Date(iso)) / 60000)
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : day(iso)
+}
 export { howLong, rupees, when }

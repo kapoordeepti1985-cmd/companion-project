@@ -26,4 +26,38 @@ export default {
   'You have jobs outside these times:': 'इस समय के बाहर आपके ये काम हैं:',
   'On our website': 'हमारी वेबसाइट पर', 'Privacy policy': 'प्राइवेसी पॉलिसी', 'Type DELETE to confirm': 'पक्का करने के लिए DELETE लिखिए',
   "You are signed out on every device and can't sign in again. We email you when your data is deleted. Records of past bookings are kept as the law requires, without your name.": 'आप हर डिवाइस से साइन आउट हो जाएँगे और फिर साइन इन नहीं कर पाएँगे। जानकारी हटने पर हम ईमेल से बताएँगे। पुरानी बुकिंग का रिकॉर्ड कानून के मुताबिक रखा जाता है, आपके नाम के बिना।',
+
+  // ID and PAN, photos
+  'Take again': 'फिर से लीजिए', 'Take a photo': 'फ़ोटो लीजिए', 'Choose photos': 'फ़ोटो चुनिए', 'Choose a photo': 'फ़ोटो चुनिए', 'Now cover the first 8 digits': 'अब पहले 8 अंक ढकिए', 'Photo to cover': 'ढकने वाली फ़ोटो',
+  'This is a masked Aadhaar: it already shows XXXX XXXX instead of the first 8 digits.': 'यह मास्क्ड आधार है: इसमें पहले 8 अंकों की जगह ×××× ×××× लिखा है।', 'Use this photo': 'यही फ़ोटो रखिए',
+  "The camera is not allowed. Allow it for Saathi in the phone's settings, then try again.": 'कैमरे की अनुमति नहीं है। फ़ोन की सेटिंग में इस ऐप को कैमरे की अनुमति दीजिए, फिर कोशिश कीजिए।',
+  "This file can't be opened. Use a JPG or PNG photo, or a screenshot.": 'यह फ़ाइल नहीं खुल रही। दूसरी फ़ोटो या स्क्रीनशॉट चुनिए।',
+  'ID, PAN and bank account': 'पहचान पत्र, PAN और बैंक खाता', '{} ending {}': '{0}, आखिरी अंक {1}', 'PAN {}': 'PAN नंबर {0}', 'IFSC code': 'IFSC कोड',
+  'Enter the 10 characters of your PAN, for example ABCPK1234F.': 'अपने PAN के 10 अक्षर और अंक लिखिए, जैसे कार्ड पर छपे हैं।', 'Enter the 11 characters of the IFSC code, for example HDFC0001234.': 'IFSC कोड के 11 अक्षर और अंक लिखिए, जैसे पासबुक पर छपे हैं।',
+
+  // my photo and checks
+  'My photo and checks': 'मेरी फ़ोटो और जाँच', 'Selfie check, address, password': 'सेल्फ़ी जाँच, पता, पासवर्ड', 'My photo': 'मेरी फ़ोटो', 'Customers like to see who is coming. Add a clear photo of your face.': 'ग्राहक देखना चाहते हैं कि कौन आ रहा है। अपने चेहरे की साफ़ फ़ोटो जोड़िए।',
+  'Add a photo of yourself first.': 'पहले अपनी फ़ोटो जोड़िए।', 'Selfie check': 'सेल्फ़ी जाँच', 'Take a live selfie doing a pose. We need it to check who you are.': 'बताया गया पोज़ बनाकर अभी एक सेल्फ़ी लीजिए। इससे हम आपकी पहचान जाँचते हैं।',
+  "Take a live selfie doing a pose. It's needed for approval.": 'बताया गया पोज़ बनाकर अभी एक सेल्फ़ी लीजिए। मंज़ूरी के लिए यह ज़रूरी है।', 'Start the selfie check': 'सेल्फ़ी जाँच शुरू कीजिए',
+  'Your whole face in good light, no sunglasses. Do the pose while you take the photo.': 'पूरा चेहरा अच्छी रोशनी में हो, धूप का चश्मा नहीं। पोज़ बनाए रखकर फ़ोटो लीजिए।', 'Only our team sees the selfie. It is deleted after the check.': 'सेल्फ़ी सिर्फ़ हमारी टीम देखती है। जाँच के बाद वह हटा दी जाती है।',
+  'Your checks': 'आपकी जाँच', 'needed for care work': 'देखभाल के काम के लिए ज़रूरी', 'Your selfie is checked.': 'आपकी सेल्फ़ी की जाँच हो गई है।',
+
+  // chats, contact, notices
+  'No chats yet. Once you accept a job, you can write to the customer here.': 'अभी कोई चैट नहीं है। काम स्वीकार करने के बाद आप यहाँ ग्राहक को लिख सकते हैं।', 'Phone numbers stay hidden until you both share contacts.': 'जब तक दोनों संपर्क शेयर न करें, फ़ोन नंबर छिपे रहते हैं।',
+  'Stop sharing': 'शेयर करना बंद करें', 'Block this person too': 'इस व्यक्ति को ब्लॉक भी करें', 'Write at least 10 letters.': 'कम से कम 10 अक्षर लिखिए।', 'Your message reached our team. We reply by email, usually within two working days.': 'आपका संदेश हमारी टीम को मिल गया है। हम ईमेल से जवाब देते हैं, आम तौर पर दो कामकाजी दिनों में।',
+  'If anyone is in danger, call 112 first.': 'कोई खतरे में हो तो सबसे पहले 112 पर फ़ोन कीजिए।', 'Terms and community rules': 'शर्तें और नियम', 'This page is not here.': 'यह पेज यहाँ नहीं है।', 'Nothing yet.': 'अभी कुछ नहीं है।',
+  "Regular visits stopped: the helper can't take this service right now.": 'नियमित विज़िट रुक गई हैं: आप अभी यह सेवा नहीं दे सकते।', 'Razorpay is sending your payout to your bank account.': 'आपकी कमाई आपके बैंक खाते में भेजी जा रही है।',
+  'Lock your phone now. The alert comes in a few seconds. If you hear nothing, check the sound and "Do not disturb".': 'अब फ़ोन लॉक कीजिए। कुछ सेकंड में अलर्ट आएगा। आवाज़ न आए तो फ़ोन की आवाज़ और "डू नॉट डिस्टर्ब" देखिए।',
+  'Your phone rings at once when a customer near you needs help, even when the app is closed. The first helper to accept gets the job.': 'पास के किसी ग्राहक को मदद चाहिए हो तो आपका फ़ोन तुरंत बजता है, ऐप बंद हो तब भी। जो हेल्पर पहले स्वीकार करे, काम उसी को मिलता है।',
+
+  // ratings, regular visits, photos of a visit
+  'From {} ratings. Customers see it when they choose a helper.': '{0} रेटिंग के आधार पर। हेल्पर चुनते समय ग्राहक इसे देखते हैं।', "The customer hasn't rated you yet.": 'ग्राहक ने अभी आपको रेटिंग नहीं दी है।', 'You gave': 'आपने दिए', '{} a visit': '{0} प्रति विज़िट',
+  'A customer wants you every week': 'एक ग्राहक आपको हर हफ़्ते बुलाना चाहते हैं', 'Photo of the visit': 'विज़िट की फ़ोटो',
+
+  // wallet (only with online payment)
+  'Wallet': 'वॉलेट', 'Open my wallet': 'मेरा वॉलेट खोलिए', 'Task earning': 'काम की कमाई', 'Sent to your bank': 'आपके बैंक को भेजा', 'Payout failed, money put back': 'बैंक में नहीं पहुँचा, पैसा वापस आ गया', 'Adjusted by admin': 'हमारी टीम ने ठीक किया',
+  'You can withdraw now': 'अभी निकाल सकते हैं', 'From completed jobs, after our fee': 'पूरे हुए काम से, हमारी फ़ीस के बाद', 'Yours after the job is done': 'काम पूरा होने पर आपका', 'Paid by the customer. Unlocks when you enter their happy code': 'ग्राहक भुगतान कर चुके हैं। उनका हैप्पी कोड डालते ही मिल जाएगा',
+  'Wallet history': 'वॉलेट का हिसाब', "Your withdrawal of {} is being checked with the bank. If it doesn't go through, the money comes back to your wallet.": '{0} की निकासी बैंक से जाँची जा रही है। न हो पाई तो पैसा आपके वॉलेट में वापस आ जाएगा।',
+  '{} is on its way to {}. It usually arrives within a few hours.': '{0} {1} में भेज दिए गए हैं। आम तौर पर कुछ घंटों में पहुँच जाते हैं।', 'Withdraw to your bank': 'बैंक में निकालिए', 'Add your bank account first.': 'पहले अपना बैंक खाता जोड़िए।', 'You can withdraw once you have {} or more.': '{0} या उससे ज़्यादा होने पर आप निकाल सकते हैं।',
+  'Amount (₹)': 'रकम (₹)', 'All of it': 'पूरी रकम', 'Withdraw': 'निकालिए', 'The customer has paid. Your {} is locked in your wallet until the job is done and you enter their happy code.': 'ग्राहक भुगतान कर चुके हैं। काम पूरा होने और उनका हैप्पी कोड डालने तक आपके {0} वॉलेट में लॉक हैं।',
 }
