@@ -18,8 +18,10 @@ with the website: the Hindi dictionary and how dates and prices are written (`we
 | `modules/` | our own Android code: alerts and the ring |
 | `test/` | `npm test`, and the run through the app on an Android emulator (`drive.mjs`) |
 
-It is for helpers only, like the website today. **Nothing in it opens the website** (a test checks this). Not in it yet: the
-customer's side, a helper's side on an iPhone that was tried, and receiving payments online beyond the wallet page.
+It is for helpers and customers: the account decides which side opens (`src/app/(tabs)/` for helpers, `src/app/home/` for customers,
+guards in `src/app/_layout.jsx`). A visitor can fill in a booking (`src/app/book/`) and is asked for the email code only at the end.
+While the website is only hiring helpers, customers see "Booking opens soon" instead. **Nothing in it opens the website** (a test checks
+this). Not in it yet: an iPhone that was tried, and paying online: with that switch on, a booking can only use money already in the wallet.
 
 - **Alerts while the app is closed** (Android): `modules/job-alerts`, the same as in `app/`: Firebase, one channel that rings and one
   that doesn't. The values in its `firebase.xml` are public ones. An iPhone needs Apple's account first.
@@ -40,6 +42,6 @@ node test/server.mjs             # http://localhost:8090
 Without access to Expo's own servers, set `EXPO_OFFLINE=1`. `android/` and `ios/` are made by `npx expo prebuild` and aren't kept in git:
 settings belong in `app.config.cjs`.
 
-GitHub (`.github/workflows/native.yml`) builds the Android app to try at each push that changes this folder, runs a helper's whole day
+GitHub (`.github/workflows/native.yml`) builds the Android app to try at each push that changes this folder, runs a helper's whole day and a customer's whole booking
 on an emulator with a test copy of the services, and puts both the app and the pictures in Releases → "Saathi native test app". That
 app talks to the **live** website, so what people do in it is real.

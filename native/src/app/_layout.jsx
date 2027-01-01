@@ -23,27 +23,44 @@ export default function Root() {
   useEffect(() => { if (!ready) return undefined; const t = setTimeout(() => setLanded(kind), 300); return () => clearTimeout(t) }, [ready, kind])
   if (!ready || user === undefined) return null
   const helper = user?.role === 'companion'
+  const canBook = !!user || landed !== null   // not at the very start, for the same reason
   return (
     <>
       <StatusBar style="dark" />
       <Stack screenOptions={{ headerTintColor: C.brand, headerTitleStyle: { color: C.navy, fontWeight: '800' }, headerShadowVisible: false, headerStyle: { backgroundColor: '#fff' }, headerBackButtonDisplayMode: 'minimal', contentStyle: { backgroundColor: C.bg } }}>
         <Stack.Protected guard={!user}><Stack.Screen name="sign-in" options={{ headerShown: false }} /></Stack.Protected>
-        <Stack.Protected guard={!!user && !helper}><Stack.Screen name="start-working" options={{ title: tr('Work with us') }} /></Stack.Protected>
+        <Stack.Protected guard={!!user && !helper}>
+          <Stack.Screen name="home" options={{ headerShown: false, title: '' }} />
+          <Stack.Screen name="booking/[id]" options={{ title: tr('My booking') }} />
+          <Stack.Screen name="payments" options={{ title: tr('Payments') }} />
+          <Stack.Screen name="my-ratings" options={{ title: tr('Ratings') }} />
+          <Stack.Screen name="my-profile" options={{ title: tr('My profile') }} />
+          <Stack.Screen name="family" options={{ title: tr('My family') }} />
+          <Stack.Screen name="start-working" options={{ title: tr('Work with us') }} />
+        </Stack.Protected>
         <Stack.Protected guard={helper}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: '' }} />
           <Stack.Screen name="job/[id]" options={{ title: tr('My job') }} />
           <Stack.Screen name="free-times" options={{ title: tr('My free times') }} />
           <Stack.Screen name="papers" options={{ title: tr(payOnline() ? 'ID, PAN and bank account' : 'ID and PAN') }} />
           <Stack.Screen name="profile" options={{ title: tr('My photo and checks') }} />
-          <Stack.Screen name="chats" options={{ title: tr('Chats') }} />
-          <Stack.Screen name="chat/[id]" options={{ title: '' }} />
-          <Stack.Screen name="notices" options={{ title: tr('Notifications') }} />
           <Stack.Screen name="ratings" options={{ title: tr('Ratings') }} />
-          <Stack.Screen name="regular-visits" options={{ title: tr('Regular visits') }} />
           <Stack.Screen name="wallet" options={{ title: tr('Wallet') }} />
           <Stack.Screen name="thanks" options={{ headerShown: false, gestureEnabled: false }} />
         </Stack.Protected>
-        <Stack.Protected guard={!!user}><Stack.Screen name="delete-account" options={{ title: tr('Delete my account') }} /></Stack.Protected>
+        <Stack.Protected guard={!!user}>
+          <Stack.Screen name="chats" options={{ title: tr('Chats') }} />
+          <Stack.Screen name="chat/[id]" options={{ title: '' }} />
+          <Stack.Screen name="notices" options={{ title: tr('Notifications') }} />
+          <Stack.Screen name="regular-visits" options={{ title: tr('Regular visits') }} />
+          <Stack.Screen name="delete-account" options={{ title: tr('Delete my account') }} />
+        </Stack.Protected>
+        {/* a visitor can choose a service and fill in the booking; only confirming it asks who they are */}
+        <Stack.Protected guard={!helper && canBook}>
+          <Stack.Screen name="book/index" options={{ title: tr('Book a helper') }} />
+          <Stack.Screen name="book/[slug]" options={{ title: '' }} />
+          <Stack.Screen name="helpers" options={{ title: tr('Browse Helpers') }} />
+        </Stack.Protected>
         <Stack.Protected guard={helper || landed === kind}>
           <Stack.Screen name="contact" options={{ title: tr('Contact us') }} />
           <Stack.Screen name="legal/[page]" options={{ title: '' }} />

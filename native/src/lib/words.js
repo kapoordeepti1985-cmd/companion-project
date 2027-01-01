@@ -16,3 +16,9 @@ export function ago(iso) {
   return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : day(iso)
 }
 export { howLong, rupees, when }
+
+export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+export const LIVE = ['open', 'assigned', 'in_progress', 'done', 'disputed']
+// what the customer sees; a helper they chose themselves is asked alone
+export const bookingStatus = (t) => (t.chosen_name && t.status === 'open' ? ['Waiting for the helper', 'sun'] : t.chosen_name && t.status === 'expired' ? ['No answer in time', 'grey'] : STATUS[t.status] || [t.status, 'grey'])
+export const helperNames = (t) => t.helpers.map((h) => h.name).join(', ') || (t.status === 'open' ? t.chosen_name : '') || ''

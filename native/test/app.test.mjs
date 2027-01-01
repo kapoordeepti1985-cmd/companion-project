@@ -7,6 +7,8 @@ import { fillIn } from '../src/lib/fill.js'
 import here from '../src/lib/hi-native.js'
 import { timesWrong, toForm, toServer } from '../src/lib/times.js'
 import { translator } from '../src/lib/translate.js'
+import { freeTimes, total } from '../src/lib/booking.js'
+import { paymentsOf } from '../src/lib/payments.js'
 import { texts } from './texts.mjs'
 
 const find = translator({ ...hi, ...here })
@@ -16,7 +18,7 @@ const ENGLISH = /[A-Za-z]{3}/   // what stays English inside a Hindi text: short
 test('every text on a screen has its Hindi', () => {
   const all = texts(new URL('..', import.meta.url).pathname)
   assert.ok(all.size > 150, `only ${all.size} texts found`)
-  assert.deepEqual([...all].filter(([t]) => find(t) === t || ENGLISH.test(find(t).replace(/PAN|DELETE|UPI|SOS|IFSC|Aadhaar/g, ''))).map(([t, file]) => `${file}: ${t}`), [])
+  assert.deepEqual([...all].filter(([t]) => find(t) === t || ENGLISH.test(find(t).replace(/PAN|DELETE|UPI|SOS|IFSC|Aadhaar|GSTIN|\/family\/join\//g, ''))).map(([t, file]) => `${file}: ${t}`), [])
 })
 test('nothing opens the website', () => {
   for (const f of globSync('src/**/*.{js,jsx}', { cwd: new URL('..', import.meta.url).pathname })) {
@@ -51,4 +53,21 @@ test('no placeholder is left in the legal pages, and no name is invented', async
   const all = JSON.stringify(legalPages({ brand: 'Saathi', what: 'bookings', deleteSteps: '', extraTerms: [['Payments', 'To [company name].']] }))
   for (const s of [{}, { company_name: 'X Ltd', grievance_officer: 'A B', grievance_designation: 'Officer', registered_address: 'Y', support_phone: '1', jurisdiction_city: 'Noida' }]) assert.doesNotMatch(fillIn(s)(all), /\[[A-Za-z ]+\]/)
   assert.match(fillIn({})(all), /The complaints team of Mera Saathi/)
+})
+
+test('a payment shows once, and only paid money counts', () => {
+  const t = (x) => ({ task_id: x.status, service_name: 'Errands', helpers: [{ name: 'Ravi' }], pay_mode: 'direct', amount_paise: 30000, refund_paise: 0, updated_at: '2027-01-01T10:00:00Z', ...x })
+  const list = paymentsOf([t({ status: 'completed' }), t({ status: 'done' }), t({ status: 'open' }), t({ status: 'cancelled' })], [])
+  assert.deepEqual(list.map((p) => [p.status, p.spent]), [['Completed', 30000], ['To pay', 0]])
+  const online = paymentsOf([t({ status: 'cancelled', pay_mode: 'online', refund_paise: 15000 })], [{ kind: 'recharge', amount_paise: 50000, at: '2027-01-01T09:00:00Z', status: 'paid' }])
+  assert.equal(online.reduce((n, p) => n + p.spent, 0), 15000)
+})
+test('only start times that can still be booked are offered', () => {
+  const cat = { lead_hours: 2, max_days_ahead: 30 }, now = Date.parse('2027-01-01T10:00:00+05:30')
+  assert.equal(freeTimes('2027-01-01', cat, now)[0], '12:30')   // two hours and ten minutes
+  assert.equal(freeTimes('2027-01-02', cat, now)[0], '06:00')
+  assert.equal(freeTimes('2027-01-02', cat, now).at(-1), '21:30')
+  assert.deepEqual(freeTimes('2027-02-01', cat, now), [])
+  assert.equal(total({ price_paise: 29900, price_type: 'hourly' }, 2, 1), 59800)
+  assert.equal(total({ price_paise: 129900, price_type: 'fixed' }, 4, 2), 259800)
 })

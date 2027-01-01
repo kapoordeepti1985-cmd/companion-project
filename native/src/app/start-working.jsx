@@ -1,9 +1,9 @@
-// Someone who signed in with a customer account: this app is for helpers, and the same email can become a helper account.
+// A customer who wants to work: the same email becomes a helper account.
 import { useState } from 'react'
 import { phoneOk, phoneText } from '../../../web/shared/format.js'
-import { post, setUser, signOut, useAction, useUser } from '../lib/api.js'
+import { post, setUser, useAction, useUser } from '../lib/api.js'
 import { Birth, GENDERS } from '../ui/Birth.jsx'
-import { ask, Btn, Card, Err, Field, Screen, Select, T } from '../ui/index.jsx'
+import { Btn, Card, Err, Field, Screen, Select, T } from '../ui/index.jsx'
 import { Pincode } from '../ui/Pincode.jsx'
 
 export default function StartWorking() {
@@ -22,7 +22,7 @@ export default function StartWorking() {
   }
   return (
     <Screen>
-      <Card tone="pale"><T bold>This app is for helpers.</T><T>You are signed in with a customer account:</T><T bold raw>{user.email}</T></Card>
+      <Card tone="pale"><T bold>Become a helper</T><T>You are signed in with a customer account:</T><T bold raw>{user.email}</T></Card>
       <T>Earn by helping people near your home. Next, you choose your services and see what you earn for each one.</T>
       <Card style={{ gap: 14 }}>
         {!user.date_of_birth && <Birth onChange={setBorn} tried={tried} />}
@@ -34,7 +34,6 @@ export default function StartWorking() {
         <Err>{act.error}</Err>
         <Btn busy={act.busy} onPress={go}>Continue and choose services</Btn>
       </Card>
-      <Btn kind="ghost" onPress={() => ask('Sign out?', 'Sign out', signOut)}>Sign out</Btn>
     </Screen>
   )
 }

@@ -1,0 +1,18 @@
+{
+ "errands": "grocery groceries medicine pharmacy queue bill parcel",
+ "home_setup": "moving shifting unpack cleaning furniture",
+ "elder_company": "parents mother father old senior care visit",
+ "hospital_visit": "doctor clinic parents appointment",
+ "elder_outing": "temple park walk parents senior",
+ "pension_bank": "atm office form parents",
+ "kids_activities": "child children baby babysitter tuition",
+ "dog_walk": "pet",
+ "pet_sitting": "dog cat",
+ "event_help": "party birthday function",
+ "event_photos": "photographer camera video",
+ "tech_setup": "mobile computer wifi whatsapp repair",
+ "research_typing": "computer excel",
+ "shopping_helper": "market mall",
+ "personal_shopper": "clothes fashion",
+ "wedding_shopping": "marriage shaadi"
+}

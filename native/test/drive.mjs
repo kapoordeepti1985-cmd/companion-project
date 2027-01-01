@@ -1,4 +1,5 @@
-// Uses the app on an Android emulator like a helper: registers, chooses services, is approved, gets a request, does the job.
+// Uses the app on an Android emulator like a helper (registers, chooses services, is approved, gets a request, does the job)
+// and then like a new customer (books without signing in first, sees who comes, gets the happy code, rates).
 // node test/drive.mjs, with the test copy of the services on port 8090 (.github/workflows/native.yml starts both).
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -177,6 +178,28 @@ try {
   open(); await see('Requests', { ms: 60000 }); await tap('Account'); await tap('हिन्दी'); await see('खाता'); shot('hindi-account')
   await tap('मेरी सेवाएँ'); await see('₹199 प्रति घंटा'); shot('hindi-services'); ok('Hindi')
   await tap('होम'); await tap('मेरा खाली समय', { scroll: true }); await sleep(1500); shot('hindi-free-times')
+
+  await part('a customer', async () => {
+  open(); await see('होम', { ms: 60000 }); await tap('खाता'); await tap('English'); await tap('Sign out', { scroll: true }); await tap(/^sign out$/i)
+  await see('Need help at home?'); await sleep(800); shot('visitor'); await tap('Book a helper'); await see('What do you need help with?'); await sleep(800); shot('choose-service'); ok('someone who is not signed in sees the services')
+  await tap('Errands and shopping'); await see('Confirm booking'); shot('booking-form')
+  await type('Address', 'B-14 Tower 2', { scroll: true }); await hideKeys()
+  await type('Pincode', '201301', { scroll: true }); await see(/Gautam Buddha Nagar/, { scroll: true }); await hideKeys()
+  await type('Your mobile number', people.phone(), { scroll: true }); await hideKeys()
+  await type('Your name', 'Kavita', { scroll: true }); await hideKeys()
+  const mine = `kavita${Date.now()}@example.com`
+  await type('Your email', mine, { scroll: true }); await hideKeys(); await see(/^We ask .* near you/, { scroll: true }); shot('booking-filled')
+  await tap('Confirm booking'); const sent = (await see(/Your code is \d{6}/)).text.match(/\d{6}/)[0]; shot('booking-code')
+  await type('Code', sent, { goesOn: true }); await see('Thank you for your booking!', { ms: 40000 }); await hideKeys(); await sleep(800); shot('booked'); ok('booked, and the account was made on the way')
+  const ravi = await people.signIn(mail), kavita = await people.signIn(mine), [t] = (await people.call(kavita, 'GET', '/tasks/mine')).data, code = async (k) => ({ otp: (await people.task(kavita, t.task_id)).helpers[0][k] })
+  await people.call(ravi, 'POST', `/tasks/${t.task_id}/take`); await see('Confirmed'); await sleep(800); shot('booking-confirmed'); ok('the customer sees by itself that a helper comes')
+  sql(`update tasks set starts_at=now() where task_id='${t.task_id}'`)
+  await people.call(ravi, 'POST', `/tasks/${t.task_id}/start`, await code('start_otp')); await people.call(ravi, 'POST', `/tasks/${t.task_id}/finish`, { note: 'Bought everything', wellbeing: null })
+  const happy = await code('finish_otp'); await see('Your happy code', { scroll: true }); await see(happy.otp.split('').join(' '), { scroll: true }); shot('happy-code'); ok('the happy code shows when the helper has finished')
+  await people.call(ravi, 'POST', `/tasks/${t.task_id}/finish-code`, happy); await see('How was Ravi?', { scroll: true }); await tap(/^5 stars?$/i, { scroll: true }); await tap('Send rating', { scroll: true }); await see('You gave', { scroll: true }); shot('rated'); ok('completed and rated')
+  adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await see('Welcome, Kavita!'); await sleep(800); shot('customer-home'); await tap('My bookings'); await see('Completed'); shot('customer-bookings')
+  await tap('Account'); await see('Payments'); shot('customer-account'); await tap('Payments'); await see('Total spent'); shot('customer-payments'); adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await tap('हिन्दी'); await tap('होम'); await sleep(1200); shot('customer-hindi'); ok('the customer\'s home, bookings, payments and Hindi')
+  }, /./)
   if (failed.length) throw new Error(`Not good: ${failed.join(', ')}`)
   console.log('All good')
 } catch (e) {

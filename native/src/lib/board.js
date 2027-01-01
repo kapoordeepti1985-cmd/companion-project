@@ -26,9 +26,10 @@ export function useKeepBoard() {
   useEffect(() => { const x = AppState.addEventListener('change', on); return () => x.remove() }, [on])
   useEffect(() => { set({}) }, [user?.user_id])
   useEffect(() => {
-    if (!helper || !front) return undefined
-    loadBoard()
+    if (!user || !front) return undefined
     connect()
+    if (!helper) return disconnect   // a customer's bookings and chats listen by themselves
+    loadBoard()
     const t = setInterval(loadBoard, EVERY)
     const off = [onAlert(loadBoard), onLive((ev) => {
       if (ev.type === 'job.gone') clearAlert(ev.task_id)

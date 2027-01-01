@@ -3,10 +3,10 @@ import { router } from 'expo-router'
 import { useState } from 'react'
 import { Image, Pressable, View } from 'react-native'
 import { phoneOk } from '../../../web/shared/format.js'
-import { post, setUser, useAction } from '../lib/api.js'
+import { hiring, post, setUser, useAction } from '../lib/api.js'
 import { C } from '../lib/theme.js'
 import { Birth, GENDERS } from '../ui/Birth.jsx'
-import { Btn, Card, CodeField, Err, Field, H1, Icon, Row, Screen, Select, T } from '../ui/index.jsx'
+import { Btn, Card, Chip, CodeField, Err, Field, H1, Icon, Row, Screen, Select, T } from '../ui/index.jsx'
 import LangPick from '../ui/LangPick.jsx'
 import { Pincode } from '../ui/Pincode.jsx'
 
@@ -21,7 +21,8 @@ export default function SignIn() {
     <Screen top>
       <Row style={{ justifyContent: 'space-between' }}><Row><Image source={require('../../assets/splash.png')} style={{ width: 42, height: 42 }} accessible={false} /><H1 raw>Saathi</H1></Row><LangPick /></Row>
       {step !== 'register' && <View style={{ gap: 8, marginVertical: 8 }}>
-        <H1 style={{ fontSize: 30, lineHeight: 42 }}>Become a helper near your home</H1>
+        {!hiring() && <Card tone="pale"><T bold style={{ fontSize: 18 }}>Need help at home?</T><T>Choose a service and a helper near you comes to your home.</T><Btn kind="go" icon="calendar-check-outline" onPress={() => router.push('/book')}>Book a helper</Btn></Card>}
+        <H1 style={{ fontSize: 30, lineHeight: 42 }}>{hiring() ? 'Become a helper near your home' : 'Sign in, or become a helper'}</H1>
         {POINTS.map(([icon, text]) => <Row key={text}><Icon name={icon} color={C.go} /><T>{text}</T></Row>)}
       </View>}
       {step === 'register' ? <Register email={email} token={token} onBack={() => setStep('email')} />
@@ -84,30 +85,33 @@ function Code({ email, onNew, onStep }) {
 }
 
 function Register({ email, token, onBack }) {
+  const [customer, setCustomer] = useState(false)
   const [f, setF] = useState({ name: '', gender: '', phone: '', pincode: '' })
   const [born, setBorn] = useState(['', 'x'])
   const [place, setPlace] = useState(null)
   const [tried, setTried] = useState(false)
   const act = useAction()
   const set = (k) => (x) => setF((v) => ({ ...v, [k]: x }))
-  const bad = { name: !f.name.trim() && 'Please fill this in.', gender: !f.gender && 'Please choose one.', phone: !phoneOk(f.phone) && 'Enter a 10-digit mobile number.', pincode: !place && 'Enter the 6 digits of the pincode.' }
-  const wrong = born[1] || Object.values(bad).some(Boolean)
+  const bad = { name: !f.name.trim() && 'Please fill this in.', gender: !customer && !f.gender && 'Please choose one.', phone: !phoneOk(f.phone) && 'Enter a 10-digit mobile number.', pincode: !customer && !place && 'Enter the 6 digits of the pincode.' }
+  const wrong = (!customer && born[1]) || Object.values(bad).some(Boolean)
   const go = () => {
     setTried(true)
     if (wrong) return
-    act.run(async () => setUser((await post('/auth/signup', { signup_token: token, role: 'companion', display_name: f.name.trim(), date_of_birth: born[0], gender: f.gender, phone: f.phone, pincode: f.pincode })).user))
+    if (customer) act.run(async () => setUser((await post('/auth/signup', { signup_token: token, role: 'seeker', adult: true, display_name: f.name.trim(), phone: f.phone })).user))
+    else act.run(async () => setUser((await post('/auth/signup', { signup_token: token, role: 'companion', display_name: f.name.trim(), date_of_birth: born[0], gender: f.gender, phone: f.phone, pincode: f.pincode })).user))
   }
   return (
     <>
-      <H1>Create your helper account</H1>
+      <H1>{customer ? 'Create your account' : 'Create your helper account'}</H1>
       <T muted>You fill this in only once. Next time, your email and the code are enough.</T>
       <Card style={{ gap: 14 }}>
         <T small muted raw>{email.trim()}</T>
+        {!hiring() && <View style={{ gap: 6 }}><T small bold>I want to</T><Row style={{ flexWrap: 'wrap', gap: 8 }}><Chip on={!customer} onPress={() => setCustomer(false)}>Work as a helper</Chip><Chip on={customer} onPress={() => setCustomer(true)}>Book a helper</Chip></Row></View>}
         <Field label="First name" value={f.name} onChangeText={set('name')} maxLength={40} autoComplete="given-name" error={tried && bad.name} />
-        <Birth onChange={setBorn} tried={tried} />
-        <Select label="I am" value={f.gender} onChange={set('gender')} options={GENDERS} error={tried && bad.gender} />
-        <Field label="Mobile number" value={f.phone} onChangeText={set('phone')} keyboardType="phone-pad" maxLength={25} placeholder="98765 43210" autoComplete="tel" hint="Private. A customer sees it only after you accept their job." error={tried && bad.phone} />
-        <Pincode value={f.pincode} onChange={set('pincode')} onPlace={setPlace} error={tried && bad.pincode} />
+        {!customer && <Birth onChange={setBorn} tried={tried} />}
+        {!customer && <Select label="I am" value={f.gender} onChange={set('gender')} options={GENDERS} error={tried && bad.gender} />}
+        <Field label="Mobile number" value={f.phone} onChangeText={set('phone')} keyboardType="phone-pad" maxLength={25} placeholder="98765 43210" autoComplete="tel" hint={customer ? 'A helper sees it only after they accept your booking.' : 'Private. A customer sees it only after you accept their job.'} error={tried && bad.phone} />
+        {!customer && <Pincode value={f.pincode} onChange={set('pincode')} onPlace={setPlace} error={tried && bad.pincode} />}
         <T small muted>You must be 18 or older. By continuing you agree to the community rules.</T>
         {tried && wrong && <Err>Please correct what is marked in red above.</Err>}
         <Err>{act.error}</Err>

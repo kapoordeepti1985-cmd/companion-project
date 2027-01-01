@@ -4,9 +4,10 @@ const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export function translator(dictionary) {
   const words = new Map(), patterns = [], names = new Map()
   for (const [en, hi] of Object.entries(dictionary)) {
-    if (/\{#?\}/.test(en)) patterns.push([new RegExp(`^${en.split(/(\{#?\})/).map((x) => (x === '{}' ? '([\\s\\S]+?)' : x === '{#}' ? '([\\d.,]+)' : escape(x))).join('')}$`), hi])
+    if (/\{#?\}/.test(en)) patterns.push([new RegExp(`^${en.split(/(\{#?\})/).map((x) => (x === '{}' ? '([\\s\\S]+?)' : x === '{#}' ? '([\\d.,]+)' : escape(x))).join('')}$`), hi, en.replace(/\{#?\}/g, '').length])
     else words.set(en, hi)
   }
+  patterns.sort((a, b) => b[2] - a[2])   // the one with the most fixed words first, or "{}, then {}" takes longer sentences
   const exact = (s) => names.get(s) ?? words.get(s) ?? null
   const pattern = (s) => {
     for (const [re, hi] of patterns) { const m = re.exec(s); if (m) return hi.replace(/\{(\d)\}/g, (_, n) => find(m[+n + 1])) }

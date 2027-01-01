@@ -1,5 +1,4 @@
 // One job, step by step: go there, start with the customer's code, finish with a report, then the happy code.
-import * as Location from 'expo-location'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { Image, Linking, Platform, View } from 'react-native'
@@ -9,9 +8,10 @@ import { loadBoard } from '../../lib/board.js'
 import { asFile } from '../../lib/photo.js'
 import { C, SERVICE_ICONS } from '../../lib/theme.js'
 import { rupees, startsAt, STATUS } from '../../lib/words.js'
-import { ask, Btn, Card, CodeField, Err, Field, H1, Icon, Loading, Pill, Row, Screen, Select, Sheet, Stars, T } from '../../ui/index.jsx'
+import { ask, Btn, Card, CodeField, Err, Field, H1, Icon, Loading, Pill, Row, Screen, Select, Stars, T } from '../../ui/index.jsx'
 import { PhotoButtons } from '../../ui/Photo.jsx'
 import { Rate } from '../../ui/Rate.jsx'
+import Sos from '../../ui/Sos.jsx'
 
 const call = (n) => Linking.openURL(`tel:${n}`)
 const map = (where) => Linking.openURL(Platform.OS === 'ios' ? `http://maps.apple.com/?q=${encodeURIComponent(where)}` : Platform.OS === 'android' ? `geo:0,0?q=${encodeURIComponent(where)}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}`)
@@ -119,31 +119,5 @@ function Finish({ t, done }) {
       <Btn busy={act.busy} onPress={go}>Mark as finished</Btn>
       <T small muted>The customer then gets a happy code by email and on their booking. Ask them for it to complete the job.</T>
     </Card>
-  )
-}
-
-function Sos({ id }) {
-  const [open, setOpen] = useState(false)
-  const [sent, setSent] = useState(false)
-  const act = useAction()
-  const where = async () => {   // never holds the alert up: without an answer in 5 seconds it goes without the place
-    try {
-      if (!(await Location.requestForegroundPermissionsAsync()).granted) return null
-      return (await Promise.race([Location.getCurrentPositionAsync({}), new Promise((r) => setTimeout(r, 5000))]))?.coords || null
-    } catch { return null }
-  }
-  const send = () => act.run(async () => { const c = await where(); await post(`/tasks/${id}/sos`, { lat: c?.latitude ?? null, lon: c?.longitude ?? null }); setSent(true) })
-  return (
-    <>
-      <Btn kind="sos" icon="alert-octagon-outline" onPress={() => { setSent(false); setOpen(true) }}>SOS</Btn>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Is someone in danger?">
-        <View style={{ gap: 12 }}>
-          <T><T bold>Call 112 first.</T> <T>We can't send an ambulance or the police.</T></T>
-          <Row><Btn kind="sos" style={{ flex: 1 }} onPress={() => call('112')}>Call 112</Btn><Btn kind="bad" style={{ flex: 1 }} onPress={() => call('108')}>Ambulance 108</Btn></Row>
-          {sent ? <Card tone="ok"><T bold color={C.ok}>Alert sent</T></Card> : <Btn kind="ghost" busy={act.busy} onPress={send}>Then alert everyone on this visit</Btn>}
-          <Err>{act.error}</Err>
-        </View>
-      </Sheet>
-    </>
   )
 }

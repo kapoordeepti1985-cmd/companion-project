@@ -16,6 +16,7 @@ export const getUser = () => user
 export function setUser(u) { user = u; listeners.forEach((f) => f()); if (u) keep('me', u) }
 export const useUser = () => useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f) }, getUser, getUser)
 export const feature = (name) => (settings.features || {})[name] === true
+export const hiring = () => feature('helper_hiring')   // only hiring helpers for now: nobody can book yet (Admin → Helpers by area)
 export const payOnline = () => feature('online_payment')
 
 // ---- what was read last, to show it without a connection; wiped at sign-out
