@@ -37,7 +37,20 @@ async function see(want, { ms = 25000, scroll = false } = {}) {
   throw new Error(`✗ not on the screen: ${want}\n  there: ${screen().map((e) => e.text || e.desc).filter(Boolean).join(' | ').slice(0, 1500)}`)
 }
 async function tap(want, o) { const e = await see(want, o); adb('shell', 'input', 'tap', String(e.x), String(e.y)); await sleep(700) }
-async function type(want, text, o) { await tap(want, o); adb('shell', 'input', 'text', text.replace(/ /g, '%s')); await sleep(500) }
+// Android's "input text" can lose letters while the keyboard is still opening, so what arrived is read back.
+async function type(want, text, o) {
+  await tap(want, o)
+  for (let i = 0; i < 4; i++) {
+    for (const part of text.match(/.{1,8}/g)) adb('shell', 'input', 'text', part.replace(/ /g, '%s'))
+    await sleep(700)
+    const all = screen()
+    if (all.some((e) => e.text.includes(text))) return
+    const there = all.find((e) => e.cls.endsWith('EditText') && has(want)({ text: '', desc: e.desc }))
+    console.log(`  typed again: ${want} held "${there?.text}"`)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END'); adb('shell', 'input', 'keyevent', ...Array(40).fill('KEYCODE_DEL'))
+  }
+  throw new Error(`✗ could not type into ${want}`)
+}
 const hideKeys = async () => { if (/mInputShown=true/.test(String(adb('shell', 'dumpsys', 'input_method')))) { adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await sleep(700) } }
 const ok = (what) => console.log(`✓ ${what}`)
 const open = () => { adb('shell', 'am', 'force-stop', APP); adb('shell', 'monkey', '-p', APP, '-c', 'android.intent.category.LAUNCHER', '1') }
