@@ -1,4 +1,6 @@
-const gate = async (m) => (await fetch(`http://localhost:8090/__gate${m ? `?do=${m}` : ''}`)).json()
+const gate = async (m) => {
+  for (let i = 0; ; i++) try { return await (await fetch(`http://localhost:8090/__gate${m ? `?do=${m}` : ''}`, { headers: { connection: 'close' } })).json() } catch (e) { if (i > 5) throw e; await sleep(50) }
+}
 const kill = () => adb('shell', 'am', 'force-stop', APP)
 const expire = () => sleep(66000)   // ACCESS_TOKEN_MINUTES=1
 async function state() {   // which page the app settles on
@@ -17,7 +19,8 @@ async function signIn() {
   if (await state() === 'signed in') return
   await type('Email', mail); await hideKeys(); await tap('Email me a code')
   const code = (await see(/Your code is \d{6}/)).text.match(/\d{6}/)[0]
-  await type('Code', code, { goesOn: true })
+  await tap('Code'); adb('shell', 'input', 'text', code)
+  for (let i = 0; i < 30 && !screen().some(has(/^My bookings/)); i++) await sleep(1000)
   if (await state() !== 'signed in') throw new Error('could not sign in')
 }
 const answered = async () => { for (let i = 0; i < 900; i++) { if ((await gate()).asked) return; await sleep(20) } throw new Error('the app never renewed') }
