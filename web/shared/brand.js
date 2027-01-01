@@ -25,6 +25,9 @@ export const brandSettings = () => current
 // Admin → Features → "Online payment for bookings". Off: the customer pays the helper directly after the job.
 export const payOnline = () => (current.features || {}).online_payment === true
 
+// Admin → Features → "Checks before approving a helper". Off: the admin can approve anybody.
+export const approvalChecks = () => (current.features || {}).approval_checks === true
+
 // Admin → Helpers by area: we are only hiring helpers, and nobody can book yet.
 export const hiring = () => (current.features || {}).helper_hiring === true
 

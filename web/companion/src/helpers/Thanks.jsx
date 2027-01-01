@@ -34,7 +34,7 @@ export function HelperThanks() {
   return (
     <div className="thanks stack">
       <Thanks title="Thank you!">
-        {waiting ? <><p>Your details are saved and sent to our team.</p><p className="thanks-mail">Once you are approved, we will tell you by email at {user.email}.</p></>
+        {waiting ? <><p>Your details are saved and sent to our team.</p><p><b>⏳ Approval pending</b></p><p className="thanks-mail">Once you are approved, we will tell you by email at {user.email}.</p></>
           : <p>Your changes are saved.</p>}
         {!waiting && kyc.required && kyc.status === 'submitted' && !papers && <p>Our team is checking your details. We'll tell you by email.</p>}
       </Thanks>

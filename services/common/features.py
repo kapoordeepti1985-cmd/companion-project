@@ -51,6 +51,10 @@ FEATURES = [
      "On: a helper sends an ID (Aadhaar with the first 8 digits covered), a PAN card in the same name, and a bank account too while online payment is on. "
      "New helpers can be approved, and any helper can withdraw money, only after you checked them in Admin → Helper approvals. "
      "Off: nothing is asked and nothing is held back."),
+    ("approval_checks", "new", "Checks before approving a helper",
+     "On: a helper can be approved only after the selfie check and the check of their ID and PAN. "
+     "Off: you can approve any helper, and Admin shows what is missing. Nobody is shown as checked who isn't, and care work still "
+     "needs the recorded checks. The customer website says that every helper is checked, so finish the checks before you open booking."),
     ("visit_photos", "new", "Photos from visits", "The helper sends photos during a visit, when the customer agreed to it."),
     ("family_sharing", "new", "Family sharing", "A customer invites family to follow a parent's visits and read the reports."),
     ("visit_plans", "new", "Regular visits", "The same helper on the same days every week. Works while online payment is off: the customer pays after each visit."),
@@ -82,7 +86,7 @@ RISKS = {
 # Admin → Helpers by area, together with choosing the areas where booking opens (booking_service/launch.py).
 HIRING = "helper_hiring"
 KEYS = {k for k, *_ in FEATURES} | {HIRING}
-OFF_UNTIL_READY = {"online_payment"}   # new parts that start switched off
+OFF_UNTIL_READY = {"online_payment", "approval_checks"}   # new parts that start switched off
 DEFAULT = {k: g != "old" and k not in OFF_UNTIL_READY for k, g, *_ in FEATURES} | {HIRING: True}
 _cache: dict = {}
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from common import audit, features, pincodes
+from common import audit, features, kyc as common_kyc, pincodes
 from common.config import settings
 from common.security import CurrentUser, require_admin
 from common.store import get_store
@@ -79,9 +79,20 @@ def _share_open(place: tuple[str, str], areas: list[str]) -> str:
     return "all" if n and n == len(pins) else "part" if n else "none"
 
 
+def _unchecked() -> int:
+    """Approved while Admin → Features → "Checks before approving a helper" was off, and not checked since."""
+    rows = [h for h in get_store().scan("helper_profiles", limit=20000) if h["status"] == "approved" and _active(h["user_id"])]
+    ids, names = [h["user_id"] for h in rows], {}
+    for n in range(0, len(ids), 200):
+        names.update(T._names(ids[n:n + 200]))
+    kyc = features.on("helper_kyc")
+    people = [(i, names[str(i)]) for i in ids if str(i) in names and not (settings.production and names[str(i)].get("is_fake"))]
+    return sum(not p.get("is_verified") or (kyc and (common_kyc.row(i) or {}).get("status") != "approved") for i, p in people)
+
+
 @router.get("/admin/service-area/districts")
 def districts(admin: CurrentUser = Depends(require_admin)):
-    """approved: helpers our team approved. ready: those who can take at least one service today (care work also needs the
+    """unchecked: approved helpers in all without the selfie check or the ID and PAN check. approved: helpers our team approved. ready: those who can take at least one service today (care work also needs the
     care clearance). waiting: helpers who wait for our approval. people: customers who asked us to come."""
     hiring, areas, names = features.on(features.HIRING), T._areas(), {i["slug"]: i["name"] for i in T._services()}
     rows = [{"state": st, "district": di, **d,
@@ -90,7 +101,7 @@ def districts(admin: CurrentUser = Depends(require_admin)):
              "open": "none" if hiring else _share_open((st, di), areas)}
             for (st, di), d in _districts().items()]
     rows.sort(key=lambda r: (-r["ready"], -r["approved"], -r["waiting"], -r["people"], r["district"]))
-    return {"hiring": hiring, "everywhere": not hiring and not areas, "districts": rows}
+    return {"hiring": hiring, "everywhere": not hiring and not areas, "unchecked": _unchecked(), "districts": rows}
 
 
 def _tell_helpers(places: set) -> None:

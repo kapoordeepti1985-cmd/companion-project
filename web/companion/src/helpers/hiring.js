@@ -74,7 +74,7 @@ export const hiringPages = {
     values: [
       ['Your choice', 'You choose the services, the regions and the jobs you take. You can say no to any request.'],
       ['Clear prices', 'You see the price before you accept, and it doesn\'t change after.'],
-      ['Checked people', 'Every helper passes a selfie check and an ID check. Care work needs an extra clearance.'],
+      ['Checked people', 'We ask every helper for a selfie, an ID and a PAN card. Care work needs an ID check, a police check and an extra clearance.'],
       ['Your privacy', 'A customer sees your phone number only after you accept their job. They never see your documents.'],
     ],
   },

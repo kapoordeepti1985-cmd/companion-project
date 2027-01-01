@@ -5,6 +5,7 @@ import uuid
 import pytest
 
 from booking_service import tasks as T
+from common import features
 from common.store import get_store
 from tests.conftest import H, sign_up
 from tests.test_direct_booking import DAY, _customer
@@ -164,7 +165,10 @@ def test_time_to_answer_is_24_hours_or_until_shortly_before_the_start():
     assert T._answer_by(at(4, 10), at(4, 12)) == at(4, 11)     # very soon: halfway
 
 
-def test_no_approval_without_a_selfie(clients):
+def test_no_approval_without_a_selfie(clients, monkeypatch):
+    """While Admin → Features → "Checks before approving a helper" is on (test_kyc.py covers it switched off)."""
+    monkeypatch.setattr(features, "DEFAULT", {**features.DEFAULT, "approval_checks": True})
+    features.clear_cache()
     b, a = clients["booking_service"], _admin(clients)
     h = sign_up(clients, "companion", "mk-noselfie@test.in", "companion", "Noselfie")
     assert b.put("/helpers/me", headers=H(h), json={"skills": ["errands"], "pincode": "201301"}).status_code == 200

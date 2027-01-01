@@ -190,3 +190,22 @@ def test_no_bank_account_while_customers_pay_directly(clients, monkeypatch):
     assert pay.put("/payments/payout-account", headers=H(h), json=BANK).status_code == 200
     assert out() == 409 and mine()["status"] == "submitted"                                         # we look at it first
     assert get_store().get("helper_profiles", key)["status"] == "approved"                          # and jobs go on
+
+
+def test_admin_can_approve_before_the_checks(clients, monkeypatch):
+    """Admin → Features → "Checks before approving a helper" off (the default now): approved, but never shown as checked."""
+    assert features.DEFAULT["approval_checks"]                                                      # on in the tests above
+    monkeypatch.setattr(features, "DEFAULT", {k: k not in ("approval_checks", "online_payment") for k in features.KEYS})
+    features.clear_cache()
+    b, a = clients["booking_service"], _admin(clients)
+    h = sign_up(clients, "companion", "kyc-early@test.in", "companion", "Early")
+    assert b.put("/helpers/me", headers=H(h), json={"skills": ["errands", "elder_company"], "pincode": "201301"}).status_code == 200
+    uid = h["user"]["user_id"]
+    count = lambda: b.get("/admin/service-area/districts", headers=H(a)).json()["unchecked"]   # noqa: E731
+    before = count()
+    url = f"/admin/helpers/{uid}/decide"
+    assert b.post(url, headers=H(a), json={"status": "approved", "badges": ["elder_company"]}).status_code == 409   # care work: checks first
+    assert b.post(url, headers=H(a), json={"status": "approved", "badges": []}).status_code == 200
+    row = next(r for r in b.get("/admin/helpers?status=approved", headers=H(a)).json() if r["user_id"] == uid)
+    assert row["selfie_verified"] is False and row["kyc"]["status"] == "none" and not row["trust"]["selfie_verified"]
+    assert row["trust"]["checks"] == [] and row["badges"] in ([], None) and count() == before + 1

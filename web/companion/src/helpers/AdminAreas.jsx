@@ -20,7 +20,7 @@ export function AreasTab() {
   const chosen = d.districts.filter((r) => on.includes(id(r)))
   const names = chosen.map((r) => r.district).join(', ')
   const save = (open) => {
-    if (!window.confirm(open ? `Open booking for customers in ${names}, and nowhere else? The customer website comes back for everyone.`
+    if (!window.confirm(open ? `Open booking for customers in ${names}, and nowhere else? The customer website comes back for everyone.${d.unchecked ? ` ${d.unchecked} approved helper(s) aren't checked yet.` : ''}`
       : 'Close booking everywhere and hire helpers again? Bookings already made go on as normal.')) return
     act.run(async () => {
       setD(await put('/admin/service-area/launch', { open, districts: open ? chosen.map((r) => ({ state: r.state, district: r.district })) : [] }))
@@ -35,6 +35,7 @@ export function AreasTab() {
         <b>{d.hiring ? 'Now: hiring helpers' : 'Now: open for customers'}</b>
         <p style={{ margin: 0 }}>{d.hiring ? 'Every page of the website invites helpers. Nobody can book.' : d.everywhere ? 'Customers can book everywhere in India, also where you have no helpers. Tick areas below to book only there.' : 'Customers can book in the open areas below. Elsewhere they can ask to be told when you come. Helpers can join everywhere.'}</p>
         {d.hiring && <p className="small muted" style={{ margin: 0 }}>When an area has enough helpers, tick it and open booking there. A good start is at least 3 helpers for each service you want to offer.</p>}
+        {d.unchecked > 0 && <p className="warn" style={{ margin: 0 }}>{d.unchecked === 1 ? '1 approved helper hasn\'t' : `${d.unchecked} approved helpers haven't`} finished the selfie, ID and PAN checks. The customer website says that every helper is checked, so finish these first: Admin → Helper approvals → Approved.</p>}
         {!d.hiring && <div><button className="ghost" disabled={act.busy} onClick={() => save(false)}>Close booking and only hire helpers</button></div>}
       </div>
       {done && <p className="ok" role="status" style={{ margin: 0 }}>{done}</p>}

@@ -2,7 +2,7 @@
 // helper approvals (with care badges), and every task (refund or pay out a reported problem).
 import { useState } from 'react'
 import { get, post, put } from '@shared/api.js'
-import { hiring, payOnline } from '@shared/brand.js'
+import { approvalChecks, hiring, payOnline } from '@shared/brand.js'
 import { phoneText, rupees, when } from '@shared/format.js'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
 import { indiaDay } from '@shared/format.js'
@@ -233,7 +233,7 @@ export function HelpersTab() {
   const badgeable = (cat?.services || []).filter((s) => s.needs_badge)
   return (
     <div className="stack">
-      <p className="small muted" style={{ margin: 0 }}>Before approving: the selfie check should be done, and check their {payOnline() ? 'ID, PAN and bank account' : 'ID and PAN'} below (approving these also records the ID check). Call the helper if something is unclear. Record each other background check with its date; don't write ID numbers in the notes. Care tasks (elders, children, pets) need a passed ID check and police check, and then your care clearance. When a check runs out, the helper gets no more care tasks until you renew it.</p>
+      <p className="small muted" style={{ margin: 0 }}>{approvalChecks() ? 'Before approving: the selfie check should be done, and check' : 'You can approve any helper now. What isn\'t checked yet is listed above the button. Please still check'} their {payOnline() ? 'ID, PAN and bank account' : 'ID and PAN'} below (approving these also records the ID check). Call the helper if something is unclear. Record each other background check with its date; don't write ID numbers in the notes. Care tasks (elders, children, pets) need a passed ID check and police check, and then your care clearance. When a check runs out, the helper gets no more care tasks until you renew it.</p>
       <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 300 }}>
         <option value="pending">Waiting for approval</option><option value="kyc">{payOnline() ? 'ID and bank details to check' : 'ID and PAN to check'}</option><option value="photo">Photos to look at</option><option value="approved">Approved</option><option value="paused">Paused</option><option value="rejected">Rejected</option><option value="all">Everyone</option>
       </select>
@@ -244,8 +244,28 @@ export function HelpersTab() {
   )
 }
 
+// What isn't checked yet, in words. While Admin → Features → "Checks before approving a helper" is on, "Approve" waits for it
+// (decide_helper in services/booking_service/tasks.py); while it is off, the admin can approve anyway.
+function unchecked(h) {
+  const papers = payOnline() ? 'ID, PAN and bank account' : 'ID and PAN'
+  const out = []
+  if (!h.selfie_verified) out.push('Selfie check: the helper takes it in the app under Profile, then you approve it in Admin → Selfie checks.')
+  if (h.kyc && h.kyc.status !== 'approved') {
+    out.push(h.kyc.status === 'submitted' && !h.kyc.missing.length
+      ? `${papers}: press "Check now" above, then "Approve these details".`
+      : `${papers}: waiting for the helper to add ${h.kyc.status === 'submitted' ? h.kyc.missing.join(', ') : 'them'}.`)
+  }
+  return out
+}
+
 function HelperRow({ h, badgeable, act, reload }) {
   const [badges, setBadges] = useState(h.badges || [])
+  const todo = unchecked(h)
+  const wait = approvalChecks() && h.status !== 'approved' && todo.length > 0
+  const approve = () => {
+    const what = todo.map((x) => x.split(':')[0]).join(', ')
+    if (h.status === 'approved' || !what || window.confirm(`Approve ${h.name || 'this helper'}? Not checked yet: ${what}.`)) decide('approved')
+  }
   const decide = (st) => act.run(async () => { await post(`/admin/helpers/${h.user_id}/decide`, { status: st, badges }); reload() })
   return (
     <div className="card stack">
@@ -268,8 +288,9 @@ function HelperRow({ h, badgeable, act, reload }) {
             onChange={(e) => setBadges(e.target.checked ? [...badges, s.slug] : badges.filter((b) => b !== s.slug))} />{s.name}</label>
         ))}</div>
       )}
+      {todo.length > 0 && <div id={`todo-${h.user_id}`} className="small warn"><b>{wait ? 'You can approve once this is done:' : h.status === 'approved' ? 'Approved, but not checked yet:' : 'You can approve now. Not checked yet:'}</b><ul style={{ margin: '.25rem 0 0', paddingLeft: '1.2rem' }}>{todo.map((x) => <li key={x}>{x}</li>)}</ul></div>}
       <div className="row">
-        <button disabled={act.busy || !h.selfie_verified || (h.status !== 'approved' && h.kyc && h.kyc.status !== 'approved')} title={!h.selfie_verified ? 'The selfie check must be done first' : h.status !== 'approved' && h.kyc && h.kyc.status !== 'approved' ? (payOnline() ? 'Approve the ID, PAN and bank account first' : 'Approve the ID and PAN first') : ''} onClick={() => decide('approved')}>{h.status === 'approved' ? 'Save badges' : 'Approve'}</button>
+        <button disabled={act.busy || wait} aria-describedby={todo.length ? `todo-${h.user_id}` : undefined} onClick={approve}>{h.status === 'approved' ? 'Save badges' : 'Approve'}</button>
         {h.status !== 'paused' && h.status !== 'pending' && <button className="ghost" disabled={act.busy} onClick={() => decide('paused')}>Pause</button>}
         {h.status !== 'rejected' && <button className="ghost" disabled={act.busy} onClick={() => decide('rejected')}>Reject</button>}
       </div>

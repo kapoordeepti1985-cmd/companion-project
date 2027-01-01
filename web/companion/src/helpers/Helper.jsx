@@ -17,6 +17,7 @@ import { FREE_TIMES, FreeTimes, FreeTimesCard, timesWrong, toForm, toServer } fr
 import { SERVICE_ICONS } from './icons.jsx'
 import { KycCards, KycReminder } from './Kyc.jsx'
 import { CallLink, PhoneField, savePhone, StarForm, Stars, Status, VisitFor } from './Customer.jsx'
+import { ApprovalPending, PendingNotice } from './Pending.jsx'
 import { AlertsCard, ANSWERED } from './RequestAlert.jsx'
 import { THANKS } from './Thanks.jsx'
 import { HelperMoney } from '../Wallet.jsx'
@@ -24,7 +25,6 @@ import './helpers.css'
 import './account.css'
 
 const HELPER_STATUS = {
-  pending: 'Waiting for approval. Our team checks your details and may call you.',
   approved: 'Approved. You can take tasks.',
   rejected: 'Not approved. Write to us through the Contact page if you think this is a mistake.',
   paused: 'Paused by our team. Write to us through the Contact page.',
@@ -70,7 +70,7 @@ export function Jobs() {
     return (
       <div className="card stack" style={{ maxWidth: 640 }}>
         <h1 style={{ margin: 0 }}>Welcome, helper!</h1>
-        <p style={{ margin: 0 }}>{HELPER_STATUS[d.status]}</p>
+        {d.status === 'pending' ? <ApprovalPending /> : <p style={{ margin: 0 }}>{HELPER_STATUS[d.status]}</p>}
         <AlertsCard />
         <KycReminder />
         <Link to="/helper-profile"><button className="ghost">Open my helper profile</button></Link>
@@ -111,7 +111,7 @@ export function Jobs() {
       <Err>{act.error}</Err>
       <AlertsCard />
       <PlanRequests />
-      <KycReminder />
+      <KycReminder approved />
       <div className="tk-head"><h1 style={{ margin: 0 }}>{mine.length ? 'More tasks near you' : 'Tasks near you'}</h1><button className="ghost" onClick={reload}>Refresh</button></div>
       <div className="tk-also"><Link to="/helper-profile">Change my services and prices →</Link><Link to={FREE_TIMES}>Change my free times →</Link></div>
       {!others.length && hiring() ? <p className="muted">You are approved. Customers can't book yet: we open booking area by area, and tell you by email when it opens in yours. Until then, you can add services and regions in your <Link to="/helper-profile">helper profile</Link>.</p>
@@ -128,6 +128,7 @@ export function MyJobs() {
   return (
     <div className="stack">
       <h1 style={{ margin: 0 }}>My jobs</h1>
+      {!rows.length && <PendingNotice />}
       {!rows.length && <p className="muted">You haven't taken a task yet. <Link to="/">See tasks near you →</Link></p>}
       {rows.map((t) => (
         <Link key={t.task_id} to={`/my-jobs/${t.task_id}`} className="card tk-card">
@@ -274,17 +275,17 @@ export function HelperProfile() {
       </div>
       <div>{d.checks.map((c) => <div key={c.kind} className="tk-check"><span>{c.label}{c.required && <span className="small muted"> · needed for care work</span>}</span><b className="small">{{ passed: '✅ Passed', failed: 'Not passed', pending: 'In progress', out_of_date: '⚠️ Out of date', none: 'Not done yet' }[c.state]}{c.state === 'passed' && c.valid_until ? ` until ${c.valid_until}` : ''}</b></div>)}</div>
       <p className="small muted" style={{ margin: 0 }}>Our team does these checks with you. Never send ID papers in the chat. Customers see the checks you passed.</p>
-      {!d.selfie_verified && <p className="small" style={{ margin: 0 }}>Take the selfie check on your <Link to="/profile">Profile</Link> page. It's needed for approval.</p>}
+      {!d.selfie_verified && <p className="small" style={{ margin: 0 }}>Take the selfie check on your <Link to="/profile">Profile</Link> page. {p?.status === 'approved' ? 'We need it to check who you are.' : "It's needed for approval."}</p>}
     </div>
   )
   return (
     <div className="stack" style={{ maxWidth: 760 }}>
       <h1 style={{ margin: 0 }}>{p ? 'My helper profile' : 'Which services do you want to provide?'}</h1>
       {!p && <p style={{ margin: 0 }}>Tick every service you can do and set your price. Then choose the regions and times you can work, and send it for approval.</p>}
-      {p && <div className="card"><b>Status:</b> {HELPER_STATUS[p.status]}</div>}
+      {p && (p.status === 'pending' ? <ApprovalPending /> : <div className="card"><b>Status:</b> {HELPER_STATUS[p.status]}</div>)}
       {money && <><HelperMoney w={money} /><Link to="/wallet">Open my wallet and withdraw →</Link></>}
       {p && <FreeTimesCard a={d.availability} />}
-      {p && <KycCards />}
+      {p && <KycCards approved={p.status === 'approved'} />}
       {p && trust}
       {p && partOn('helper_browse') && <PhotoChoice state={d.photo_state} photo={d.trust.photo} onDone={reload} />}
       <CheckedForm className="card stack" onSubmit={() => act.run(async () => { if (v.phone !== phoneText(d.phone)) await savePhone(v.phone); await put('/helpers/me', { skills: v.skills, other_service: v.other ? v.otherName.trim() : '', pincode: v.pincode, work_pincodes: v.regions.map((r) => r.pincode), college: v.college, about: v.about, prices, ...(!p && { availability: toServer(v.times) }) }); nav(THANKS) })}

@@ -239,7 +239,9 @@ Each part has its own switch in **Admin → Features**. If you switch one off, t
   `MEDIA_DIR/kyc`. New helpers can't be approved, and nobody can withdraw, before an admin approved these in Admin →
   Helper approvals; a new bank account is checked again. While
   online payment is off, the bank account isn't asked for and isn't needed for approval. Switching it on asks every helper without one,
-  also those already approved; they keep getting jobs, and withdrawals wait for the check.
+  also those already approved; they keep getting jobs, and withdrawals wait for the check. **Admin → Features → "Checks before
+  approving a helper"** (off for now) decides whether the selfie, ID and PAN checks must be done before an approval. While it is
+  off, Admin shows what is missing, and "Helpers by area" counts the approved helpers who still need the checks before booking opens.
 * **Background checks** (`booking_service/checks.py`, `helper_checks`): your team does the checks and records them in
   Admin → Helper approvals: ID, address, police, references, with the date, until when it counts and a private note. No ID
   numbers or documents are stored. Care services (every service with "Needs care clearance") go only to helpers with a passed

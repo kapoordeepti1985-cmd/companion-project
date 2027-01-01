@@ -14,6 +14,8 @@ import './kyc.css'
 // services/common/kyc.py). When it is switched on, everyone without one is asked, also helpers approved before.
 const DIRECT = 'You don\'t need to add bank details. The customer pays you directly by UPI.'
 
+const WANTED = 'You are approved. Please still add these, so that we can check who you are.'   // approved without the checks
+
 const STATUS = {
   none: () => (payOnline() ? 'We need these before we can approve you and send you money.' : 'We need these before we can approve you.'),
   submitted: () => '⏳ Our team is checking your details. We\'ll tell you by email.',
@@ -22,21 +24,21 @@ const STATUS = {
 }
 
 // Before approval, and for helpers approved before we asked for these.
-export function KycReminder() {
+export function KycReminder({ approved }) {
   const [k] = useLoad(() => get('/helpers/me/kyc'))
   if (!k?.required || !k.missing.length) return null
   const online = payOnline()
   return (
     <div className="card kyc-todo">
       <b>{k.status === 'rejected' ? 'Your ID details need a correction' : online ? 'Add your ID and bank details' : 'Add your ID and PAN'}</b>
-      <span className="small">{online ? `Still missing: ${k.missing.join(', ')}. We can't send you money without them.` : 'We need these before we can approve you.'}</span>
+      <span className="small">{online ? `Still missing: ${k.missing.join(', ')}. We can't send you money without them.` : approved ? WANTED : 'We need these before we can approve you.'}</span>
       {!online && <span className="small">{DIRECT}</span>}
       <Link to="/helper-profile#papers"><button>{k.status === 'rejected' ? 'Correct them' : 'Add them now'}</button></Link>
     </div>
   )
 }
 
-export function KycCards() {
+export function KycCards({ approved }) {
   const nav = useNavigate()
   const [k, err, reload] = useLoad(() => get('/helpers/me/kyc'))
   const [bank, bankErr, reloadBank] = useLoad(() => (payOnline() ? get('/payments/payout-account') : Promise.resolve({})))
@@ -58,7 +60,7 @@ export function KycCards() {
     <section id="papers" ref={box} className="stack" aria-label={title}>
       <div className="card stack">
         <h2 style={{ margin: 0 }}>{title}</h2>
-        <p style={{ margin: 0 }}>{sent && k.missing.length ? `Almost done. Still missing: ${k.missing.join(', ')}.` : STATUS[k.status]()}</p>
+        <p style={{ margin: 0 }}>{sent && k.missing.length ? `Almost done. Still missing: ${k.missing.join(', ')}.` : approved && !online && k.status === 'none' ? WANTED : STATUS[k.status]()}</p>
         {k.status === 'rejected' && <p className="warn" style={{ margin: 0 }}><b>{k.reason}</b></p>}
         <p className="small muted" style={{ margin: 0 }}>{online ? 'Your ID, your PAN and your bank account must all be in the same name. Only you and our team can use these details. Customers never see them.' : 'Your ID and your PAN must be in the same name. Only you and our team can use these details. Customers never see them.'}</p>
         {!online && <p className="small" style={{ margin: 0 }}>{DIRECT}</p>}
@@ -251,7 +253,7 @@ function KycPapers({ id, d, onDone }) {
       <table><thead><tr><th /><th>Name</th><th>Number</th></tr></thead><tbody>
         <tr><td>{d.id_label}</td><td><b>{d.id_name}</b></td><td>ends {d.id_last4}</td></tr>
         <tr><td>PAN</td><td><b>{d.pan_name}</b></td><td>{d.pan_number}</td></tr>
-        {(d.bank || payOnline()) && <tr><td>Bank</td><td><b>{d.bank?.holder_name || 'Not added yet'}</b></td><td>{d.bank && <>ends {d.bank.account_last4}<br />{d.bank.ifsc}</>}</td></tr>}
+        {payOnline() && <tr><td>Bank</td><td><b>{d.bank?.holder_name || 'Not added yet'}</b></td><td>{d.bank && <>ends {d.bank.account_last4}<br />{d.bank.ifsc}</>}</td></tr>}
       </tbody></table>
       <div className="kyc-papers">{d.id_url && <Paper path={d.id_url} name={d.id_label} />}{d.pan_url && <Paper path={d.pan_url} name="PAN card" />}</div>
       {d.status !== 'rejected' && (

@@ -1964,9 +1964,10 @@ def decide_helper(user_id: uuid.UUID, body: DecideIn, request: Request, admin: C
     lacking = checks.missing(user_id)
     if new and lacking:
         raise HTTPException(409, f"Record these as passed before giving a care clearance: {', '.join(lacking)}")
-    if body.status == "approved" and h["status"] != "approved" and not (_names([user_id]).get(str(user_id)) or {}).get("is_verified"):
+    first = body.status == "approved" and h["status"] != "approved" and features.on("approval_checks")
+    if first and not (_names([user_id]).get(str(user_id)) or {}).get("is_verified"):
         raise HTTPException(409, "Approve the selfie check first (Admin → Selfie checks)")
-    if body.status == "approved" and h["status"] != "approved" and features.on("helper_kyc") and (common_kyc.row(user_id) or {}).get("status") != "approved":
+    if first and features.on("helper_kyc") and (common_kyc.row(user_id) or {}).get("status") != "approved":
         raise HTTPException(409, "Check and approve their ID, PAN and bank details first" if common_kyc.bank_needed() else "Check and approve their ID and PAN first")
     audit.record(admin, "helper.decide", "user", user_id, body.model_dump(), request)
     s.update("helper_profiles", {"user_id": user_id}, {"status": body.status, "badges": {b for b in body.badges if b in badge_ok},
