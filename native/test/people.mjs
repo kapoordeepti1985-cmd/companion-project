@@ -4,10 +4,16 @@ const BASE = process.env.SAATHI_TEST || 'http://localhost:8090'
 if (!/\/\/(localhost|127\.0\.0\.1)[:/]/.test(`${BASE}/`)) throw new Error('Only for a test copy on this computer')
 
 export async function call(who, method, path, body) {
-  const r = await fetch(BASE + path, { method, headers: { 'X-Requested-With': 'fetch', 'Content-Type': 'application/json', ...(who ? { cookie: who.cookie } : {}) }, body: body && JSON.stringify(body) })
+  const ask = (m, p, x) => fetch(BASE + p, { method: m, headers: { 'X-Requested-With': 'fetch', 'Content-Type': 'application/json', ...(who ? { cookie: who.cookie } : {}) }, body: x && JSON.stringify(x) })
+  const got = (r) => r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
+  let r = await ask(method, path, body)
+  if (r.status === 401 && who) {   // in these runs the access lasts only a minute
+    const n = await ask('POST', '/auth/refresh', {})
+    if (n.ok) { who.cookie = [...new Map(`${who.cookie}; ${got(n)}`.split('; ').filter(Boolean).map((c) => [c.split('=')[0], c]))].map(([, c]) => c).join('; '); r = await ask(method, path, body) }
+  }
   const data = await r.json().catch(() => null)
   if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${JSON.stringify(data)}`)
-  return { data, cookie: r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ') }
+  return { data, cookie: got(r) }
 }
 export const file = async (who, path) => Buffer.from(await (await fetch(BASE + path, { headers: { cookie: who.cookie, 'X-Requested-With': 'fetch' } })).arrayBuffer())
 export const codeFor = async (email) => (await call(null, 'POST', '/auth/otp/request', { app: 'companion', email })).data.dev_code

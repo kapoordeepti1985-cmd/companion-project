@@ -35,7 +35,7 @@ try {
   adb('reverse', 'tcp:8090', 'tcp:8090')
   const mail = `ravi${Date.now()}@example.com`, me = await people.helper(mail)
   await people.call(me, 'PUT', '/helpers/me', { skills: ['errands'], pincode: '201301' })
-  adb('install', '-r', before); open(); await sleep(15000); shot('before'); console.log('version', version())
+  adb('install', '-r', before); open(); await sleep(25000); shot('before'); console.log(screen().map((e) => e.text).filter(Boolean).join(' | ').slice(0, 1500)); console.log('version', version())
   adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', 'http://localhost:8090/signin', '-n', `${APP}/.MainActivity`); await sleep(5000); shot('before-signin')
   if (!screen().some(field)) { await tap(words(/^(Sign in|Log in|Login)/i)); await sleep(3000); shot('before-signin-2') }
   await tap(field); adb('shell', 'input', 'text', mail); adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER'); await sleep(5000); shot('before-code')

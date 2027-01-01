@@ -29,7 +29,11 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: actions/setup-python@v6
         with: { python-version: "3.12", cache: pip, cache-dependency-path: services/requirements.txt }
+      - id: built
+        uses: actions/cache/restore@v5   # the same two apps are not built twice
+        with: { path: "*-signed.apk\nwebsite", key: "native-update-${{ hashFiles('native/src/**', 'native/modules/**', 'native/*.json', 'native/*.cjs', 'web/shared/**', 'before/app/**') }}" }
       - name: The app before, showing the website from this machine
+        if: steps.built.outputs.cache-hit != 'true'
         working-directory: before
         env: { APP_BUILD: "36" }
         run: |
@@ -39,12 +43,14 @@ jobs:
           sed -i 's#localhost:5180#localhost:8090#' app/test/point-here.sh && bash app/test/point-here.sh android
           cd app/android && ./gradlew --no-daemon -q assembleRelease && cp $(find app/build/outputs/apk/release -name '*.apk') $GITHUB_WORKSPACE/before.apk
       - name: The native app, with the store's app id
+        if: steps.built.outputs.cache-hit != 'true'
         working-directory: native
         env: { SAATHI_API: "http://localhost:8090", SAATHI_STORE: "1" }
         run: |
           npm ci --silent && npx expo prebuild -p android --no-install
           cd android && ./gradlew --no-daemon -q assembleRelease -PreactNativeArchitectures=x86_64 && cp app/build/outputs/apk/release/app-release.apk $GITHUB_WORKSPACE/after.apk
       - name: The same test key for both, as Google uses one key for every version
+        if: steps.built.outputs.cache-hit != 'true'
         run: |
           tools=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)
           for f in before after; do
@@ -52,6 +58,9 @@ jobs:
             $tools/apksigner sign --ks before/app/android/test.keystore --ks-pass pass:android --ks-key-alias androiddebugkey --key-pass pass:android --out $f-signed.apk $f-a.apk
             $tools/aapt2 dump badging $f-signed.apk | grep -E "^package|permission|^application-label:"
           done
+      - uses: actions/cache/save@v5
+        if: steps.built.outputs.cache-hit != 'true'
+        with: { path: "*-signed.apk\nwebsite", key: "${{ steps.built.outputs.cache-primary-key }}" }
       - name: A test copy of the services
         run: |
           pip install -q -r services/requirements.txt
@@ -81,3 +90,13 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: update-pictures, path: native/test/shots }
+  share:
+    needs: update
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { path: got }
+      - run: "[ ! -d got/update-pictures ] || { tar czf update-pictures.tgz -C got/update-pictures . && gh release upload native-test --clobber update-pictures.tgz; }"

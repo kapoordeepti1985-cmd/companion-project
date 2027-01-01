@@ -2,6 +2,15 @@
 const api = process.env.SAATHI_API || 'https://mera-saathi.com'
 const STORE_VERSION = 40   // Google Play: every upload needs a higher number (the webview app before it ended at 36)
 const store = process.env.SAATHI_STORE === '1'   // the app in the stores; otherwise "Saathi Native Test", which sits next to it
+const { withAndroidManifest } = require('expo/config-plugins')
+// a phone without a camera or GPS may install it too
+const optional = (c) => withAndroidManifest(c, (m) => {
+  const all = (m.modResults.manifest['uses-feature'] ||= [])
+  for (const name of ['android.hardware.camera', 'android.hardware.camera.autofocus', 'android.hardware.location', 'android.hardware.location.gps', 'android.hardware.location.network']) {
+    if (!all.some((f) => f.$['android:name'] === name)) all.push({ $: { 'android:name': name, 'android:required': 'false' } })
+  }
+  return m
+})
 module.exports = {
   name: store ? 'Saathi' : 'Saathi Native Test',
   slug: 'saathi',
@@ -24,6 +33,7 @@ module.exports = {
   ios: { bundleIdentifier: store ? 'com.merasaathi.app' : 'com.merasaathi.app.nativetest', supportsTablet: false, config: { usesNonExemptEncryption: false } },
   web: { bundler: 'metro', output: 'single' },
   plugins: [
+    optional,
     'expo-router',
     ['expo-splash-screen', { image: './assets/splash.png', imageWidth: 130, backgroundColor: '#ffffff' }],
     ['expo-location', { locationWhenInUsePermission: 'Saathi sends your location to our team only when you press SOS.' }],
