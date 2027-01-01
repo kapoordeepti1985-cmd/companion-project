@@ -47,10 +47,10 @@ async function type(want, text, o) {
   for (let i = 0; i < 4; i++) {
     for (const part of text.match(/.{1,8}/g)) adb('shell', 'input', 'text', part.replace(/ /g, '%s'))
     await sleep(700)
-    const all = screen()
-    if (all.some((e) => e.text.includes(text)) || (o?.goesOn && !all.some(has(want)))) return   // goesOn: the last digit opens the next page
-    const there = all.find((e) => e.cls.endsWith('EditText') && has(want)({ text: '', desc: e.desc }))
+    const all = screen(), there = all.find((e) => e.cls.endsWith('EditText') && has(want)({ text: '', desc: e.desc }))   // this field, not another one with the same words
+    if ((there ? [there] : all).some((e) => e.text.includes(text)) || (o?.goesOn && !all.some(has(want)))) return   // goesOn: the last digit opens the next page
     console.log(`  typed again: ${want} held "${there?.text}"`)
+    await tap(want, { ...o, scroll: false })
     adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END'); adb('shell', 'input', 'keyevent', ...Array(40).fill('KEYCODE_DEL'))
   }
   throw new Error(`✗ could not type into ${want}`)

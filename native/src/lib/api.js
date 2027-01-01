@@ -20,8 +20,8 @@ export const hiring = () => feature('helper_hiring')   // only hiring helpers fo
 export const payOnline = () => feature('online_payment')
 
 // ---- what was read last, to show it without a connection; wiped at sign-out
-const keep = (key, value) => AsyncStorage.setItem(`saved:${key}`, JSON.stringify(value)).catch(() => {})
-const kept = async (key) => { try { return JSON.parse(await AsyncStorage.getItem(`saved:${key}`)) } catch { return null } }
+export const keep = (key, value) => AsyncStorage.setItem(`saved:${key}`, JSON.stringify(value)).catch(() => {})
+export const kept = async (key) => { try { return JSON.parse(await AsyncStorage.getItem(`saved:${key}`)) } catch { return null } }
 const wipe = async () => AsyncStorage.multiRemove((await AsyncStorage.getAllKeys()).filter((k) => k.startsWith('saved:') || k === 'requests-seen')).catch(() => {})
 
 function why(body, status) {

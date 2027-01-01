@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
 import { clearAlert, onAlert } from './alerts.js'
-import { get, useUser } from './api.js'
+import { get, keep, kept, useUser } from './api.js'
 import { connect, disconnect, onLive } from './live.js'
 
 const EVERY = 20000
@@ -12,7 +12,10 @@ let board = {}
 const listeners = new Set()
 const set = (b) => { board = b; listeners.forEach((f) => f()) }
 export async function loadBoard() {
-  try { set({ data: await get('/tasks/jobs/open') }) } catch (e) { set({ ...board, error: e.message }) }
+  try { const data = await get('/tasks/jobs/open'); keep('board', data); set({ data }) } catch (e) {
+    const data = board.data || (e.offline ? await kept('board') : null)   // no signal: what was there last, and the page says so
+    set({ data: board.data || data, error: e.message })
+  }
 }
 export const useBoard = () => useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f) }, () => board, () => board)
 export const waitingIn = (b) => (b.data?.jobs || []).filter((t) => (t.for_me || t.asked_me) && t.respond_by && new Date(t.respond_by) > Date.now())
