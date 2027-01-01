@@ -31,14 +31,14 @@ jobs:
         with: { python-version: "3.12", cache: pip, cache-dependency-path: services/requirements.txt }
       - id: built
         uses: actions/cache/restore@v5   # the same two apps are not built twice
-        with: { path: "*-signed.apk\nwebsite", key: "native-update-${{ hashFiles('native/src/**', 'native/modules/**', 'native/*.json', 'native/*.cjs', 'web/shared/**', 'before/app/**') }}" }
+        with: { path: "*-signed.apk\nwebsite", key: "native-update-2-${{ hashFiles('native/src/**', 'native/modules/**', 'native/*.json', 'native/*.cjs', 'web/shared/**', 'before/app/**') }}" }
       - name: The app before, showing the website from this machine
         if: steps.built.outputs.cache-hit != 'true'
         working-directory: before
         env: { APP_BUILD: "36" }
         run: |
           (cd web && npm ci --silent && npm run build:companion)
-          cp -R web/dist ../website 2>/dev/null || cp -R web/dist-companion ../website; ls ../website | head
+          cp -R web/dist/companion ../website; ls ../website | head
           (cd app && npm ci --silent)
           sed -i 's#localhost:5180#localhost:8090#' app/test/point-here.sh && bash app/test/point-here.sh android
           cd app/android && ./gradlew --no-daemon -q assembleRelease && cp $(find app/build/outputs/apk/release -name '*.apk') $GITHUB_WORKSPACE/before.apk
@@ -98,5 +98,6 @@ jobs:
     env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
     steps:
       - uses: actions/download-artifact@v5
-        with: { path: got }
+        continue-on-error: true
+        with: { name: update-pictures, path: got/update-pictures }
       - run: "[ ! -d got/update-pictures ] || { tar czf update-pictures.tgz -C got/update-pictures . && gh release upload native-test --clobber update-pictures.tgz; }"

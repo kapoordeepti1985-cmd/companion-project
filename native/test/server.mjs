@@ -8,7 +8,7 @@ import { proxy } from '../../web/proxy.js'
 
 const port = Number(process.argv[2] || 8090)
 const dist = join(new URL('.', import.meta.url).pathname, '../dist')
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.ttf': 'font/ttf', '.ico': 'image/x-icon' }
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.ttf': 'font/ttf', '.ico': 'image/x-icon', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp' }
 const routes = Object.entries(proxy).map(([k, v]) => [new RegExp(k), new URL(v.target)])
 
 let busy = false   // /__busy/on: renewing a sign-in fails, as on a busy day; /__busy/off: it works again

@@ -86,5 +86,6 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/download-artifact@v5
-        with: { path: got }
+        continue-on-error: true
+        with: { name: iphone-pictures, path: got/iphone-pictures }
       - run: "[ ! -d got/iphone-pictures ] || { tar czf iphone-pictures.tgz -C got/iphone-pictures . && gh release upload native-test --clobber iphone-pictures.tgz; }"

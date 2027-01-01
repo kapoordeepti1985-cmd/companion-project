@@ -62,7 +62,9 @@ function Cover({ photo, onClose, onDone }) {
   const [pan] = useState(() => PanResponder.create({   // made once: a new one would forget where the finger started
     onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: (e) => { from.current = [e.nativeEvent.locationX, e.nativeEvent.locationY] },
-    onPanResponderMove: (_, g) => draw.current.move(g), onPanResponderRelease: (_, g) => draw.current.end(g), onPanResponderTerminate: () => draw.current.stop(),
+    onPanResponderMove: (_, g) => draw.current.move(g), 
+    // where the finger left: on a slow phone the last moves are missing, and the box would end short of it
+    onPanResponderRelease: ({ nativeEvent: e }, g) => draw.current.end({ dx: e.pageX - g.x0, dy: e.pageY - g.y0 }), onPanResponderTerminate: () => draw.current.stop(),
   }))
   const back = () => (boxes.length ? setBoxes(boxes.slice(0, -1)) : onClose())
   const done = () => act.run(async () => {
