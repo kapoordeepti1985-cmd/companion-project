@@ -18,7 +18,7 @@ export default function SignIn() {
   const [step, setStep] = useState('email')   // email, password, code, register
   const [token, setToken] = useState(null)
   return (
-    <Screen top>
+    <Screen top key={step === 'register' ? 'register' : 'in'}>{/* the registration begins at its heading, not where the page before was scrolled to */}
       <Row style={{ justifyContent: 'space-between' }}><Row><Image source={require('../../assets/splash.png')} style={{ width: 42, height: 42 }} accessible={false} /><H1 raw>Saathi</H1></Row><LangPick /></Row>
       {step !== 'register' && <View style={{ gap: 8, marginVertical: 8 }}>
         {!hiring() && <Card tone="pale"><T bold style={{ fontSize: 18 }}>Need help at home?</T><T>Choose a service and a helper near you comes to your home.</T><Btn kind="go" icon="calendar-check-outline" onPress={() => router.push('/book')}>Book a helper</Btn></Card>}

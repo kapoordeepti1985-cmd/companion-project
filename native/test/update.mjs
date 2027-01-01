@@ -65,7 +65,7 @@ try {
     await field(`new${Date.now()}@example.com`); adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await sleep(800); await tap(button)
     await field((await see(words(/[: ]\d{6}$/))).text.match(/\d{6}$/)[0]); await sleep(2500)
     if (/mInputShown=true/.test(String(adb('shell', 'dumpsys', 'input_method')))) adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-    await see(words(again)); await store(name)
+    await see(words(again)); adb('shell', 'input', 'tap', '12', '400'); await store(name)   // a touch: after a key, Android shades what is in focus
   }
   await tap(/^(.. ?)?My services$/); await see(words(/Your price/)); await store('2-services')
   await tap(/Account$/); await tap(/My free times/); await see(words(/free|Any/i)); await store('4-times'); adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await sleep(1000)

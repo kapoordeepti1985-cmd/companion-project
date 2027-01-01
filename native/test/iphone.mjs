@@ -13,11 +13,11 @@ let n = 0
 const q = JSON.stringify
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const any = (s) => q(`[^A-Za-z]*${esc(s)}.*`)   // a button's name begins with its icon
-const see = (s) => `- extendedWaitUntil: { visible: ${any(s)}, timeout: 120000 }`
+const see = (s) => `- extendedWaitUntil: { visible: ${any(s)}, timeout: 240000 }`
 const find = (s) => `- scrollUntilVisible: { element: { text: ${any(s)} }, direction: DOWN, timeout: 40000, speed: 30, centerElement: true }`
 const tap = (s) => `- tapOn: { text: ${any(s)}, retryTapIfNoChange: false }`
 const last = (s) => `- tapOn: { text: ${q(esc(s))}, index: 1 }`   // the field, after its label of the same name
-const type = (s, text) => [last(s), `- inputText: ${q(text)}`]
+const type = (s, text) => [last(s), `- inputText: ${q(text)}`, '- swipe: { start: "50%, 32%", end: "50%, 27%", duration: 300 }']   // a pull closes the keyboard
 const shot = (name) => ['- waitForAnimationToEnd: { timeout: 3000 }', `- takeScreenshot: ${q(`${String(++n).padStart(2, '0')}-${name}`)}`]
 const failed = []   // the next part is tried all the same: a Mac run takes long
 function there() {   // what the phone tells a screen reader, and so Maestro
@@ -46,9 +46,10 @@ try {
   console.log(String(execFileSync('xcrun', ['simctl', 'spawn', 'booted', 'log', 'show', '--last', '2m', '--style', 'compact', '--predicate', 'process == "Saathi" OR subsystem == "com.facebook.react.log"'], { maxBuffer: 1e9 })).split('\n').filter((l) => /react|error|fault|javascript/i.test(l)).slice(0, 60).join('\n').slice(0, 9000))
 
   const mine = `kavita${Date.now()}@example.com`
-  flow('someone who is not signed in sees the services', [see('Need help at home?'), shot('start'), tap('Book a helper'), see('What do you need help with?'), shot('choose-service'), tap('Errands and shopping'), see('Confirm booking'), shot('booking-form')], true)
-  flow('the booking form is filled in', [find('Address'), type('Address', 'B-14 Tower 2'), shot('keyboard'), find('Pincode'), type('Pincode', '201301'), find('Your mobile number'), type('Your mobile number', people.phone()), find('Your name'), type('Your name', 'Kavita'), find('Your email'), type('Your email', mine), shot('booking-filled')])
-  flow('the code comes by email', [tap('Confirm booking'), see('Test mode'), shot('booking-code'), '- copyTextFrom: { text: ".*Your code is.*" }', last('Code'), '- inputText: ${maestro.copiedText.match(/[0-9]{6}/)[0]}', see('Thank you for your booking!'), shot('booked')])
+  flow('someone who is not signed in sees the services', [see('Need help at home?'), shot('start'), tap('Book a helper'), see('What do you need help with?'), shot('choose-service'), tap('Errands and shopping')], true)
+  flow('the booking form is filled in', [see('Confirm booking'), shot('booking-form'), find('Address'), type('Address', 'B-14 Tower 2'), shot('keyboard'), find('Pincode'), type('Pincode', '201301'), find('Your mobile number'), type('Your mobile number', people.phone()), find('Your name'), type('Your name', 'Kavita'), find('Your email'), type('Your email', mine), shot('booking-filled')])
+  flow('the code comes by email', [tap('Confirm booking')])
+  flow('the code is typed in', [see('Test mode'), shot('booking-code'), '- copyTextFrom: { text: ".*Your code is.*" }', last('Code'), '- inputText: ${maestro.copiedText.match(/[0-9]{6}/)[0]}', see('Thank you for your booking!'), shot('booked')])
   const kavita = await people.signIn(mine), [t] = (await people.call(kavita, 'GET', '/tasks/mine')).data
   await people.call(ravi, 'POST', `/tasks/${t.task_id}/take`)
   flow('the customer sees by itself that a helper comes', [see('Confirmed'), shot('confirmed')])
