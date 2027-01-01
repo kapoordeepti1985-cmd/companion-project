@@ -195,6 +195,7 @@ try {
 
   await part('a customer', async () => {
   open(); await see('होम', { ms: 60000 }); await tap('खाता'); await tap('English'); await tap('Sign out', { scroll: true }); await tap(/^sign out$/i)
+  for (let i = 0; i < 3 && screen().some(has('Sign out?')); i++) await tap(/^sign out$/i)   // a tap while the question still opens is lost
   await see('Need help at home?'); await sleep(800); shot('visitor'); await tap('Book a helper'); await see('What do you need help with?'); await sleep(800); shot('choose-service'); ok('someone who is not signed in sees the services')
   await tap('Errands and shopping'); await see('Confirm booking'); shot('booking-form')
   await type('Address', 'B-14 Tower 2', { scroll: true }); await hideKeys()

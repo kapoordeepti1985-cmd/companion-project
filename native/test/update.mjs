@@ -63,7 +63,7 @@ try {
   const down = async () => { adb('shell', 'input', 'swipe', '540', '1700', '540', '700', '600'); await sleep(900) }
   const join1 = async (name, button, again) => {   // the registration form of someone new
     await field(`new${Date.now()}@example.com`); adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await sleep(800); await tap(button)
-    await field((await see(words(/\b\d{6}\b/))).text.match(/\b\d{6}\b/)[0]); await sleep(2500)
+    await field((await see(words(/[: ]\d{6}$/))).text.match(/\d{6}$/)[0]); await sleep(2500)
     if (/mInputShown=true/.test(String(adb('shell', 'dumpsys', 'input_method')))) adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     await see(words(again)); await store(name)
   }
