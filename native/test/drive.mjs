@@ -112,6 +112,7 @@ try {
   await tap(/Errands and shopping/, { scroll: true }); await see('Your price (₹)'); shot('service-chosen')
   await tap('Send for approval'); await see('Thank you!'); shot('thanks'); await tap('OK')
   await see('Approval pending'); shot('pending'); ok('sent for approval')
+  open(); await see('Approval pending', { ms: 60000 }); ok('still signed in when the app is closed right away')
 
   await part('alerts', async () => {
   await tap('Turn on alerts', { scroll: true }); await tap('Allow'); await sleep(1500); if (screen().some(has('Allow'))) await tap('Allow'); await see('Job alerts are on', { ms: 60000, scroll: true }); shot('alerts-on'); ok('alerts are on, with an address from Firebase')
@@ -172,8 +173,16 @@ try {
   await tap('Complete the job', { scroll: true }); await see('Job completed.', { scroll: true }); await sleep(600); shot('completed'); ok('started, finished and completed with the codes')
 
   adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await tap('My jobs'); await see('Completed'); shot('my-jobs')
-  await sleep(35000)   // the phone writes the sign-in to its storage within half a minute
-  open(); await see('Requests', { ms: 60000 }); ok('still signed in after the app was closed')
+  // in this test a sign-in must be renewed after one minute (ACCESS_TOKEN_MINUTES; 30 on the live server)
+  for (let i = 0; i < 2; i++) {
+    adb('shell', 'am', 'force-stop', APP); await sleep(70000)
+    open(); await see('Requests', { ms: 60000 }); adb('shell', 'am', 'force-stop', APP)   // closed again as soon as the sign-in was renewed
+    open(); await see('Requests', { ms: 60000 })
+  }
+  ok('still signed in after the app was closed for longer than one sign-in lasts')
+  adb('shell', 'am', 'force-stop', APP); await sleep(70000)
+  await fetch('http://localhost:8090/__busy/on'); open(); await see('My jobs', { ms: 60000 }); shot('server-busy'); await fetch('http://localhost:8090/__busy/off')
+  open(); await see('Requests', { ms: 60000 }); ok('a busy server signs nobody out')
   adb('reverse', '--remove', 'tcp:8090'); open(); await see('Requests', { ms: 60000 }); await tap('My jobs'); await see(/No internet connection/, { ms: 60000 }); await see('Errands and shopping'); shot('no-internet'); ok('opens without internet, still signed in, and the jobs can be read')
   adb('reverse', 'tcp:8090', 'tcp:8090')
   await part('ratings and privacy', async () => {

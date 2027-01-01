@@ -1,0 +1,83 @@
+# The update that people get from Google Play: the earlier app (branch phone-app, it showed the website) is installed on an emulator,
+# someone signs in, and the native app is installed over it. Runs when this file or the test changes.
+name: Native app as an update
+on:
+  push:
+    paths: [.github/workflows/native-update.yml, native/test/update.mjs]
+permissions:
+  contents: read
+env: { EXPO_OFFLINE: 1, EXPO_NO_TELEMETRY: 1 }
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: test, POSTGRES_DB: platform }   # a throwaway database that exists only during this run
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    env:
+      DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/platform
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: { ref: phone-app, path: before }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: services/requirements.txt }
+      - name: The app before, showing the website from this machine
+        working-directory: before
+        env: { APP_BUILD: "36" }
+        run: |
+          (cd web && npm ci --silent && npm run build:companion)
+          cp -R web/dist ../website 2>/dev/null || cp -R web/dist-companion ../website; ls ../website | head
+          (cd app && npm ci --silent)
+          sed -i 's#localhost:5180#localhost:8090#' app/test/point-here.sh && bash app/test/point-here.sh android
+          cd app/android && ./gradlew --no-daemon -q assembleRelease && cp $(find app/build/outputs/apk/release -name '*.apk') $GITHUB_WORKSPACE/before.apk
+      - name: The native app, with the store's app id
+        working-directory: native
+        env: { SAATHI_API: "http://localhost:8090", SAATHI_STORE: "1" }
+        run: |
+          npm ci --silent && npx expo prebuild -p android --no-install
+          cd android && ./gradlew --no-daemon -q assembleRelease -PreactNativeArchitectures=x86_64 && cp app/build/outputs/apk/release/app-release.apk $GITHUB_WORKSPACE/after.apk
+      - name: The same test key for both, as Google uses one key for every version
+        run: |
+          tools=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)
+          for f in before after; do
+            $tools/zipalign -f 4 $f.apk $f-a.apk
+            $tools/apksigner sign --ks before/app/android/test.keystore --ks-pass pass:android --ks-key-alias androiddebugkey --key-pass pass:android --out $f-signed.apk $f-a.apk
+            $tools/aapt2 dump badging $f-signed.apk | grep -E "^package|permission|^application-label:"
+          done
+      - name: A test copy of the services
+        run: |
+          pip install -q -r services/requirements.txt
+          export JWT_SECRET=$(openssl rand -hex 32) INTERNAL_TOKEN=$(openssl rand -hex 32) DATA_ENCRYPTION_KEY=$(openssl rand -hex 32)
+          export APP_ENV=development MAIL_MODE=console DEV_EXPOSE_OTP=1 ADMIN_EMAILS=admin@example.com PAYMENT_PROVIDER=mock COOKIE_SECURE=0 SEED_SAMPLE_COMPANIONS=false AI_PROVIDER=mock ALERT_EMAILS=0 MEDIA_DIR=$RUNNER_TEMP/media
+          mkdir -p $MEDIA_DIR native/dist && cp -R website/. native/dist/
+          (cd services && nohup python run_all.py > $RUNNER_TEMP/services.log 2>&1 &)
+          nohup node native/test/server.mjs 8090 > $RUNNER_TEMP/server.log 2>&1 &
+          for i in $(seq 40); do curl -fs -H 'X-Requested-With: fetch' localhost:8090/service-catalogue > /dev/null && exit 0; sleep 2; done
+          tail -50 $RUNNER_TEMP/services.log; exit 1
+      - name: Try it
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          img="system-images;android-36;google_apis;x86_64"
+          (yes || true) | sdkmanager "$img" emulator > /dev/null
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd" && mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n phone -k "$img" -d pixel_7 > /dev/null
+          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swangle_indirect -memory 4096 > emulator.log 2>&1 &
+          for i in $(seq 100); do
+            [ "$(adb shell getprop sys.boot_completed 2>/dev/null)" = 1 ] && break
+            kill -0 $! && [ $i -lt 100 ] || { tail -40 emulator.log; echo "The emulator did not start"; exit 1; }
+            sleep 3
+          done
+          node native/test/update.mjs before-signed.apk after-signed.apk || { adb logcat -d -t 300 '*:E' || true; exit 1; }
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: update-pictures, path: native/test/shots }

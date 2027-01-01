@@ -30,11 +30,15 @@ function why(body, status) {
   return `Request failed (${status})`
 }
 
+// The access lasts 30 minutes and is then renewed. True: renewed. False: the sign-in is over. Anything else (no signal, a busy
+// server) is thrown, because the sign-in is still good and must not be taken for a sign-out.
 let renewing = null
-const renew = () => (renewing ||= send('POST', '/auth/refresh').then((r) => { setUser(r.user); return true }, (e) => {
-  if ([401, 403].includes(e.status)) { wipe(); setUser(null) }   // a busy server or no signal doesn't sign anyone out
+const renew = () => (renewing ||= send('POST', '/auth/refresh', {}).then((r) => { setUser(r.user); return true }, async (e) => {
+  if (![401, 403].includes(e.status)) throw e
+  await wipe(); setUser(null)
   return false
 }).finally(() => { renewing = null }))
+export const away = (e) => !!e.offline || e.status === 429 || e.status >= 500   // says nothing about who is signed in
 
 async function send(method, path, body) {
   const stop = new AbortController(), form = body instanceof FormData
@@ -55,9 +59,12 @@ async function send(method, path, body) {
 }
 
 export async function api(method, path, body) {
-  for (let n = 0; ; n++) {
-    try { return await send(method, path, body) } catch (e) {
-      if (e.status === 401 && n === 0 && !/^\/auth\/(otp|signup|password)/.test(path) && await renew()) continue
+  for (let n = 0, renewed = false; ; n++) {
+    try { return await send(method, path, body) } catch (first) {
+      let e = first
+      if (e.status === 401 && !renewed && !/^\/auth\/(otp|signup|password)/.test(path)) {
+        try { renewed = await renew(); if (renewed) continue } catch (x) { e = Object.assign(x, { again: true }) }   // not renewed, so this never ran: safe to send again
+      }
       // reading again is always safe; a change is sent again only if the server says it never started it
       if (n < 2 && (e.again || (method === 'GET' && (e.offline || [429, 502, 503, 504].includes(e.status))))) { await sleep(700 * 2 ** n); continue }
       throw e
@@ -81,7 +88,7 @@ export async function start() {
   const [s, me] = await Promise.all([get('/site/settings?app=companion').catch(() => kept('settings')), get('/auth/me').catch((e) => e)])
   if (s) { settings = s; keep('settings', s) }
   if (!(me instanceof Error)) setUser(me)
-  else if (user === undefined) setUser(me.offline || me.status >= 500 ? await kept('me') : null)   // no signal: still signed in, with what was saved
+  else if (user === undefined) setUser(away(me) ? await kept('me') : null)   // no signal or a busy server: still signed in, with what was saved
 }
 
 const leaving = new Set()

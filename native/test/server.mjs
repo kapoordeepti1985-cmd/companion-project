@@ -11,7 +11,10 @@ const dist = join(new URL('.', import.meta.url).pathname, '../dist')
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.ttf': 'font/ttf', '.ico': 'image/x-icon' }
 const routes = Object.entries(proxy).map(([k, v]) => [new RegExp(k), new URL(v.target)])
 
+let busy = false   // /__busy/on: renewing a sign-in fails, as on a busy day; /__busy/off: it works again
 const app = createServer((req, res) => {
+  if (req.url.startsWith('/__busy/')) { busy = req.url.endsWith('/on'); return res.end() }
+  if (busy && req.url === '/auth/refresh') { res.statusCode = 503; return res.end('{"detail":"busy"}') }
   const to = (req.headers['x-requested-with'] || /^\/(media|tasks\/[^/]+\/photos)\//.test(req.url)) && routes.find(([re]) => re.test(req.url))?.[1]
   if (to) {
     const up = request({ host: to.hostname, port: to.port, path: req.url, method: req.method, headers: { ...req.headers, host: to.host } }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res) })

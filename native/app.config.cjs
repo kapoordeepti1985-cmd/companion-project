@@ -1,5 +1,6 @@
 // The native Saathi app. SAATHI_API: another server than the live website, for tries on a test phone only.
 const api = process.env.SAATHI_API || 'https://mera-saathi.com'
+const STORE_VERSION = 40   // Google Play: every upload needs a higher number (the webview app before it ended at 36)
 const store = process.env.SAATHI_STORE === '1'   // the app in the stores; otherwise "Saathi Native Test", which sits next to it
 module.exports = {
   name: store ? 'Saathi' : 'Saathi Native Test',
@@ -12,10 +13,12 @@ module.exports = {
   backgroundColor: '#ffffff',
   android: {
     package: store ? 'com.merasaathi.app' : 'com.merasaathi.app.nativetest',
-    versionCode: Number(process.env.APP_BUILD || 1),
+    versionCode: store ? STORE_VERSION : Number(process.env.APP_BUILD || 1),
     adaptiveIcon: { foregroundImage: './assets/icon-front.png', backgroundColor: '#ffffff' },
     permissions: ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'VIBRATE', 'CAMERA', 'POST_NOTIFICATIONS'],
-    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.RECORD_AUDIO', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE'],
+    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.RECORD_AUDIO', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE',
+      // never asked for: the phone's own photo picker gives only the chosen photo, and Google allows full-screen alerts only for calls and alarms
+      'android.permission.READ_MEDIA_IMAGES', 'android.permission.READ_MEDIA_VIDEO', 'android.permission.READ_MEDIA_VISUAL_USER_SELECTED', 'android.permission.USE_FULL_SCREEN_INTENT', 'com.google.android.gms.permission.AD_ID'],
     allowBackup: false,
   },
   ios: { bundleIdentifier: store ? 'com.merasaathi.app' : 'com.merasaathi.app.nativetest', supportsTablet: false, config: { usesNonExemptEncryption: false } },

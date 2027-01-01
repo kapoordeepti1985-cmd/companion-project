@@ -48,3 +48,16 @@ On a real iPhone it needs the Apple account, for signing and for alerts.
 GitHub (`.github/workflows/native.yml`) builds the Android app to try at each push that changes this folder, runs a helper's whole day and a customer's whole booking
 on an emulator with a test copy of the services, and puts both the app and the pictures in Releases → "Saathi native test app". That
 app talks to the **live** website, so what people do in it is real.
+
+## Google Play
+
+The same GitHub run builds the store version: `saathi-store-unsigned.aab` in Releases → "Saathi native test app", with the app id
+`com.merasaathi.app` and the name "Saathi". Before each upload raise `STORE_VERSION` in `app.config.cjs`, then sign the file outside GitHub
+with the upload key, which is never in this repository:
+
+```bash
+jarsigner -keystore saathi-upload.jks -signedjar saathi-play-store-40.aab saathi-store-unsigned.aab saathi
+```
+
+It replaces the earlier app, which showed the website (branch `phone-app`, last version 36). `.github/workflows/native-update.yml` installs
+that one on an emulator, signs in, updates it to this one and looks whether it still opens and who is signed in.
