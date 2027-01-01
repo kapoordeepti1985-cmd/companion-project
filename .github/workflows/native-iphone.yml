@@ -49,13 +49,16 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
       - name: A test copy of the services
+        timeout-minutes: 10
         run: |
-          brew list postgresql@16 > /dev/null 2>&1 || brew install -q postgresql@16
-          PG=$(brew --prefix postgresql@16)/bin
-          $PG/initdb -D $RUNNER_TEMP/pg -U postgres -A trust > /dev/null && $PG/pg_ctl -D $RUNNER_TEMP/pg -l $RUNNER_TEMP/pg.log -w start && $PG/createdb -U postgres platform
-          echo "$PG" >> $GITHUB_PATH; echo "DATABASE_URL=postgresql://postgres@127.0.0.1:5432/platform" >> $GITHUB_ENV
-          export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/platform
+          # a ready-made Postgres from npm: Homebrew would compile one on this Mac, which takes an hour
+          mkdir -p $RUNNER_TEMP/pgbin && (cd $RUNNER_TEMP/pgbin && npm init -y > /dev/null && npm i -s @embedded-postgres/darwin-x64@16.16.0-beta.19)
+          PG=$RUNNER_TEMP/pgbin/node_modules/@embedded-postgres/darwin-x64/native/bin; chmod +x $PG/*
+          $PG/initdb -D $RUNNER_TEMP/pg -U postgres -A trust > /dev/null && $PG/pg_ctl -D $RUNNER_TEMP/pg -l $RUNNER_TEMP/pg.log -w start > /dev/null
           pip install -q -r services/requirements.txt
+          python -c "import psycopg; psycopg.connect('postgresql://postgres@127.0.0.1:5432/postgres', autocommit=True).execute('create database platform')"
+          echo "DATABASE_URL=postgresql://postgres@127.0.0.1:5432/platform" >> $GITHUB_ENV
+          export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/platform
           export JWT_SECRET=$(openssl rand -hex 32) INTERNAL_TOKEN=$(openssl rand -hex 32) DATA_ENCRYPTION_KEY=$(openssl rand -hex 32)
           export APP_ENV=development MAIL_MODE=console DEV_EXPOSE_OTP=1 ADMIN_EMAILS=admin@example.com PAYMENT_PROVIDER=mock COOKIE_SECURE=0 SEED_SAMPLE_COMPANIONS=false AI_PROVIDER=mock ALERT_EMAILS=0 MEDIA_DIR=$RUNNER_TEMP/media
           mkdir -p $MEDIA_DIR
@@ -64,6 +67,7 @@ jobs:
           for i in $(seq 60); do curl -fs -H 'X-Requested-With: fetch' localhost:8090/service-catalogue > /dev/null && exit 0; sleep 2; done
           tail -50 $RUNNER_TEMP/services.log; exit 1
       - name: Try it
+        timeout-minutes: 35
         env: { MAESTRO_CLI_NO_ANALYTICS: "1", MAESTRO_DRIVER_STARTUP_TIMEOUT: "300000" }
         run: |
           curl -fsSL -o m.zip https://github.com/mobile-dev-inc/maestro/releases/latest/download/maestro.zip && unzip -q m.zip -d $RUNNER_TEMP
