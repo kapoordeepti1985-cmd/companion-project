@@ -16,6 +16,11 @@ export default function Root() {
   useLang()
   useKeepBoard()
   useEffect(() => { Promise.all([startLang(), start()]).catch(() => {}).finally(() => { setReady(true); SplashScreen.hideAsync().catch(() => {}) }) }, [])
+  // At the start, and when they sign in or out, the router opens the first page that is allowed. The pages for everyone are
+  // offered a moment later, so that it lands on the right one and not on Contact us.
+  const kind = !user ? 'out' : user.role
+  const [landed, setLanded] = useState(null)
+  useEffect(() => { if (!ready) return undefined; const t = setTimeout(() => setLanded(kind), 300); return () => clearTimeout(t) }, [ready, kind])
   if (!ready || user === undefined) return null
   const helper = user?.role === 'companion'
   return (
@@ -39,8 +44,10 @@ export default function Root() {
           <Stack.Screen name="thanks" options={{ headerShown: false, gestureEnabled: false }} />
         </Stack.Protected>
         <Stack.Protected guard={!!user}><Stack.Screen name="delete-account" options={{ title: tr('Delete my account') }} /></Stack.Protected>
-        <Stack.Screen name="contact" options={{ title: tr('Contact us') }} />
-        <Stack.Screen name="legal/[page]" options={{ title: '' }} />
+        <Stack.Protected guard={helper || landed === kind}>
+          <Stack.Screen name="contact" options={{ title: tr('Contact us') }} />
+          <Stack.Screen name="legal/[page]" options={{ title: '' }} />
+        </Stack.Protected>
       </Stack>
       {helper && <RequestAlert />}
     </>
