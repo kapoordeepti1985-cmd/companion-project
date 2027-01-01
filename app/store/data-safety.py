@@ -21,7 +21,7 @@ DATA = {
     "CRASH_LOGS": (True, [F, A]),
     "USER_INTERACTION": (True, [A]),
     "USER_GENERATED_CONTENT": (False, [F]),
-    "DEVICE_ID": (True, [A, S]),                    # IP address and browser of a visit
+    "DEVICE_ID": (True, [F, A, S]),                 # IP address and browser of a visit; the app's ID at Firebase, for alerts
 }
 ONE = {
     ("PSL_DATA_COLLECTION_COLLECTS_PERSONAL_DATA", ""): "true",
