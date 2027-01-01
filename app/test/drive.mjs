@@ -151,6 +151,9 @@ try {
   if (platform === 'android') {   // a request comes while the app is closed (the test app's TestAlert stands in for the server)
     await until('the app has its alerts', `!!Capacitor.Plugins.JobAlerts && Capacitor.Plugins.JobAlerts.status().then((s) => ['unavailable', 'prompt', 'granted'].includes(s.state))`)
     adb('shell', 'pm', 'grant', APP, 'android.permission.POST_NOTIFICATIONS')
+    open()   // in front again, as when a helper taps "Turn on alerts"
+    await until('Firebase knows this phone', `Capacitor.Plugins.JobAlerts.enable().then((r) => { window.__token = r.token; return r.state === 'granted' && r.token?.length > 100 })`, 90000)
+    if (process.env.REAL_ALERT) writeFileSync(process.env.REAL_ALERT, await page('window.__token'))   // for a try with a real alert from the server
     adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
     adb('shell', 'am', 'kill', APP)
     const send = (...a) => adb('shell', `am broadcast -f 0x20 -n ${APP}/com.merasaathi.app.TestAlert --es tag t1 ${a.join(' ')}`)
@@ -184,6 +187,14 @@ try {
     if (alerts().length) throw new Error(`✗ the alert goes away when someone else takes the job (alerts: ${alerts()})`)
     console.log('✓ the alert goes away when someone else takes the job')
     adb('shell', 'wm', 'dismiss-keyguard')
+    if (process.env.REAL_ALERT) {   // the app is closed; the server sends the alert, which can take minutes
+      adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
+      adb('shell', 'am', 'kill', APP)
+      const wait = async (what, ok) => { for (let i = 0; !ok(); i++) { if (i > 1200) throw new Error(`✗ ${what}`); await sleep(500) } console.log(`✓ ${what}`, new Date().toISOString()) }
+      await wait('a real alert rings in the closed app', () => alerts().includes('requests_ring'))
+      for (const n of [1, 2, 3]) { shot(`8-real-${n}`); await sleep(500) }
+      await wait('the server takes it away again', () => !alerts().length)
+    }
   }
   await stop()
   open()
