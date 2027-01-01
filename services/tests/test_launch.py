@@ -62,8 +62,8 @@ def test_nobody_can_book_while_hiring(clients, hiring):
     assert b.get("/helpers/browse").status_code == 404 and b.get("/helpers/top").json() == []
     assert b.get("/service-catalogue").status_code == 200   # the kinds of work to choose from
     # it isn't among the switches: booking opens together with its areas
-    assert "helper_hiring" not in {f["key"] for f in p.get("/admin/features", headers=H(a)).json()}
-    assert p.put("/admin/features", headers=H(a), json={"key": "helper_hiring", "enabled": False}).status_code == 404
+    assert "helper_hiring" not in {f["key"] for f in clients["admin_service"].get("/admin/features", headers=H(a)).json()}
+    assert clients["admin_service"].put("/admin/features", headers=H(a), json={"key": "helper_hiring", "enabled": False}).status_code == 404
     r = p.post("/site/contact", json={"app": "companion", "topic": "booking", "name": "Asha", "email": "la-asha@test.in", "message": "Tell me when you open in Kochi"})
     assert r.status_code == 200, r.text
 

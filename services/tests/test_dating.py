@@ -118,6 +118,6 @@ def test_block_hides_profile(clients):
     r = p.post("/safety/reports", headers=H(a), json={"reported_id": b["user"]["user_id"], "reason": "harassment"})
     assert r.status_code == 200
     admin = sign_up(clients, "dating", "admin@test.in", "member", "Admin")
-    reps = p.get("/admin/reports", headers=H(admin)).json()
+    reps = clients["admin_service"].get("/admin/reports", headers=H(admin)).json()
     assert any(x["report_id"] == r.json()["report_id"] for x in reps)
-    assert p.get("/admin/reports", headers=H(a)).status_code == 403
+    assert clients["admin_service"].get("/admin/reports", headers=H(a)).status_code == 403

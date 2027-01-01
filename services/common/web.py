@@ -138,9 +138,12 @@ def create_app(name: str) -> FastAPI:
         expose_headers=["X-Request-ID"],
     )
 
-    if name in ("profile-service", "auth-service"):
-        from . import error_api, me_api   # both services answer these, so they work while one of the two is down
+    # two services answer each of these, so they work while one of the two is down
+    if name in ("admin-service", "auth-service"):
+        from . import error_api
         app.include_router(error_api.router)
+    if name in ("auth-service", "profile-service"):
+        from . import me_api
         app.include_router(me_api.router)
 
     @app.on_event("startup")

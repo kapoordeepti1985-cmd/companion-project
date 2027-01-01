@@ -30,6 +30,11 @@ done
 sudo iptables -C INPUT -p udp --dport 443 -j ACCEPT 2>/dev/null || sudo iptables -I INPUT 1 -p udp --dport 443 -j ACCEPT
 if command -v netfilter-persistent >/dev/null 2>&1; then sudo netfilter-persistent save >/dev/null 2>&1 || true; fi
 
+if command -v systemctl >/dev/null 2>&1; then
+  say "Ubuntu's own security updates: at night"
+  bash deploy/server/night-upgrades.sh
+fi
+
 if [ ! -f .env ]; then
   say "First run: a few questions (answers go into .env on this server only)"
   read -rp "Website address, without https (e.g. my-saathi.duckdns.org): " HOST

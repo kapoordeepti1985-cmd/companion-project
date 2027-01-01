@@ -14,11 +14,11 @@ from psycopg.rows import tuple_row
 from common.config import settings
 from common.security import CurrentUser, require_admin
 from common.store import get_store
+from common.visits import ROBOTS
 
 router = APIRouter()
 
 STEPS = {"day": 30, "week": 12, "month": 12}   # how many days, weeks or months the charts show
-ROBOTS = r"(?<!cu)bot|crawl|spider|slurp|headless|lighthouse|facebookexternalhit"   # (Cubot is a phone)
 
 # Every number is a list of (when, who); counting "who" once gives people, counting rows gives bookings and visits.
 # A visitor is one browser at one internet address: nothing extra is stored on people's phones to tell them apart.

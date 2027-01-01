@@ -18,7 +18,7 @@ def site(clients, monkeypatch):
     key = "try" + uuid.uuid4().hex[:6]
     monkeypatch.setattr(settings, "production", True)   # as on the live server
     features.clear_cache()
-    r = p.post("/admin/sites", headers=H(admin), json={"site_key": key, "label": "Saathi Test", "domains": [f"{key}.in"], "test_site": True})
+    r = clients["admin_service"].post("/admin/sites", headers=H(admin), json={"site_key": key, "label": "Saathi Test", "domains": [f"{key}.in"], "test_site": True})
     assert r.status_code == 200, r.text
     assert r.json()["test_site"] is True
     yield {"key": key, "host": {"host": f"{key}.in"}, "admin": admin}
@@ -93,9 +93,9 @@ def test_only_admins_get_in_and_the_real_website_stays_strict(clients, site):
     tok = a.post("/auth/otp/verify", json={"app": "companion", "email": "sneak@test.in", "code": code}).json()["signup_token"]
     assert a.post("/auth/signup", headers=site["host"], json={"signup_token": tok, "role": "seeker", "display_name": "S", "adult": True, "phone": "9876543210"}).status_code == 403
     # pretend payments still can't be switched on for the real website, and a test website can't become a real one
-    r = p.put("/admin/features", headers=H(site["admin"]), json={"key": "online_payment", "enabled": True})
+    r = clients["admin_service"].put("/admin/features", headers=H(site["admin"]), json={"key": "online_payment", "enabled": True})
     assert r.status_code == 409
-    r = p.put(f"/admin/sites/{site['key']}", headers=H(site["admin"]), json={"label": "Saathi Test", "domains": [], "test_site": False})
+    r = clients["admin_service"].put(f"/admin/sites/{site['key']}", headers=H(site["admin"]), json={"label": "Saathi Test", "domains": [], "test_site": False})
     assert r.status_code == 200 and r.json()["test_site"] is True
 
 

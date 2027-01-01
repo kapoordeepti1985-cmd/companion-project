@@ -212,3 +212,34 @@ def test_browser_reports_are_one_fault(clients, box):
         errorlog.record("browser", "companion-web", f"odd {i}", None, "error", "PAGE", f"/p{i}", later=True)
         box.round(s, 61)
     assert len(box.mails) == 1
+
+
+def test_an_update_that_replaces_a_service_is_not_an_outage(clients, box, tmp_path):
+    s = box.sender()
+    (tmp_path / "alerts").mkdir(exist_ok=True)
+    marker = tmp_path / "alerts" / "updating"
+    marker.touch()
+    box.down.add("chat-service")
+    errorlog.record("server", "chat-service", "chat-service is down", None, "error", about="chat-service", later=True)
+    errorlog.record("browser", "companion-web", "[no answer] /chat", None, "error", "PAGE", "/", later=True)
+    for _ in range(5):
+        box.round(s, 10)
+    assert not box.mails
+    errorlog.record("server", "booking-service", "ValueError: odd", None, "error", "GET", "/x", 500, later=True)
+    box.round(s, 6)
+    assert len(box.mails) == 1 and "booking-service" in box.mails[0][1]     # real errors are still emailed at once
+    box.down.clear()                                                        # the new copy answers
+    box.round(s)
+    box.round(s)
+    marker.unlink()
+    box.round(s, 60)
+    assert len(box.mails) == 1
+
+    marker.touch()                                                          # and one that does not come back
+    box.down.add("chat-service")
+    errorlog.record("server", "chat-service", "chat-service is down", None, "error", about="chat-service", later=True)
+    box.round(s, 20)
+    box.round(s, 200)
+    assert len(box.mails) == 1
+    box.round(s, 120)
+    assert len(box.mails) == 2 and "chat-service is down" in box.mails[1][1]

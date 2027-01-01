@@ -55,7 +55,7 @@ replace() {
 release() {  # $1 = commit; its images are already named saathi-*:live
   git checkout -q --detach "$1" || return 1
   local s path n
-  for s in auth profile match booking payment ai chat; do replace "$s" services || return 1; done
+  for s in auth profile match booking payment ai admin chat; do replace "$s" services || return 1; done
   replace web web || return 1
   dc up -d --no-build --wait --wait-timeout 300 || return 1   # anything else that changed (database or Caddy settings)
   # git replaces the file, so Caddy sees a new Caddyfile only after a restart (a second or two)
@@ -71,9 +71,15 @@ release() {  # $1 = commit; its images are already named saathi-*:live
   done
 }
 
+# While copies are replaced, a service that is away for a moment is no reason for an alert email (services/common/alerts.py)
+updating() {
+  if [ "$1" = on ]; then dc exec -T payment sh -c 'mkdir -p /data/alerts && touch /data/alerts/updating' || true
+  else dc exec -T payment rm -f /data/alerts/updating || true; fi
+}
+
 leftovers() {  # copies that a failed update started but never finished
   local s old
-  for s in auth profile match booking payment ai web; do
+  for s in auth profile match booking payment ai admin web; do
     for old in $(running "$s"); do
       [ "$(d inspect -f '{{.State.Health.Status}}' "$old" 2>/dev/null || true)" != unhealthy ] || d rm -f "$old" >/dev/null
     done
@@ -91,6 +97,7 @@ for i in services web; do
   d tag "$IMAGES/$i:$NEW" "saathi-$i:live"
   d rmi "$IMAGES/$i:$NEW" >/dev/null   # only the extra name; the image stays as saathi-*:live
 done
+updating on; trap 'updating off' EXIT
 if release "$NEW"; then
   rm -f "$STATE/failed"
   d image prune -f >/dev/null || true

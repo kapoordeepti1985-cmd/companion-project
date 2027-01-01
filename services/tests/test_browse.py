@@ -108,7 +108,7 @@ def test_the_page_can_be_switched_off(clients):
     p, b, a = clients["profile_service"], clients["booking_service"], _admin(clients)
     from common import features
     assert b.get("/helpers/browse").status_code == 200
-    p.put("/admin/features", headers=H(a), json={"key": "helper_browse", "enabled": False})
+    clients["admin_service"].put("/admin/features", headers=H(a), json={"key": "helper_browse", "enabled": False})
     features.clear_cache()
     assert b.get("/helpers/browse").status_code == 404
     get_store().delete("feature_flags", {"app": "companion", "key": "helper_browse"})

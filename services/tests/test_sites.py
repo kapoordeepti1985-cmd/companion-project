@@ -13,7 +13,7 @@ def site(clients):
     admin = sign_up(clients, "companion", "admin@test.in", "seeker", "Admin")
     key = "pets" + uuid.uuid4().hex[:6]
     domain = f"{key}.in"
-    r = p.post("/admin/sites", headers=H(admin), json={"site_key": key, "label": "Pet Pals", "domains": [domain, "www." + domain]})
+    r = clients["admin_service"].post("/admin/sites", headers=H(admin), json={"site_key": key, "label": "Pet Pals", "domains": [domain, "www." + domain]})
     assert r.status_code == 200, r.text
     assert r.json()["domains"] == [domain] and r.json()["schema_name"] == f"site_{key}" and not r.json()["db_name"]
     yield {"key": key, "domain": domain, "admin": admin}
@@ -57,7 +57,7 @@ def test_each_website_has_its_own_accounts_data_and_look(clients, site):
 
     # its own look
     assert p.get("/site/theme", headers=host).json()["theme"] is None
-    r = p.put(f"/admin/sites/{site['key']}", headers=H(site["admin"]), json={
+    r = clients["admin_service"].put(f"/admin/sites/{site['key']}", headers=H(site["admin"]), json={
         "label": "Pet Pals", "domains": [site["domain"]], "colors": {"brand": "#0f9d58", "brand2": "#00796b"},
         "font_body": "Nunito", "radius": 8, "custom_css": ".hm-hero { background: #f0fff4; }"})
     assert r.status_code == 200, r.text
@@ -69,8 +69,8 @@ def test_each_website_has_its_own_accounts_data_and_look(clients, site):
     # unsafe CSS and taken domains are refused
     bad = {"label": "Pet Pals", "domains": [site["domain"]]}
     for css in ["@import url(https://evil.example/x.css);", "body{background:url(https://evil.example/t.png)}", "</style><script>alert(1)</script>"]:
-        assert p.put(f"/admin/sites/{site['key']}", headers=H(site["admin"]), json={**bad, "custom_css": css}).status_code == 400
-    assert p.put("/admin/sites/main", headers=H(site["admin"]), json={"label": "Main", "domains": [site["domain"]]}).status_code == 409
+        assert clients["admin_service"].put(f"/admin/sites/{site['key']}", headers=H(site["admin"]), json={**bad, "custom_css": css}).status_code == 400
+    assert clients["admin_service"].put("/admin/sites/main", headers=H(site["admin"]), json={"label": "Main", "domains": [site["domain"]]}).status_code == 409
 
     # HTTPS only for our domains
     assert p.get(f"/site/domain-allowed?domain={site['domain']}").status_code == 200
@@ -81,7 +81,7 @@ def test_each_website_has_its_own_accounts_data_and_look(clients, site):
         n_site = c.execute(f'SELECT count(*) AS n FROM "site_{site["key"]}".users WHERE user_id = %s', (pet_user["user"]["user_id"],)).fetchone()["n"]
         n_main = c.execute('SELECT count(*) AS n FROM public.users WHERE user_id = %s', (pet_user["user"]["user_id"],)).fetchone()["n"]
     assert (n_site, n_main) == (1, 0)
-    listing = p.get("/admin/sites", headers=H(site["admin"])).json()["sites"]
+    listing = clients["admin_service"].get("/admin/sites", headers=H(site["admin"])).json()["sites"]
     assert {r["site_key"] for r in listing} >= {"main", site["key"]}
 
 
@@ -91,11 +91,11 @@ def test_each_website_picks_its_design(clients, site):
     host = {"host": site["domain"]}
     assert p.get("/site/settings?app=companion", headers=host).json()["layout"] is None
     base = {"label": "Pet Pals", "domains": [site["domain"]]}
-    assert p.put(f"/admin/sites/{site['key']}", headers=H(site["admin"]), json={**base, "layout": "care"}).status_code == 200
+    assert clients["admin_service"].put(f"/admin/sites/{site['key']}", headers=H(site["admin"]), json={**base, "layout": "care"}).status_code == 200
     assert p.get("/site/settings?app=companion", headers=host).json()["layout"] == "care"
     assert p.get("/site/settings?app=companion").json()["layout"] in (None, "helpers", "care", "companion")
-    assert p.put(f"/admin/sites/{site['key']}", headers=H(site["admin"]), json={**base, "layout": "casino"}).status_code == 422
-    listing = {r["site_key"]: r for r in p.get("/admin/sites", headers=H(site["admin"])).json()["sites"]}
+    assert clients["admin_service"].put(f"/admin/sites/{site['key']}", headers=H(site["admin"]), json={**base, "layout": "casino"}).status_code == 422
+    listing = {r["site_key"]: r for r in clients["admin_service"].get("/admin/sites", headers=H(site["admin"])).json()["sites"]}
     assert listing[site["key"]]["layout"] == "care"
 
 
@@ -111,7 +111,7 @@ def test_quote_and_callback_requests_need_a_phone(clients):
     assert p.post("/site/contact", json={**msg, "phone": "+91 98765 43210"}).status_code == 200
     assert p.post("/site/contact", json={**msg, "topic": "callback", "phone": "9876543210"}).status_code == 200
     admin = sign_up(clients, "companion", "admin@test.in", "seeker", "Admin")
-    got = [m for m in p.get("/admin/contact", headers=H(admin)).json() if m["email"] == "ravi@shop.in"]
+    got = [m for m in clients["admin_service"].get("/admin/contact", headers=H(admin)).json() if m["email"] == "ravi@shop.in"]
     assert {m["topic"] for m in got} == {"quote", "callback"} and {m["phone"] for m in got} == {"+919876543210", "9876543210"}
 
 
