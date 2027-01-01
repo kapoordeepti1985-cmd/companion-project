@@ -1,57 +1,20 @@
-# Builds the Android and iPhone app (folder app/) and tries it on an Android emulator and an iPhone simulator.
-# The app shows the live website, so a change to the website needs no new app. See app/README.md.
-name: Real alert
+# Temporary: the built website, for the owner's folder
+name: Website package
 on:
   push:
     branches: [real-alert]
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 permissions:
   contents: write
-env:
-  APP_BUILD: ${{ github.run_number }}
-
 jobs:
-  try-android:
+  package:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40   # it takes 5; the test phone sometimes crashes and never answers
-    strategy:
-      fail-fast: false
-      matrix:
-        include: [{ android: 36, gpu: swangle_indirect }]
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: 24 }
-      - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: 21, cache: gradle }
-      - name: Build
-        run: |
-          (cd web && npm ci --silent && npm run build:companion)
-          (cd app && npm ci)
-          bash app/test/point-here.sh android
-          cd app/android && ./gradlew --no-daemon -q assembleDebug
-      - name: Try it
-        env: { REAL_ALERT: push-token.txt, GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-          img="system-images;android-${{ matrix.android }};google_apis;x86_64"
-          (yes || true) | sdkmanager "$img" emulator > /dev/null
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd" && mkdir -p "$ANDROID_AVD_HOME"   # the two tools look in different folders otherwise
-          echo no | avdmanager create avd -n phone -k "$img" -d pixel_7 > /dev/null
-          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu ${{ matrix.gpu }} -memory 4096 > emulator.log 2>&1 &
-          for i in $(seq 100); do
-            [ "$(adb shell getprop sys.boot_completed 2>/dev/null)" = 1 ] && break
-            kill -0 $! && [ $i -lt 100 ] || { tail -40 emulator.log; echo "The emulator did not start"; exit 1; }
-            sleep 3
-          done
-          adb install -r app/android/app/build/outputs/apk/debug/app-debug.apk
-          (until [ -s push-token.txt ]; do sleep 2; done; gh release upload app-test --clobber push-token.txt) &
-          node app/test/drive.mjs android || { tail -30 emulator.log; adb logcat -d -t 200 '*:E' || true; exit 1; }
-      - uses: actions/upload-artifact@v5
-        if: always()
-        with: { name: "android-${{ matrix.android }}-real-pictures", path: app/test/shots }
-
+      - run: |
+          (cd web && npm ci --silent && npm run build)
+          (cd web/dist && zip -qr ../../website-build.zip .)
+          gh release upload app-test --clobber website-build.zip
+        env: { GH_TOKEN: "${{ github.token }}" }
