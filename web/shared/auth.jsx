@@ -4,6 +4,7 @@ import { appName, getAuth, logout, onAuth, post, put, setAuth } from './api.js'
 import { brandSettings } from './brand.js'
 import LangPicker from './i18n/LangPicker.jsx'
 import * as ws from './ws.js'
+import { CheckedForm } from './form.jsx'
 import { Err, useAction } from './ui.jsx'
 import { PincodeFields } from './pincode.jsx'
 
@@ -57,19 +58,19 @@ export function EmailSignIn({ onNew, sentTo, onSent, intro, start }) {
   const swap = (to) => { setError(null); setMode(to) }
   if (sent) {
     return (
-      <form className="form-gap" onSubmit={verify}>
+      <CheckedForm summary={false} className="form-gap" onSubmit={verify}>
         <p>We sent a 6-digit code to <b>{sent}</b>. If you can't see it, look in your spam folder.</p>
         {devCode && <p className="warn small">Test mode, no email sent. Your code is <b>{devCode}</b>.</p>}
-        <label>Code<input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} /></label>
+        <label>Code<input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" data-msg="Enter the 6 digits of the code." maxLength={6} required autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} /></label>
         <button disabled={busy}>{busy ? 'Checking…' : 'Continue'}</button>
         <button type="button" className="ghost" onClick={() => { setError(null); setSent(null) }}>Send a new code, or use another email</button>
         <button type="button" className="ghost" onClick={() => { swap('password'); setSent(null) }}>Use my password instead</button>
         <Err>{error}</Err>
-      </form>
+      </CheckedForm>
     )
   }
   return (
-    <form className="form-gap" onSubmit={mode === 'code' ? sendCode : login}>
+    <CheckedForm summary={false} className="form-gap" onSubmit={mode === 'code' ? sendCode : login}>
       {intro}
       <label>Email<input type="email" required autoFocus autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></label>
       {mode === 'password' && <label>Password<input type="password" required maxLength={200} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>}
@@ -78,7 +79,7 @@ export function EmailSignIn({ onNew, sentTo, onSent, intro, start }) {
         ? <button type="button" className="ghost" onClick={() => swap('password')}>Use my password instead</button>
         : <button type="button" className="ghost" onClick={() => swap('code')}>New here, or forgot it? Get a code by email</button>}
       <Err>{error}</Err>
-    </form>
+    </CheckedForm>
   )
 }
 
@@ -122,7 +123,8 @@ export function SignIn({ title, tagline, roles }) {
       <div className="card">
         {!signupToken && <EmailSignIn onNew={(t, to) => { setNewEmail(to); setSignupToken(t) }} />}
         {signupToken && (
-          <form className="form-gap" onSubmit={signup}>
+          <CheckedForm className="form-gap" onSubmit={signup}
+            check={() => [app === 'companion' && !short && !form.state && ['[data-pin]', 'Enter a pincode we can find, so that we can fill in your state.'], askPrefers && !form.prefers && ['.ask-prefers', 'Please choose one.']]}>
             <p>Welcome. This makes a new account for <b>{newEmail}</b>. You fill this in only once: next time, your email and the code are enough.</p>
             <label>First name<input required maxLength={40} value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} /></label>
             {roles && roles.length > 1 && (
@@ -139,19 +141,19 @@ export function SignIn({ title, tagline, roles }) {
             </label>
             </>}
             {app === 'companion' && (
-              <label>Mobile number<input type="tel" autoComplete="tel" required maxLength={25} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="98765 43210" />
+              <label>Mobile number<input data-mobile type="tel" autoComplete="tel" required maxLength={25} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="98765 43210" />
                 <span className="small muted">{form.role === 'companion' ? 'Private. A customer sees it only after you accept their job.' : 'Private. A helper sees it only after accepting your booking. Outside India? Start with + and your country code.'}</span></label>
             )}
             {app === 'companion' && !short && <PincodeFields value={form} required onChange={(v) => setForm((x) => ({ ...x, ...v }))} />}
             {askPrefers && (
-              <Choices label="I'd like to spend time with" name="prefers" value={form.prefers} onChange={(v) => setForm({ ...form, prefers: v })}
+              <div className="ask-prefers"><Choices label="I'd like to spend time with" name="prefers" value={form.prefers} onChange={(v) => setForm({ ...form, prefers: v })}
                 options={[['women', 'Women', '👩'], ['men', 'Men', '👨'], ['anyone', 'Anyone', '✨']]} compact
-                hint="We use this only to order the companions you see. You can change it any time." />
+                hint="We use this only to order the companions you see. You can change it any time." /></div>
             )}
             <p className="small muted">{short ? 'By continuing you confirm you are 18 or older, and agree to the community rules.' : 'You must be 18 or older. By continuing you agree to the community rules.'}</p>
             <button className="wide-btn" disabled={busy}>{busy ? 'Creating your account…' : 'Create my account'}</button>
             <button type="button" className="ghost" onClick={() => { run(async () => {}); setSignupToken(null) }}>I have an account with another email</button>
-          </form>
+          </CheckedForm>
         )}
         <Err>{error}</Err>
       </div>
@@ -182,13 +184,13 @@ export function PasswordCard() {
         <button className="ghost small" disabled={act.busy} onClick={start}>{user.has_password ? 'Change password' : 'Set a password'}</button>
       </>}
       {step === 'form' && (
-        <form className="form-gap" onSubmit={save}>
+        <CheckedForm summary={false} className="form-gap" onSubmit={save}>
           <p className="small">We sent a 6-digit code to <b>{user.email}</b>.</p>
           {devCode && <p className="warn small">Test mode, no email sent. Your code is <b>{devCode}</b>.</p>}
-          <label>Code<input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.replace(/\D/g, '') })} /></label>
+          <label>Code<input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" data-msg="Enter the 6 digits of the code." maxLength={6} required value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.replace(/\D/g, '') })} /></label>
           <label>New password<input type="password" autoComplete="new-password" required minLength={8} maxLength={200} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /><span className="small muted">At least 8 characters.</span></label>
           <button disabled={act.busy}>Save password</button>
-        </form>
+        </CheckedForm>
       )}
       <Err>{act.error}</Err>
     </div>

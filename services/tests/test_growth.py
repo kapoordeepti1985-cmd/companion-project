@@ -44,14 +44,15 @@ def test_growth_numbers(clients):
     see = lambda by="day": clients["admin_service"].get(f"/admin/growth?by={by}", headers=H(admin)).json()   # noqa: E731
     before, months = see(), see("month")
 
-    def visit(ip, ua=PHONE, path="/growth", **h):
-        r = p.post("/site/visit", json={"app": "companion", "path": path}, headers={"X-Real-IP": ip, "User-Agent": ua, **h})
+    def visit(ip, ua=PHONE, path="/growth", details=False, **h):
+        r = p.post("/site/visit", json={"app": "companion", "path": path, "details": details}, headers={"X-Real-IP": ip, "User-Agent": ua, **h})
         return r.json()["recorded"]
     assert visit("10.7.0.1") and visit("10.7.0.1", path="/pricing")       # one person, two visits
     assert not visit("10.7.0.1")                                         # a reload
     assert visit("10.7.0.1", ua=PHONE.replace("Pixel 8", "Cubot X70"))   # another phone behind the same address
     assert visit("10.7.0.2", ua="Mozilla/5.0 (compatible; Googlebot/2.1)")   # a robot: kept, not counted
-    assert visit("10.7.0.3", **H(admin))                                 # the admin: not counted
+    assert visit("10.7.0.3", details=True, **H(admin))                   # the admin: kept, not counted
+    assert not visit("10.7.0.4", **H(admin))                             # without the cookie OK it isn't even kept
 
     c1, c2 = _person("seeker", _ago(3)), _person("seeker", _ago(1))
     test = _person("seeker", _ago(1), is_fake=True)

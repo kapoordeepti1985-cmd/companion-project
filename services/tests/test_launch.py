@@ -4,7 +4,7 @@ import uuid
 import pytest
 
 from booking_service import browse
-from common import features, notices, pincodes
+from common import features, jobs, notices, pincodes
 from common.store import get_store
 from tests.conftest import H, sign_up
 from tests.test_marketplace import ORDER, _customer, sent  # noqa: F401  (sent: a fixture)
@@ -158,3 +158,14 @@ def test_a_service_gets_its_hindi_name_in_admin(clients):
     assert save(name_hi=" बाज़ार के काम ").status_code == 200 and hindi() == "बाज़ार के काम"
     assert save().status_code == 200 and hindi() == "बाज़ार के काम"   # a page from before this field doesn't wipe it
     assert save(name_hi="").status_code == 200 and hindi() is None
+
+
+def test_an_approved_helper_is_told_by_email(clients, hiring, monkeypatch):
+    """The thank you page after saving the helper profile promises it."""
+    mails, real = [], jobs.enqueue
+    monkeypatch.setattr(jobs, "enqueue", lambda kind, p: (mails.append((kind, p)), real(kind, p))[1])
+    h = _helper(clients, "la-mail@test.in", ["errands"], _admin(clients))
+    uid = h["user"]["user_id"]
+    assert [p["payload"] for k, p in mails if k == "email.notice" and p["user_id"] == uid and p["kind"] == "helper_approved"] == [{"hiring": True}]
+    subject, text, _ = notices.render("helper_approved", {"hiring": True}, get_store().get("users", {"user_id": uuid.UUID(uid)}))
+    assert "approved" in subject and "Your helper profile is approved" in text

@@ -7,14 +7,18 @@ import { get, post, put, setAuth } from '@shared/api.js'
 import { GENDERS, useAuth } from '@shared/auth.jsx'
 import { hiring, payOnline } from '@shared/brand.js'
 import { howLong, phoneText, rupees, when } from '@shared/format.js'
+import { CheckedForm } from '@shared/form.jsx'
 import { PincodeInput } from '@shared/pincode.jsx'
 import { Err, Loading, useAction, useLoad } from '@shared/ui.jsx'
 import * as ws from '@shared/ws.js'
 import { PhotoChoice } from './Browse.jsx'
 import { Alerts, partOn, PhotoUpload, PlanRequests, SosButton, WellbeingForm } from './Care.jsx'
+import { FREE_TIMES, FreeTimes, FreeTimesCard, timesWrong, toForm, toServer } from './FreeTimes.jsx'
 import { SERVICE_ICONS } from './icons.jsx'
 import { KycCards, KycReminder } from './Kyc.jsx'
 import { CallLink, PhoneField, savePhone, StarForm, Stars, Status, VisitFor } from './Customer.jsx'
+import { AlertsCard, ANSWERED } from './RequestAlert.jsx'
+import { THANKS } from './Thanks.jsx'
 import { HelperMoney } from '../Wallet.jsx'
 import './helpers.css'
 import './account.css'
@@ -28,7 +32,6 @@ const HELPER_STATUS = {
 
 // The number of customers waiting for this helper's answer, for the menu. Asked again after each page change, notice or
 // answer, and every 2 minutes.
-const ANSWERED = 'request-answered'
 export function useWaiting(isHelper) {
   const { pathname } = useLocation()
   const [n, setN] = useState({})
@@ -57,7 +60,8 @@ export function Jobs() {
   useEffect(() => {   // a new request shows up by itself; the timer is for when the live connection drops
     const off = ws.subscribe((ev) => { if (ev.type === 'notify') reload() })
     const t = setInterval(() => { if (!document.hidden) reload() }, racing ? 20000 : 60000)   // racing: someone else may be faster
-    return () => { off(); clearInterval(t) }
+    window.addEventListener(ANSWERED, reload)   // answered on the full screen (RequestAlert.jsx), or taken by someone else
+    return () => { off(); clearInterval(t); window.removeEventListener(ANSWERED, reload) }
   }, [racing])   // eslint-disable-line react-hooks/exhaustive-deps
   if (err) return <Err>{err}</Err>
   if (!d) return <Loading />
@@ -67,6 +71,7 @@ export function Jobs() {
       <div className="card stack" style={{ maxWidth: 640 }}>
         <h1 style={{ margin: 0 }}>Welcome, helper!</h1>
         <p style={{ margin: 0 }}>{HELPER_STATUS[d.status]}</p>
+        <AlertsCard />
         <KycReminder />
         <Link to="/helper-profile"><button className="ghost">Open my helper profile</button></Link>
       </div>
@@ -104,10 +109,11 @@ export function Jobs() {
         </section>
       )}
       <Err>{act.error}</Err>
+      <AlertsCard />
       <PlanRequests />
       <KycReminder />
       <div className="tk-head"><h1 style={{ margin: 0 }}>{mine.length ? 'More tasks near you' : 'Tasks near you'}</h1><button className="ghost" onClick={reload}>Refresh</button></div>
-      <Link to="/helper-profile">Change my services and prices →</Link>
+      <div className="tk-also"><Link to="/helper-profile">Change my services and prices →</Link><Link to={FREE_TIMES}>Change my free times →</Link></div>
       {!others.length && hiring() ? <p className="muted">You are approved. Customers can't book yet: we open booking area by area, and tell you by email when it opens in yours. Until then, you can add services and regions in your <Link to="/helper-profile">helper profile</Link>.</p>
         : !others.length && <p className="muted">{mine.length ? 'No other tasks near you right now.' : 'No requests right now.'} We ask you as soon as a customer near you needs a service you offer. Add more skills in your <Link to="/helper-profile">helper profile</Link>, or check again later.</p>}
       {others.map(card)}
@@ -165,33 +171,33 @@ export function JobDetail() {
         <div className="card stack">
           <b>When you arrive</b>
           <p className="small muted" style={{ margin: 0 }}>Ask the customer for the 4-digit start code on their booking. Five wrong codes and the customer gets a new one.</p>
-          <div className="row">
-            <input inputMode="numeric" maxLength={4} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="0000" style={{ width: 120, fontSize: '1.4rem', letterSpacing: '.3em' }} />
-            <button disabled={act.busy || otp.length !== 4} onClick={() => act.run(async () => { await post(`/tasks/${id}/start`, { otp }); setOtp(''); reload() })}>Start the task</button>
-          </div>
+          <CheckedForm className="row" summary={false} onSubmit={() => act.run(async () => { await post(`/tasks/${id}/start`, { otp }); setOtp(''); reload() })}>
+            <label className="tk-code"><input inputMode="numeric" aria-label="Start code" required pattern="[0-9]{4}" data-msg="Enter the 4 digits of the code." maxLength={4} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="0000" style={{ width: 120, fontSize: '1.4rem', letterSpacing: '.3em' }} /></label>
+            <button disabled={act.busy}>Start the task</button>
+          </CheckedForm>
           <button className="ghost small" disabled={act.busy} onClick={() => window.confirm(t.for_me ? 'Cancel this job? The customer will have to find someone else.' : 'Step back from this task? It opens again for other helpers.') && act.run(async () => { await post(`/tasks/${id}/leave`); nav('/my-jobs') })}>I can't make it</button>
         </div>
       )}
       {st === 'started' && t.photos_ok && <div className="card"><PhotoUpload taskId={id} photos={t.photos} onDone={reload} /></div>}
       {st === 'started' && (
-        <div className="card stack">
+        <CheckedForm className="card stack" summary={false} onSubmit={() => act.run(async () => { await post(`/tasks/${id}/finish`, { note, wellbeing: well }); reload() })}>
           <b>Finish the task</b>
           {t.care && t.visit_for && <WellbeingForm name={t.visit_for.name} value={well} onChange={setWell} />}
-          <label>Short report for the customer<textarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What you did, anything they should know." /></label>
-          <button disabled={act.busy || note.trim().length < 3} onClick={() => act.run(async () => { await post(`/tasks/${id}/finish`, { note, wellbeing: well }); reload() })}>Mark as finished</button>
+          <label>Short report for the customer<textarea required minLength={3} rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What you did, anything they should know." /></label>
+          <button disabled={act.busy}>Mark as finished</button>
           <p className="small muted" style={{ margin: 0 }}>The customer then gets a happy code by email and on their booking. Ask them for it to complete the job.</p>
-        </div>
+        </CheckedForm>
       )}
       {st === 'finished' && t.my_code_ok && t.status !== 'completed' && <div className="card"><b className="ok">Happy code accepted.</b> <span className="muted">The job completes when every helper on it has finished and entered their code.</span></div>}
       {st === 'finished' && !t.my_code_ok && ['in_progress', 'done'].includes(t.status) && (
-        <form className="card stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await post(`/tasks/${id}/finish-code`, { otp }); setOtp(''); reload() }) }}>
+        <CheckedForm className="card stack" summary={false} onSubmit={() => act.run(async () => { await post(`/tasks/${id}/finish-code`, { otp }); setOtp(''); reload() })}>
           <b>Enter the customer's happy code</b>
           <p className="small muted" style={{ margin: 0 }}>{direct ? `Collect ${rupees(t.my_share_paise)} from the customer, by UPI or cash, and ask for their happy code. The job is complete only when you enter it.` : `We sent it to the customer by email, and it's on their booking. It completes the job and unlocks your ${rupees(t.my_share_paise)}.`}</p>
           <div className="row">
-            <input inputMode="numeric" autoComplete="off" aria-label="Happy code" maxLength={4} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="0000" style={{ width: 120, fontSize: '1.4rem', letterSpacing: '.3em' }} />
-            <button disabled={act.busy || otp.length !== 4}>Complete the job</button>
+            <label className="tk-code"><input inputMode="numeric" autoComplete="off" aria-label="Happy code" required pattern="[0-9]{4}" data-msg="Enter the 4 digits of the code." maxLength={4} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="0000" style={{ width: 120, fontSize: '1.4rem', letterSpacing: '.3em' }} /></label>
+            <button disabled={act.busy}>Complete the job</button>
           </div>
-        </form>
+        </CheckedForm>
       )}
       {st === 'paid' && direct && <div className="card"><b className="ok">Job completed.</b> <span className="muted">The customer pays you {rupees(t.my_share_paise)} directly.</span></div>}
       {st === 'paid' && !direct && <div className="card"><b className="ok">🔓 {rupees(t.my_share_paise)} is unlocked in your wallet.</b> <Link to="/wallet">Withdraw it to your bank →</Link></div>}
@@ -249,11 +255,12 @@ export function HelperProfile() {
   const [money] = useLoad(() => (payOnline() ? get('/wallet/me') : Promise.resolve(null)))
   const [f, setF] = useState(null)
   const act = useAction()
+  const nav = useNavigate()
   const want = useSearchParams()[0].get('service')   // came from "Join for this work" on the website: already ticked
   if (err) return <Err>{err}</Err>
   if (!d) return <Loading />
   const p = d.profile
-  const v = f || { regions: d.regions.filter((r) => r.pincode !== p?.pincode), skills: [...new Set([...(p?.skills || []), ...(!p && d.services.some((s) => s.slug === want) ? [want] : [])])], pincode: p?.pincode || user.pincode || '', college: p?.college || '', about: p?.about || '', other: !!p?.other_service || (!p && want === 'other'), otherName: p?.other_service || '', phone: phoneText(d.phone), rupees: Object.fromEntries(d.services.map((s) => [s.slug, String((d.prices[s.slug] ?? s.price_paise) / 100)])) }
+  const v = f || { regions: d.regions.filter((r) => r.pincode !== p?.pincode), skills: [...new Set([...(p?.skills || []), ...(!p && d.services.some((s) => s.slug === want) ? [want] : [])])], pincode: p?.pincode || user.pincode || '', college: p?.college || '', about: p?.about || '', other: !!p?.other_service || (!p && want === 'other'), otherName: p?.other_service || '', phone: phoneText(d.phone), times: toForm(d.availability), rupees: Object.fromEntries(d.services.map((s) => [s.slug, String((d.prices[s.slug] ?? s.price_paise) / 100)])) }
   const prices = Object.fromEntries(d.services.filter((s) => v.skills.includes(s.slug) && !s.for_business).map((s) => [s.slug, Math.round(+v.rupees[s.slug] * 100)]))
   const toggle = (slug) => setF({ ...v, skills: v.skills.includes(slug) ? v.skills.filter((x) => x !== slug) : [...v.skills, slug] })
   const trust = (
@@ -273,28 +280,37 @@ export function HelperProfile() {
   return (
     <div className="stack" style={{ maxWidth: 760 }}>
       <h1 style={{ margin: 0 }}>{p ? 'My helper profile' : 'Which services do you want to provide?'}</h1>
-      {!p && <p style={{ margin: 0 }}>Tick every service you can do and set your price. Then choose the regions you can work in, and send it for approval.</p>}
+      {!p && <p style={{ margin: 0 }}>Tick every service you can do and set your price. Then choose the regions and times you can work, and send it for approval.</p>}
       {p && <div className="card"><b>Status:</b> {HELPER_STATUS[p.status]}</div>}
       {money && <><HelperMoney w={money} /><Link to="/wallet">Open my wallet and withdraw →</Link></>}
+      {p && <FreeTimesCard a={d.availability} />}
       {p && <KycCards />}
       {p && trust}
       {p && partOn('helper_browse') && <PhotoChoice state={d.photo_state} photo={d.trust.photo} onDone={reload} />}
-      <form className="card stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { if (v.phone !== phoneText(d.phone)) await savePhone(v.phone); await put('/helpers/me', { skills: v.skills, other_service: v.other ? v.otherName.trim() : '', pincode: v.pincode, work_pincodes: v.regions.map((r) => r.pincode), college: v.college, about: v.about, prices }); setF(null); reload() }) }}>
+      <CheckedForm className="card stack" onSubmit={() => act.run(async () => { if (v.phone !== phoneText(d.phone)) await savePhone(v.phone); await put('/helpers/me', { skills: v.skills, other_service: v.other ? v.otherName.trim() : '', pincode: v.pincode, work_pincodes: v.regions.map((r) => r.pincode), college: v.college, about: v.about, prices, ...(!p && { availability: toServer(v.times) }) }); nav(THANKS) })}
+        check={() => [!v.skills.length && !v.other && ['.tk-offers-top', 'Tick at least one service you can do.'], ...unadded(), ...(p ? [] : timesWrong(v.times))]}>
         <Offers services={d.services} fee={d.fee_percent} chosen={v.skills} onToggle={toggle} rupeesOf={v.rupees} onPrice={(slug, r) => setF({ ...v, rupees: { ...v.rupees, [slug]: r } })}
           other={v.other} onOther={(other) => setF({ ...v, other })} otherName={v.otherName} onOtherName={(otherName) => setF({ ...v, otherName })} />
         <Regions home={v.pincode} onHome={(pincode) => setF({ ...v, pincode })} list={v.regions} onList={(change) => setF((x) => ({ ...(x || v), regions: change((x || v).regions) }))} />
+        {!p && <FreeTimes value={v.times} onChange={(times) => setF({ ...v, times })} />}
         <div className="row">
           <label>College and course (if you study)<input maxLength={120} value={v.college} onChange={(e) => setF({ ...v, college: e.target.value })} /></label>
         </div>
         <PhoneField value={v.phone} onChange={(phone) => setF({ ...v, phone })} hint="Customers see it only after you accept their job." />
-        <label>About you<textarea rows={3} maxLength={600} value={v.about} onChange={(e) => setF({ ...v, about: e.target.value })} placeholder="Languages, experience, the hours you're usually free." /></label>
-        <button disabled={act.busy || !(v.skills.length || v.other)}>{p ? 'Save' : 'Send for approval'}</button>
+        <label>About you<textarea rows={3} maxLength={600} value={v.about} onChange={(e) => setF({ ...v, about: e.target.value })} placeholder="Languages you speak, and your experience." /></label>
+        <button disabled={act.busy}>{act.busy ? 'Saving…' : p ? 'Save' : 'Send for approval'}</button>
         <Err>{act.error}</Err>
-      </form>
+      </CheckedForm>
       {!p && trust}
       {!p && <p className="small muted" style={{ margin: 0 }}>Next, we ask for your Aadhaar, PAN and bank account, so we can approve you and pay you.</p>}
     </div>
   )
+}
+
+// a pincode typed under "Add another region" that wasn't added: without this it would be lost without a word
+const unadded = () => {
+  const box = document.querySelector('input[name=another-region]')
+  return box?.value && box.dataset.pin === 'bad' ? [['input[name=another-region]', "This region isn't added. Correct the pincode, or empty this box."]] : []
 }
 
 // Where they can work: the area around their home, and up to 10 more, each added by its pincode.
@@ -312,7 +328,7 @@ function Regions({ home, onHome, list, onList }) {
       <p className="small muted" style={{ margin: 0 }}>You get requests from the district around it. Can you work in other regions too? Add a pincode from each.</p>
       {list.length > 0 && <ul>{list.map((r) => <li key={r.pincode}>📍 {r.district} <span className="small muted">{r.pincode}, {r.state}</span>
         <button type="button" className="ghost" aria-label={`Remove ${r.district} ${r.pincode}`} onClick={() => onList((l) => l.filter((x) => x.pincode !== r.pincode))}>✕</button></li>)}</ul>}
-      {list.length < MOST_REGIONS ? <PincodeInput label="Add another region (its pincode)" value={more} onChange={setMore} onFound={add} />
+      {list.length < MOST_REGIONS ? <PincodeInput name="another-region" label="Add another region (its pincode)" value={more} onChange={setMore} onFound={add} />
         : <p className="small muted" style={{ margin: 0 }}>You have added {MOST_REGIONS} regions, the most you can have.</p>}
     </fieldset>
   )
@@ -332,7 +348,7 @@ export function StartWorking() {
     <div className="stack" style={{ maxWidth: 560 }}>
       <h1 style={{ margin: 0 }}>Work with us</h1>
       <p style={{ margin: 0 }}>Earn by helping people near your home. Next, you choose your services and see what you earn for each one.</p>
-      <form className="card stack" onSubmit={save}>
+      <CheckedForm className="card stack" onSubmit={save}>
         {!user.date_of_birth && <label>Date of birth<input type="date" required value={f.date_of_birth} onChange={set('date_of_birth')} /></label>}
         {!user.gender && <label>I am<select required value={f.gender} onChange={set('gender')}><option value="" disabled>Choose</option>{GENDERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
         <PhoneField value={f.phone} onChange={(phone) => setF({ ...f, phone })} hint="Customers see it only after you accept their job." />
@@ -340,7 +356,7 @@ export function StartWorking() {
         <p className="small warn" style={{ margin: 0 }}><b>{user.email} becomes a helper account.</b> You can't book help with it any more. To keep booking too, sign out and register as a helper with another email.</p>
         <button disabled={act.busy}>Continue and choose services</button>
         <Err>{act.error}</Err>
-      </form>
+      </CheckedForm>
     </div>
   )
 }
@@ -353,6 +369,7 @@ function Offers({ services, fee: percent, chosen, onToggle, rupeesOf, onPrice, o
   return (
     <fieldset className="tk-offers">
       <legend>Services and what you earn</legend>
+      <div className="tk-offers-top" />
       <p className="small muted" style={{ margin: 0 }}>Tick a service to set your price. You can change it any time; bookings already made keep their price.{payOnline() && ` We keep ${fee}% of what the customer pays, and the rest is yours.`}</p>
       {!payOnline() && <p className="tk-free"><b>It's free for now: you keep the full amount.</b> The customer pays you directly when the service is complete. A fee may come later, and we'll tell you before it starts.</p>}
       {services.map((s) => {

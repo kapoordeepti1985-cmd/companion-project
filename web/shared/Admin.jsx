@@ -364,7 +364,7 @@ function SiteVisitsAdmin() {
                         <tr key={v.visit_id}>
                           <td className="small muted">{v.created_at ? when(v.created_at) : '—'}</td>
                           <td><b>{v.viewer_name}</b></td>
-                          <td className="small"><code>{v.ip_address || '—'}</code></td>
+                          <td className="small">{/^anon-/.test(v.ip_address || '') ? 'Not recorded' : <code>{v.ip_address || '—'}</code>}</td>
                           <td className="small">{locText}</td>
                           <td className="small">{[v.device_type, v.browser, v.os_name].filter(Boolean).join(' · ') || '—'}</td>
                           <td className="small">{v.path || '/'}</td>

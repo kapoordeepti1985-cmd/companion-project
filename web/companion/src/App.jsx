@@ -9,6 +9,7 @@ import AdminPage from '@shared/Admin.jsx'
 import Shell from '@shared/Shell.jsx'
 import { HomePage, siteRoutes } from '@shared/site/pages.jsx'
 import { site } from './site.js'
+import { detailsAllowed } from '@shared/consent.js'
 import Footer from './helpers/Footer.jsx'
 import { contactEmail, helperLegal, helperPages } from './helpers/content.js'
 import Explore from './Explore.jsx'
@@ -31,16 +32,20 @@ import { hiringPages, JOIN } from './helpers/hiring.js'
 import { AreasTab } from './helpers/AdminAreas.jsx'
 import BrowseHelpers from './helpers/Browse.jsx'
 import { BookPopupProvider, OpenBooking } from './helpers/BookPopup.jsx'
-import { TaskDetail } from './helpers/Customer.jsx'
+import { BookingThanks, TaskDetail } from './helpers/Customer.jsx'
 import { CustomerHome, CustomerProfile, CustomerRatings, MyTasks, Payments } from './helpers/Account.jsx'
 import { FamilyPage, JoinFamily, RegularVisits } from './helpers/Care.jsx'
+import { FREE_TIMES, FreeTimesPage } from './helpers/FreeTimes.jsx'
 import { HelperProfile, HelperRatings, JobDetail, Jobs, MyJobs, StartWorking, useWaiting } from './helpers/Helper.jsx'
+import { HelperThanks, THANKS } from './helpers/Thanks.jsx'
 import { FeaturesTab, HelpersTab, ServicesTab, TasksTab } from './helpers/AdminHelpers.jsx'
 import { SitesTab, SiteSwitcher } from './helpers/AdminSites.jsx'
 import { TestSiteBar } from './helpers/TestSiteBar.jsx'
 import { Icon } from './helpers/icons.jsx'
 import AppTabs from './helpers/AppTabs.jsx'
+import RequestAlert from './helpers/RequestAlert.jsx'
 import HomeScreenHint from './helpers/HomeScreenHint.jsx'
+import { InstallButton } from './helpers/install.jsx'
 import ServicesMenu from './helpers/ServicesMenu.jsx'
 import { CareHome, CarePlansPage } from './helpers/CareSite.jsx'
 
@@ -62,6 +67,7 @@ const helperSite = () => ({
   workLink: ['/become-a-helper', 'Work with us', 'Want to earn?'],   // always in view at the top, also on a phone
   registerIcon: <Icon name="calendar-days" size={18} />,
   tagline: 'Your Trusted Helper',
+  InstallButton,   // "Install app", at the top right
   quietHeader: true,   // the text size button is in the footer
   ticker: null,
   home: { ...site.home, safety: helperPages.about.values, finalTitle: 'What do you need help with?', ctas: [['/book', 'Book a helper'], ['/become-a-helper', 'Work with us']] },
@@ -145,18 +151,14 @@ function Site() {
     post('/site/visit', {
       app: 'companion',
       path: window.location.pathname,
-      referrer: document.referrer || '',
-      timezone: tz,
-      language: navigator.language || '',
-      screen: scr,
-      viewport: vp,
+      ...(detailsAllowed() && { details: true, referrer: document.referrer || '', timezone: tz, language: navigator.language || '', screen: scr, viewport: vp }),
     }).catch(() => {})
   }, [])
   const w = webSite()
   const page = (El) => <SiteLayout site={w}><El site={w} /></SiteLayout>
   return (
     <BookPopupProvider on={marketplace()} title={layout() === 'care' ? w.registerLabel : 'Book a helper'}>
-    {marketplace() && pathname === '/' && <HomeScreenHint brand={w.brand} />}
+    {marketplace() && ['/', '/become-a-helper'].includes(pathname) && <HomeScreenHint brand={w.brand} />}
     <Routes>
       {siteRoutes(w)}
       {marketplace() && [
@@ -242,22 +244,26 @@ const customerLinks = (user) => (isHiring() ? [
 function MarketplaceApp({ user, isHelper }) {
   const { pathname } = useLocation()
   const waiting = useWaiting(isHelper)
-  const links = [['/', 'Tasks near me'], ['/my-jobs', 'My jobs'], ['/ratings', 'Ratings'], ...(isOn('visit_plans') ? [['/regular-visits', 'Regular visits']] : []), ['/chats', 'Chats'], ...(payOnline() ? [['/wallet', 'Earnings']] : []), ['/helper-profile', 'Helper profile'], ['/profile', 'Profile']]
+  const links = [['/', 'Tasks near me'], ['/my-jobs', 'My jobs'], [FREE_TIMES, 'My free times'], ['/ratings', 'Ratings'], ...(isOn('visit_plans') ? [['/regular-visits', 'Regular visits']] : []), ['/chats', 'Chats'], ...(payOnline() ? [['/wallet', 'Earnings']] : []), ['/helper-profile', 'Helper profile'], ['/profile', 'Profile']]
   const side = !isHelper && !pathname.startsWith('/admin') && customerLinks(user).map(([to, label, icon]) => [to, label, <Icon key={to} name={icon} />])
   const old = (key, el) => (isOn(key) ? el : <Navigate to="/" replace />)
   return (
     <Shell title={site.brand} links={isHelper ? links : customerLinks({}).filter(([to]) => to !== '/contact')} side={side} counts={waiting} sideOut={<Icon name="log-out" />}>
+      {isHelper && isOn('helper_jobs') && <RequestAlert />}
       <Routes>
         <Route path="/" element={isHelper ? <Jobs /> : <CustomerHome more={customerLinks(user).slice(5)} />} />
         {!isHelper && ['/book', '/book/:slug'].map((p) => <Route key={p} path={p} element={<OpenPopup />} />)}
         {!isHelper && <Route path="/my-tasks" element={<MyTasks />} />}
         {!isHelper && <Route path="/my-tasks/:id" element={<TaskDetail />} />}
+        {!isHelper && <Route path="/my-tasks/:id/thank-you" element={<BookingThanks />} />}
         {isOn('visit_plans') && <Route path="/regular-visits" element={<RegularVisits />} />}
         {!isHelper && isOn('family_sharing') && <Route path="/family" element={<FamilyPage />} />}
         {!isHelper && isOn('family_sharing') && <Route path="/family/join/:code" element={<JoinFamily />} />}
         {isHelper && <Route path="/my-jobs" element={<MyJobs />} />}
         {isHelper && <Route path="/my-jobs/:id" element={<JobDetail />} />}
         {isHelper && <Route path="/helper-profile" element={<HelperProfile />} />}
+        {isHelper && <Route path={FREE_TIMES} element={<FreeTimesPage />} />}
+        {isHelper && <Route path={THANKS} element={<HelperThanks />} />}
         {!isHelper && <Route path="/helper-profile" element={<StartWorking />} />}
         <Route path="/chats" element={<BookingChats />} />
         <Route path="/chats/:id" element={<BookingChats />} />

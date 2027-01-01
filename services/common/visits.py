@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 
 log = logging.getLogger("visits")
+ROBOTS = r"(?<!cu)bot|crawl|spider|slurp|headless|lighthouse|facebookexternalhit"   # (Cubot is a phone)
 _clicks_ready = False
 
 
@@ -66,7 +67,7 @@ def ensure_tables(s) -> None:
                 "viewer_name text", "referrer text", "ip_address text",
                 "country text", "region text", "city text", "timezone text",
                 "language text", "user_agent text", "device_type text",
-                "browser text", "os_name text", "screen text", "viewport text",
+                "browser text", "os_name text", "screen text", "viewport text", "details_ok boolean",
             ):
                 c.execute(f"ALTER TABLE site_visits ADD COLUMN IF NOT EXISTS {col}")
             c.execute("CREATE INDEX IF NOT EXISTS idx_site_visits_app_created ON site_visits (app, created_at)")

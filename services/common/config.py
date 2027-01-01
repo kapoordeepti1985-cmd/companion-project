@@ -107,6 +107,10 @@ class Settings:
         self.alert_email = e("ALERT_EMAIL", "") or self.contact_email
         self.web_url = e("WEB_URL", "")   # where the web server answers inside Docker, so somebody notices when it is down
 
+        # alerts on helpers' phones in the Android app: the Firebase service account key file, in base64 (common/push.py).
+        # Browsers and the website on the home screen need nothing.
+        self.fcm_service_account = e("FCM_SERVICE_ACCOUNT", "")
+
         # media
         self.media_dir = e("MEDIA_DIR", os.path.join(os.path.dirname(__file__), "..", "data", "media"))
         self.public_media_base = e("PUBLIC_MEDIA_BASE", "/media")

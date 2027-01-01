@@ -444,3 +444,35 @@ label > .small { font-weight: 400; }
   .ar-table td:last-child { margin-top: .3rem; }
 }
 .ar-svc.enough { border-color: var(--ok); }
+
+/* what is wrong with a field (CheckedForm), where the field sits in a grid or a row */
+.tk-offer > .field-err { grid-column: 1 / -1; text-align: right; }
+.tk-offers-top .field-err { margin: 0; padding: .7rem .9rem; border-radius: 12px; background: color-mix(in srgb, var(--bad) 9%, transparent); }
+.tk-stars, .tk-days { flex-wrap: wrap; }
+.tk-stars .field-err, .tk-days .field-err { flex-basis: 100%; }
+.tk-code { margin: 0; }
+@media (max-width: 640px) { .tk-offer > .field-err { text-align: left; } }
+
+/* when a helper can work (FreeTimes.jsx) */
+.wt { min-width: 0; margin: 1.2rem 0 .4rem; padding: 0; border: 0; }
+.card > .wt:first-child { margin-top: 0; }
+.wt legend { padding: 0; margin-bottom: .3rem; font-weight: 700; }
+.wt-sub { margin-top: .5rem; }
+.wt-kind { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: .6rem; }
+.wt-kind label { display: flex; align-items: center; gap: .7rem; min-height: 54px; margin: 0; padding: .5rem 1rem; border: 1.5px solid var(--line); border-radius: 14px; cursor: pointer; }
+.wt-kind label.on { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 7%, var(--card)); }
+.wt input:is([type=radio], [type=checkbox]) { flex: none; width: 20px; height: 20px; margin: 0; }
+.wt-hours { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; max-width: 460px; align-items: end; }
+.wt-hours label { margin: 0; min-width: 0; }
+.wt-hours :is(select, input) { width: 100%; min-width: 0; min-height: 46px; }
+.wt-row { grid-template-columns: 3rem repeat(2, minmax(0, 1fr)); align-items: start; }
+.wt-row > b { padding-top: 2.2rem; }
+.wt-check { display: flex; align-items: center; gap: .6rem; min-height: 44px; margin: 0; cursor: pointer; }
+.wt-quick { display: flex; flex-wrap: wrap; gap: .5rem; }
+.wt-quick .chip { min-height: 44px; }
+.wt-add { padding: 1rem; border: 1.5px solid var(--line); border-radius: 14px; }
+.wt-dates, .wt-text { list-style: none; display: grid; gap: .4rem; margin: .4rem 0; padding: 0; }
+.wt-dates li { display: flex; align-items: center; gap: .6rem; padding: .3rem .4rem .3rem .9rem; border: 1px solid var(--line); border-radius: 12px; }
+.wt-dates li button { display: grid; place-items: center; flex: none; width: 40px; height: 40px; min-height: 0; margin-left: auto; padding: 0; }
+.wt-text li { display: flex; align-items: baseline; gap: .6rem; }
+:is(.wt-dates, .wt-text) i { font-style: normal; }

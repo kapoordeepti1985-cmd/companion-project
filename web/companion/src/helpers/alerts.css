@@ -1,0 +1,27 @@
+/* the new request on the full screen (RequestAlert.jsx), above everything else */
+.ra-back { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 1rem; background: rgba(20, 8, 26, .72); overflow: auto; }
+.ra { width: min(440px, 100%); padding: 1.4rem 1.3rem 1.1rem; border-radius: 24px; background: var(--card); text-align: center; outline: none; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
+.ra-bell { display: inline-grid; place-items: center; width: 68px; height: 68px; border-radius: 50%; background: #ff9a1f; color: #1d1206; flex: none; }
+.ra > .ra-bell { animation: ra-pulse 1.8s ease-out infinite; }
+@keyframes ra-pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 154, 31, .55); } 70%, 100% { box-shadow: 0 0 0 26px rgba(255, 154, 31, 0); } }
+.ra-top { margin: .8rem 0 0; font-weight: 700; color: var(--muted); }
+.ra h2 { margin: .2rem 0 0; font-size: 1.6rem; line-height: 1.2; }
+.ra-pay { margin: .3rem 0 .9rem; font-size: 1.35rem; font-weight: 800; color: #15803d; }
+.ra dl { margin: 0 0 .9rem; padding: .7rem .9rem; border-radius: 14px; background: color-mix(in srgb, var(--brand) 7%, var(--card)); text-align: left; display: grid; gap: .45rem; }
+.ra dl div { display: grid; grid-template-columns: 4.2rem 1fr; gap: .5rem; }
+.ra dt { color: var(--muted); }
+.ra dd { margin: 0; font-weight: 600; }
+.ra-note { margin: 0 0 .9rem; text-align: left; max-height: 6.5em; overflow: auto; }
+.ra-yes { width: 100%; min-height: 62px; font-size: 1.3rem; font-weight: 800; border-radius: 16px; background: #15803d; border-color: #15803d; color: #fff; }
+.ra-row { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: .6rem; }
+.ra-row button { min-height: 48px; }
+.ra-left { margin: .8rem 0 0; }
+.ra-gone { position: fixed; left: 50%; bottom: 5.5rem; z-index: 90; transform: translateX(-50%); width: max-content; max-width: calc(100% - 2rem); padding: .8rem 1.1rem; border-radius: 14px; background: #1f2937; color: #fff; }
+.ra-card { display: flex; gap: 1rem; align-items: flex-start; border: 2px solid #ff9a1f; }
+.ra-card .ra-bell { width: 52px; height: 52px; }
+.ra-card p { margin: 0; }
+.ra-card ol { margin: 0; padding-left: 1.2rem; }
+.ra-on { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; }
+.ra-on > span { display: inline-flex; align-items: center; gap: .4rem; }
+.ra-on p { flex: 1 0 100%; margin: 0; }
+@media (prefers-reduced-motion: reduce) { .ra > .ra-bell { animation: none; } }

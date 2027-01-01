@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { BrandLogo } from '@shared/site/Logo.jsx'
 import TextSize from '@shared/TextSize.jsx'
 import { brandSettings } from '@shared/brand.js'
+import { askConsent } from '@shared/consent.js'
 import { useMenu } from './ServicesMenu.jsx'
 import { contactEmail } from './content.js'
 import './helpers.css'
@@ -52,7 +53,7 @@ export default function Footer({ site }) {
         </div>
         <div className="ft-end">
           <span>© {new Date().getFullYear()} {site.brand}. For people aged 18 and over.</span>
-          <nav aria-label="Legal"><Link to="/legal/terms">Terms</Link><Link to="/legal/privacy">Privacy</Link><Link to="/legal/grievance">Grievance officer</Link></nav>
+          <nav aria-label="Legal"><Link to="/legal/terms">Terms</Link><Link to="/legal/privacy">Privacy</Link><Link to="/legal/grievance">Grievance officer</Link><button type="button" className="cookie-again" onClick={askConsent}>Cookie choice</button></nav>
           <TextSize />
         </div>
       </div>

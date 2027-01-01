@@ -11,13 +11,17 @@ const plugin = (name) => cap()?.Plugins?.[name]
 
 const STALE_MS = 4 * 3600 * 1000   // an app left in the background this long loads the newest website when it comes back
 
-// Chrome on Android offers this once, early, when the website can be added to the home screen (HomeScreenHint.jsx uses it).
+// Chrome and Edge offer this once, early, when the website can be installed (companion/src/helpers/install.jsx uses it).
 let installOffer = null
-export function takeInstallOffer() { const o = installOffer; installOffer = null; return o }   // it works only once
+const offerListeners = new Set()
+const setOffer = (o) => { installOffer = o; offerListeners.forEach((fn) => fn(!!o)) }
+export const hasInstallOffer = () => !!installOffer
+export function onInstallOffer(fn) { offerListeners.add(fn); fn(!!installOffer); return () => { offerListeners.delete(fn) } }
+export function takeInstallOffer() { const o = installOffer; if (o) setOffer(null); return o }   // it works only once
 
 // Call once, before the app first draws.
 export function startApp() {
-  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installOffer = e })
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); setOffer(e) })
   if (!likeApp()) return
   const ios = inApp() ? cap().getPlatform() === 'ios' : navigator.standalone === true
   document.documentElement.classList.add('app')

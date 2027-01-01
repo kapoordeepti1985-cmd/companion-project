@@ -140,7 +140,11 @@ export async function authedObjectUrl(path) {
   return URL.createObjectURL(await r.blob())
 }
 
+const leaving = new Set()
+export function beforeLogout(f) { leaving.add(f) }   // runs while the person is still signed in
+
 export async function logout() {
+  await Promise.race([Promise.allSettled([...leaving].map((f) => f())), sleep(3000)])   // never keeps anyone signed in
   try { await post('/auth/logout') } catch { /* ignore */ }
   setAuth(null)
 }

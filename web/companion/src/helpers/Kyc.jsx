@@ -2,10 +2,12 @@
 // The first 8 digits of an Aadhaar number are covered here, on the helper's own phone, before the picture is sent:
 // UIDAI doesn't let a private company keep the full number.
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { authedObjectUrl, get, post, put, upload } from '@shared/api.js'
 import { payOnline } from '@shared/brand.js'
+import { CheckedForm } from '@shared/form.jsx'
 import { Err, useAction, useLoad } from '@shared/ui.jsx'
+import { THANKS } from './Thanks.jsx'
 import './kyc.css'
 
 const STATUS = {
@@ -29,6 +31,7 @@ export function KycReminder() {
 }
 
 export function KycCards() {
+  const nav = useNavigate()
   const [k, err, reload] = useLoad(() => get('/helpers/me/kyc'))
   const [bank, bankErr, reloadBank] = useLoad(() => get('/payments/payout-account'))
   const box = useRef(null)
@@ -36,6 +39,12 @@ export function KycCards() {
   if (err || bankErr) return <Err>{err || bankErr}</Err>
   if (!k || !bank) return null
   if (!k.required) return payOnline() ? <BankAccount current={bank} onSaved={reloadBank} /> : null
+  // everything is with our team now: say thank you (and what comes next)
+  const saved = async () => {
+    reloadBank()
+    const now = await get('/helpers/me/kyc').catch(() => null)
+    if (now?.status === 'submitted' && !now.missing.length) nav(THANKS); else reload()
+  }
   const sent = k.status === 'submitted' || k.status === 'approved'
   return (
     <section id="papers" ref={box} className="stack" aria-label="ID and bank details">
@@ -45,8 +54,8 @@ export function KycCards() {
         {k.status === 'rejected' && <p className="warn" style={{ margin: 0 }}><b>{k.reason}</b></p>}
         <p className="small muted" style={{ margin: 0 }}>Your ID, your PAN and your bank account must all be in the same name. Only you and our team can use these details. Customers never see them.</p>
       </div>
-      <IdForm key={k.status} k={k} sent={sent} onSaved={reload} />
-      {sent && <BankAccount current={bank} name={k.id_name} step onSaved={() => { reloadBank(); reload() }} />}
+      <IdForm key={k.status} k={k} sent={sent} onSaved={saved} />
+      {sent && <BankAccount current={bank} name={k.id_name} step onSaved={saved} />}
     </section>
   )
 }
@@ -70,43 +79,45 @@ function IdForm({ k, sent, onSaved }) {
       </div>
     )
   }
-  const ready = idPic && panPic && (!aadhaar || idPic.covered)
-  const save = (e) => {
-    e.preventDefault()
+  const check = () => [
+    !idPic ? ['[data-check=id]', 'Add a photo of the card.'] : aadhaar && !idPic.covered && ['[data-check=id]', 'Cover the first 8 digits of the Aadhaar number on the photo.'],
+    !panPic && ['[data-check=pan]', 'Add a photo of the card.'],
+    !f.agree && ['[data-check=agree]', 'Tick this box so that we can keep these details.'],
+  ]
+  const save = () => {
     act.run(async () => {
       await upload('/helpers/me/kyc', { ...f, covered: !!idPic.covered, id_file: idPic.file, pan_file: panPic.file })
       setEdit(false); onSaved()
     })
   }
   return (
-    <form className="card stack" autoComplete="off" onSubmit={save}>
+    <CheckedForm className="card stack" autoComplete="off" check={check} onSubmit={save}>
       <b>1. {label} card</b>
       <label>Name on the {label} card, in English<input required minLength={2} maxLength={120} value={f.id_name} onChange={set('id_name')} /></label>
       {aadhaar
-        ? <label>Last 4 digits of the Aadhaar number<input required inputMode="numeric" pattern="\d{4}" maxLength={4} value={f.id_last4} onChange={(e) => setF({ ...f, id_last4: e.target.value.replace(/\D/g, '') })} placeholder="0000" className="kyc-short" />
+        ? <label>Last 4 digits of the Aadhaar number<input required inputMode="numeric" pattern="\d{4}" data-msg="Enter the last 4 digits." maxLength={4} value={f.id_last4} onChange={(e) => setF({ ...f, id_last4: e.target.value.replace(/\D/g, '') })} placeholder="0000" className="kyc-short" />
           <span className="small muted">The rules of Aadhaar don't let us keep the full number.</span></label>
-        : <label>Last 4 characters of the {label} number<input required maxLength={4} pattern="[A-Za-z0-9]{4}" value={f.id_last4} onChange={(e) => setF({ ...f, id_last4: e.target.value.toUpperCase() })} className="kyc-short" /></label>}
-      <Picture key={f.id_type} label={`Photo of the ${label} card`} cover={aadhaar} onChange={setIdPic} />
+        : <label>Last 4 characters of the {label} number<input required maxLength={4} pattern="[A-Za-z0-9]{4}" data-msg="Enter the last 4 characters." value={f.id_last4} onChange={(e) => setF({ ...f, id_last4: e.target.value.toUpperCase() })} className="kyc-short" /></label>}
+      <Picture key={f.id_type} name="id" label={`Photo of the ${label} card`} cover={aadhaar} onChange={setIdPic} />
       <details className="small"><summary>Use another ID instead of Aadhaar</summary>
         <label>ID<select value={f.id_type} onChange={(e) => { setF({ ...f, id_type: e.target.value, id_last4: '' }); setIdPic(null) }}>{Object.entries(k.id_types).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
       </details>
       <hr className="kyc-line" />
       <b>2. PAN card</b>
       <label>Name on the PAN card<input required minLength={2} maxLength={120} value={f.pan_name} onChange={set('pan_name')} /></label>
-      <label>PAN number<input required maxLength={10} pattern="[A-Z]{3}P[A-Z][0-9]{4}[A-Z]" title="10 characters, for example ABCPK1234F" value={f.pan_number} onChange={(e) => setF({ ...f, pan_number: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} placeholder="ABCPK1234F" /></label>
-      <Picture label="Photo of the PAN card" onChange={setPanPic} />
-      <label className="row kyc-agree"><input type="checkbox" checked={f.agree} onChange={(e) => setF({ ...f, agree: e.target.checked })} /><span>I agree that you keep these details to check who I am and to pay me. You delete them when my account is deleted for good.</span></label>
-      <button disabled={act.busy || !ready || !f.agree}>{act.busy ? 'Sending…' : 'Send ID and PAN'}</button>
-      {!ready && <span className="small muted">Add both photos{aadhaar ? ' and cover the first 8 digits of the Aadhaar number' : ''} to continue.</span>}
-      <span className="small muted">Next: your bank account.</span>
+      <label>PAN number<input required maxLength={10} pattern="[A-Z]{3}P[A-Z][0-9]{4}[A-Z]" title="10 characters, for example ABCPK1234F" data-msg="Enter the 10 characters of your PAN, for example ABCPK1234F." value={f.pan_number} onChange={(e) => setF({ ...f, pan_number: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} placeholder="ABCPK1234F" /></label>
+      <Picture name="pan" label="Photo of the PAN card" onChange={setPanPic} />
+      <div data-check="agree"><label className="row kyc-agree"><input type="checkbox" checked={f.agree} onChange={(e) => setF({ ...f, agree: e.target.checked })} /><span>I agree that you keep these details to check who I am and to pay me. You delete them when my account is deleted for good.</span></label></div>
+      <button disabled={act.busy}>{act.busy ? 'Sending…' : 'Send ID and PAN'}</button>
+      <p className="small muted" style={{ margin: 0 }}>Next: your bank account.</p>
       <Err>{act.error}</Err>
-    </form>
+    </CheckedForm>
   )
 }
 
 // One photo. With `cover`, the helper draws black boxes on it with a finger or the mouse; the boxes become part of the
 // picture before it leaves the phone.
-function Picture({ label, cover, onChange }) {
+function Picture({ name, label, cover, onChange }) {
   const [img, setImg] = useState(null)
   const [boxes, setBoxes] = useState([])
   const [masked, setMasked] = useState(false)
@@ -152,7 +163,7 @@ function Picture({ label, cover, onChange }) {
   }
   const k = img ? Math.min(1, 1600 / Math.max(img.width, img.height)) : 1
   return (
-    <div className="stack kyc-pic">
+    <div className="stack kyc-pic" data-check={name}>
       <span className="kyc-label">{label}</span>
       {img && (
         <>
@@ -187,15 +198,14 @@ function BankAccount({ current, name, step, onSaved }) {
       {current?.bank_added && !f ? (
         <div className="spread"><span><b>{current.holder_name}</b> · ••••{current.account_last4} · {current.ifsc}</span><button className="ghost small" onClick={() => setF(empty)}>Change</button></div>
       ) : (
-        <form className="stack" autoComplete="off" onSubmit={(e) => { e.preventDefault(); if (!mismatch) act.run(async () => { await put('/payments/payout-account', { holder_name: v.holder_name, account_number: v.account_number, ifsc: v.ifsc }); setF(null); onSaved() }) }}>
+        <CheckedForm className="stack" autoComplete="off" check={() => [mismatch && ['[data-check=again]', "The two numbers don't match."]]} onSubmit={() => { act.run(async () => { await put('/payments/payout-account', { holder_name: v.holder_name, account_number: v.account_number, ifsc: v.ifsc }); setF(null); onSaved() }) }}>
           <label>Name on the account<input required minLength={3} value={v.holder_name} onChange={(e) => setF({ ...v, holder_name: e.target.value })} /></label>
           <label>Account number<input required inputMode="numeric" value={v.account_number} onChange={(e) => setF({ ...v, account_number: e.target.value.replace(/[^\d ]/g, '') })} /></label>
-          <label>Account number again<input required inputMode="numeric" value={v.confirm} onPaste={(e) => e.preventDefault()} onChange={(e) => setF({ ...v, confirm: e.target.value.replace(/[^\d ]/g, '') })} />
-            {mismatch && <span className="small warn">The two numbers don't match.</span>}</label>
-          <label>IFSC code<input required maxLength={11} value={v.ifsc} onChange={(e) => setF({ ...v, ifsc: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} placeholder="e.g. HDFC0001234" /></label>
-          <button disabled={act.busy || !!mismatch}>Save bank account</button>
+          <label>Account number again<input data-check="again" required inputMode="numeric" value={v.confirm} onPaste={(e) => e.preventDefault()} onChange={(e) => setF({ ...v, confirm: e.target.value.replace(/[^\d ]/g, '') })} /></label>
+          <label>IFSC code<input required pattern="[A-Z]{4}0[A-Z0-9]{6}" data-msg="Enter the 11 characters of the IFSC code, for example HDFC0001234." maxLength={11} value={v.ifsc} onChange={(e) => setF({ ...v, ifsc: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} placeholder="e.g. HDFC0001234" /></label>
+          <button disabled={act.busy}>Save bank account</button>
           <Err>{act.error}</Err>
-        </form>
+        </CheckedForm>
       )}
     </div>
   )

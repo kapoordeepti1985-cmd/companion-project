@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { appName, del, get, getAuth, put, setAuth, upload } from './api.js'
 import { brandSettings } from './brand.js'
+import { CheckedForm } from './form.jsx'
 import { Avatar, Chips, Err, Loading, useAction, useLoad } from './ui.jsx'
 import { PasswordCard, useAuth } from './auth.jsx'
 import DeleteAccount from './DeleteAccount.jsx'
@@ -248,7 +249,7 @@ export default function ProfileEditor() {
               </div>}
             </div>
           ) : (
-            <form className="pf-card stack" onSubmit={submit}>
+            <CheckedForm className="pf-card stack" onSubmit={submit}>
               <div className="pf-section-head" style={{ marginBottom: 0 }}>
                 <h2>Edit profile</h2>
                 <button type="button" className="ghost small" onClick={cancelEdit}>Cancel</button>
@@ -302,7 +303,7 @@ export default function ProfileEditor() {
                 <button type="button" className="ghost" onClick={cancelEdit}>Cancel</button>
               </div>
               <Err>{save.error}</Err>
-            </form>
+            </CheckedForm>
           )}
         </div>
 
@@ -502,7 +503,7 @@ function AddressCard() {
   }
 
   return (
-    <form className="pf-card stack" onSubmit={(e) => {
+    <CheckedForm className="pf-card stack" check={() => [!v.state && ['[data-pin]', 'Enter a pincode we can find, so that we can fill in your state.']]} onSubmit={(e) => {
       e.preventDefault()
       act.run(async () => {
         const u = await put('/auth/me/address', { pincode: v.pincode, address_line: v.address_line })
@@ -518,10 +519,10 @@ function AddressCard() {
       <PincodeFields value={v} required onChange={(x) => { setSaved(false); setF((cur) => ({ ...(cur || v), ...x })) }} />
       <label>House, street, area (optional)<input maxLength={200} value={v.address_line} onChange={(e) => { setSaved(false); setF({ ...v, address_line: e.target.value }) }} /></label>
       <div className="row">
-        <button className="small" disabled={act.busy || !v.state}>{act.busy ? 'Saving…' : 'Save address'}</button>
+        <button className="small" disabled={act.busy}>{act.busy ? 'Saving…' : 'Save address'}</button>
         <button type="button" className="ghost small" onClick={() => { setF(null); setEditing(false) }}>Cancel</button>
       </div>
       <Err>{act.error}</Err>
-    </form>
+    </CheckedForm>
   )
 }

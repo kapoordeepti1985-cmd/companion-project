@@ -86,7 +86,7 @@ try {
   await until('the page knows which phone it is on', `Capacitor.getPlatform() === '${platform}'`)
   await until('the phone tools are connected', `['App', 'Share', 'Browser'].every((p) => Capacitor.Plugins[p])`)
   await until('the phone answers the page', `Capacitor.Plugins.App.getInfo().then((i) => i.id === '${APP}')`)
-  await page(`localStorage.setItem('cookie-consent-v1', '{"essential":true}')`)
+  await page(`for (const v of ['v1', 'v2']) localStorage.setItem('cookie-consent-' + v, '{"essential":true}')`)
   await sleep(3000)
   shot('0-first-open')
   open()

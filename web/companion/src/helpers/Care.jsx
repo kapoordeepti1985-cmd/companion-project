@@ -1,7 +1,7 @@
 // Care for elders: family sharing, regular visits, and the parts of a visit both sides see (photos, how the person
 // was, background checks, SOS).
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { del, get, post, upload } from '@shared/api.js'
 import { useAuth } from '@shared/auth.jsx'
 import { brandSettings } from '@shared/brand.js'
@@ -9,6 +9,7 @@ import { rupees, when } from '@shared/format.js'
 import { Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
 import { SERVICE_ICONS } from './icons.jsx'
 import { CallLink, Status } from './Customer.jsx'
+import { Thanks } from './Thanks.jsx'
 import './helpers.css'
 
 export const partOn = (key) => (brandSettings().features || {})[key] === true
@@ -237,6 +238,7 @@ const PLAN_STATUS = { asked: 'Waiting for the helper', active: 'Running', paused
 export function RegularVisits() {
   const { user } = useAuth()
   const helper = user.role === 'companion'
+  const sent = useSearchParams()[0].has('sent')   // just booked (BookForm.jsx)
   const [rows, err, reload] = useLoad(() => get('/tasks/plans'))
   const act = useAction()
   if (err) return <Err>{err}</Err>
@@ -244,6 +246,7 @@ export function RegularVisits() {
   const go = (p, what, ask) => (!ask || window.confirm(ask)) && act.run(async () => { try { await post(`/tasks/plans/${p.plan_id}/${what}`) } finally { reload() } })
   return (
     <div className="stack" style={{ maxWidth: 760 }}>
+      {sent && <Thanks title="Thank you for your booking!"><p>Your request is sent. The visits are confirmed as soon as the helper accepts.</p><p className="thanks-mail">We will send the answer to your email, {user.email}.</p></Thanks>}
       <h1 style={{ margin: 0 }}>Regular visits</h1>
       {!rows.length && <p className="muted">{helper ? 'When a customer asks you to come every week, the request shows here.' : <>The same helper on the same days every week. Choose a service, then "Every week". <Link to="/">See services →</Link></>}</p>}
       {rows.map((p) => (
