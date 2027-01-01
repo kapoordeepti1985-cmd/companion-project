@@ -32,7 +32,7 @@ FEATURES = [
     ("online_payment", "new", "Online payment for bookings",
      "On: the customer pays on the website when booking. The helper sees their share, minus your margin, locked in their "
      "wallet, and can withdraw it once the customer's happy code is entered. Needs Razorpay in live mode. "
-     "Off: the customer pays the helper directly after the job, and the platform takes no money or margin. "
+     "Off: the customer pays the helper directly after the job, the platform takes no money or margin, and helpers aren't asked for a bank account. "
      "Bookings already made keep the way they were booked."),
     ("business_shifts", "new", "Business shifts", "Businesses book several helpers for a shift, with company name and GSTIN on the booking."),
     ("helper_signup", "new", "Become a helper", "Sign-up for helpers: skills, area, college, selfie check, admin approval."),
@@ -47,8 +47,8 @@ FEATURES = [
     ("background_checks", "new", "Background checks for care work",
      "On: care tasks (elders, children, pets) go only to helpers with an ID check and a police check recorded and in date "
      "in Admin → Helper approvals. Off: your care clearance alone is enough, so take the claim off the website too."),
-    ("helper_kyc", "new", "ID, PAN and bank details from helpers",
-     "On: a helper sends an ID (Aadhaar with the first 8 digits covered), a PAN card and a bank account in the same name. "
+    ("helper_kyc", "new", "ID and PAN from helpers",
+     "On: a helper sends an ID (Aadhaar with the first 8 digits covered), a PAN card in the same name, and a bank account too while online payment is on. "
      "New helpers can be approved, and any helper can withdraw money, only after you checked them in Admin → Helper approvals. "
      "Off: nothing is asked and nothing is held back."),
     ("visit_photos", "new", "Photos from visits", "The helper sends photos during a visit, when the customer agreed to it."),

@@ -6,7 +6,8 @@ Verification) Regulations 2021, 14A(1)(b)). So only the last 4 digits are asked 
 the number must be refused by the admin, which deletes it. Another ID can be given instead of Aadhaar.
 
 The PAN is stored encrypted, and so are the pictures (MEDIA_DIR/kyc). Only admins can open them, and each look is in the
-audit log. The bank account is in the payment service (/payments/payout-account)."""
+audit log. The bank account is in the payment service (/payments/payout-account). It is asked for only while
+online payment is on (bank_needed in common/kyc.py); helpers approved before that are asked when it is switched on."""
 from __future__ import annotations
 
 import os
@@ -60,9 +61,11 @@ def _problems(k: dict | None, bank: dict | None) -> list[str]:
     out = []
     if not k or k["status"] == "rejected":
         out.append("ID and PAN")
+    if not K.bank_needed():
+        return out
     if not bank:
         out.append("Bank account")
-    elif k and not (K.same_name(bank.get("holder_name"), k["id_name"]) and K.same_name(bank.get("holder_name"), k["pan_name"])):
+    elif k and not K.bank_matches(k, bank):
         out.append("A bank account in the same name as the ID and PAN")
     return out
 
@@ -204,11 +207,11 @@ def decide_kyc(user_id: uuid.UUID, body: KycDecision, request: Request, admin: C
     if body.approve:
         # the ID was looked at, so the "ID check" that care work needs is done too
         s.insert("helper_checks", {"user_id": user_id, "kind": "id", "status": "passed", "checked_on": today(), "valid_until": None,
-                                   "note": crypto.encrypt(f"{ID_TYPES.get(k['id_type'], 'ID')}, PAN and bank name compared"),
+                                   "note": crypto.encrypt(ID_TYPES.get(k["id_type"], "ID") + (", PAN and bank name compared" if K.bank_needed() else " and PAN name compared")),
                                    "checked_by": admin.user_id, "updated_at": t})
     else:
         _drop(user_id, [k.get("id_key"), k.get("pan_key")])
-    T._notify(user_id, "kyc_approved" if body.approve else "kyc_rejected", {"reason": body.reason.strip()})
+    T._notify(user_id, "kyc_approved" if body.approve else "kyc_rejected", {"reason": body.reason.strip(), "bank": K.bank_needed()})
     return state(user_id)
 
 

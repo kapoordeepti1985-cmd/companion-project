@@ -233,9 +233,9 @@ export function HelpersTab() {
   const badgeable = (cat?.services || []).filter((s) => s.needs_badge)
   return (
     <div className="stack">
-      <p className="small muted" style={{ margin: 0 }}>Before approving: the selfie check should be done, and check their ID, PAN and bank account below (approving these also records the ID check). Call the helper if something is unclear. Record each other background check with its date; don't write ID numbers in the notes. Care tasks (elders, children, pets) need a passed ID check and police check, and then your care clearance. When a check runs out, the helper gets no more care tasks until you renew it.</p>
+      <p className="small muted" style={{ margin: 0 }}>Before approving: the selfie check should be done, and check their {payOnline() ? 'ID, PAN and bank account' : 'ID and PAN'} below (approving these also records the ID check). Call the helper if something is unclear. Record each other background check with its date; don't write ID numbers in the notes. Care tasks (elders, children, pets) need a passed ID check and police check, and then your care clearance. When a check runs out, the helper gets no more care tasks until you renew it.</p>
       <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 300 }}>
-        <option value="pending">Waiting for approval</option><option value="kyc">ID and bank details to check</option><option value="photo">Photos to look at</option><option value="approved">Approved</option><option value="paused">Paused</option><option value="rejected">Rejected</option><option value="all">Everyone</option>
+        <option value="pending">Waiting for approval</option><option value="kyc">{payOnline() ? 'ID and bank details to check' : 'ID and PAN to check'}</option><option value="photo">Photos to look at</option><option value="approved">Approved</option><option value="paused">Paused</option><option value="rejected">Rejected</option><option value="all">Everyone</option>
       </select>
       {err && <Err>{err}</Err>}
       {!rows ? <Loading /> : !rows.length ? <p className="muted">Nobody here.</p> : rows.map((h) => <HelperRow key={h.user_id} h={h} badgeable={badgeable} act={act} reload={reload} />)}
@@ -269,7 +269,7 @@ function HelperRow({ h, badgeable, act, reload }) {
         ))}</div>
       )}
       <div className="row">
-        <button disabled={act.busy || !h.selfie_verified || (h.status !== 'approved' && h.kyc && h.kyc.status !== 'approved')} title={!h.selfie_verified ? 'The selfie check must be done first' : h.status !== 'approved' && h.kyc && h.kyc.status !== 'approved' ? 'Approve the ID, PAN and bank account first' : ''} onClick={() => decide('approved')}>{h.status === 'approved' ? 'Save badges' : 'Approve'}</button>
+        <button disabled={act.busy || !h.selfie_verified || (h.status !== 'approved' && h.kyc && h.kyc.status !== 'approved')} title={!h.selfie_verified ? 'The selfie check must be done first' : h.status !== 'approved' && h.kyc && h.kyc.status !== 'approved' ? (payOnline() ? 'Approve the ID, PAN and bank account first' : 'Approve the ID and PAN first') : ''} onClick={() => decide('approved')}>{h.status === 'approved' ? 'Save badges' : 'Approve'}</button>
         {h.status !== 'paused' && h.status !== 'pending' && <button className="ghost" disabled={act.busy} onClick={() => decide('paused')}>Pause</button>}
         {h.status !== 'rejected' && <button className="ghost" disabled={act.busy} onClick={() => decide('rejected')}>Reject</button>}
       </div>

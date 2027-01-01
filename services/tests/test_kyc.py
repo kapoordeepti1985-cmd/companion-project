@@ -157,3 +157,36 @@ def test_switched_off_asks_nothing(clients, monkeypatch):
     b = clients["booking_service"]
     assert b.get("/helpers/me/kyc", headers=H(h)).json()["required"] is False and _send(clients, h).status_code == 404
     assert b.post(f"/admin/helpers/{uid}/decide", headers=H(_admin(clients)), json={"status": "approved", "badges": []}).status_code == 200
+
+
+def test_no_bank_account_while_customers_pay_directly(clients, monkeypatch):
+    """Online payment off: ID and PAN are enough. Switched on later, the bank account is asked for before any withdrawal."""
+    def online(on):
+        monkeypatch.setattr(features, "DEFAULT", {k: on or k != "online_payment" for k in features.KEYS})
+        features.clear_cache()
+    online(False)
+    b, pay, a = clients["booking_service"], clients["payment_service"], _admin(clients)
+    h, uid = _new(clients, "direct")
+    key = {"user_id": uuid.UUID(uid)}
+    mine = lambda: b.get("/helpers/me/kyc", headers=H(h)).json()   # noqa: E731
+    approve = lambda: b.post(f"/admin/helpers/{uid}/decide", headers=H(a), json={"status": "approved", "badges": []})   # noqa: E731
+    assert mine()["missing"] == ["ID and PAN"]
+    assert approve().status_code == 409 and "bank" not in approve().json()["detail"]                # the ID check stays
+    assert _send(clients, h).json()["missing"] == []
+    assert uid in [r["user_id"] for r in b.get("/admin/helpers?status=kyc", headers=H(a)).json()]
+    seen = b.get(f"/admin/helpers/{uid}/kyc", headers=H(a)).json()["seen"]
+    assert b.post(f"/admin/helpers/{uid}/kyc/decide", headers=H(a), json={"approve": True, "seen": seen}).status_code == 200
+    assert approve().status_code == 200
+
+    online(True)
+    assert mine()["status"] == "approved" and mine()["missing"] == ["Bank account"]
+    get_store().insert("wallets", {**key, "balance_paise": 50000, "held_paise": 0})
+    out = lambda: pay.post("/wallet/withdraw", headers=H(h), json={"amount_paise": 20000}).status_code   # noqa: E731
+    assert out() == 409
+    # an account in another name that was saved before the ID was approved never gets money
+    get_store().insert("payout_accounts", {"companion_id": key["user_id"], "holder_name": "Ravi Iyer", "account_number": crypto.encrypt("123456789012"),
+                                           "account_last4": "9012", "ifsc": "HDFC0001234"})
+    assert out() == 409
+    assert pay.put("/payments/payout-account", headers=H(h), json=BANK).status_code == 200
+    assert out() == 409 and mine()["status"] == "submitted"                                         # we look at it first
+    assert get_store().get("helper_profiles", key)["status"] == "approved"                          # and jobs go on

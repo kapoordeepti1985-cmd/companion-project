@@ -52,9 +52,22 @@ def needed(user_id) -> bool:
     return features.on("helper_kyc") and bool(get_store().get("helper_profiles", {"user_id": user_id}))
 
 
+def bank_needed() -> bool:
+    """While online payment is off the customer pays the helper directly (UPI), so nobody is asked for a bank account."""
+    return features.on("online_payment")
+
+
+def bank_matches(k: dict, bank: dict) -> bool:
+    return all(same_name(bank.get("holder_name"), k[key]) for key in ("id_name", "pan_name"))
+
+
 def require_approved(user_id) -> None:
-    """Before any money goes to a helper's bank."""
-    if needed(user_id) and (row(user_id) or {}).get("status") != "approved":
+    """Before any money goes to a helper's bank. The names are compared here too: details approved while online payment
+    was off were approved without needing the bank account."""
+    if not needed(user_id):
+        return
+    k, b = row(user_id) or {}, get_store().get("payout_accounts", {"companion_id": user_id})
+    if k.get("status") != "approved" or (b and b.get("account_number") and not bank_matches(k, b)):
         raise HTTPException(409, "Money can be sent only after our team has checked the helper's ID, PAN and bank account "
                                  "(Helper profile → ID and bank details)")
 

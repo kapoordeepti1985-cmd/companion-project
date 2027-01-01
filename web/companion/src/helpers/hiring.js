@@ -50,9 +50,12 @@ export const hiringHome = {
     ['I want to book a helper. Can I?', 'Not yet. Booking opens area by area once enough helpers have joined. Send us a message with your pincode through the Contact page.'],
   ],
   direct: {
+    steps: { 2: ['Get approved', 'Take a selfie check and add your ID and PAN. Our team checks them and may call you.'] },
+    needs: { 3: ['A way to take UPI payments', 'The customer pays you directly after the job. You don\'t need to give us bank details.'] },
     faq: {
       1: ['Does it cost anything to join?', 'No. Joining is free and there is no plan to buy. For now you also keep the full amount the customer pays. A fee may come later, and we will tell you before it starts. Never pay anyone who says they can get you in.'],
-      6: ['How do I get paid?', 'The customer pays you directly when the service is complete, by UPI or cash. Then you enter the customer\'s happy code to complete the job.'],
+      0: ['Who can join?', 'Anyone aged 18 or over with a government ID and a PAN card in the same name. Students, homemakers, retired people and full-time workers are all welcome.'],
+      7: ['How do I get paid?', 'The customer pays you directly when the service is complete, by UPI or cash. You don\'t need to give us bank details. Then you enter the customer\'s happy code to complete the job.'],
     },
   },
 }

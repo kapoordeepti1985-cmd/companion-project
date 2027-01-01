@@ -302,7 +302,7 @@ export function HelperProfile() {
         <Err>{act.error}</Err>
       </CheckedForm>
       {!p && trust}
-      {!p && <p className="small muted" style={{ margin: 0 }}>Next, we ask for your Aadhaar, PAN and bank account, so we can approve you and pay you.</p>}
+      {!p && <p className="small muted" style={{ margin: 0 }}>{payOnline() ? 'Next, we ask for your Aadhaar, PAN and bank account, so we can approve you and pay you.' : 'Next, we ask for your Aadhaar and PAN, so we can approve you. You don\'t need to add bank details.'}</p>}
     </div>
   )
 }

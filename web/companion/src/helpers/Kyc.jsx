@@ -10,21 +10,27 @@ import { Err, useAction, useLoad } from '@shared/ui.jsx'
 import { THANKS } from './Thanks.jsx'
 import './kyc.css'
 
+// While online payment is off the customer pays the helper directly, so the bank account isn't asked for (bank_needed in
+// services/common/kyc.py). When it is switched on, everyone without one is asked, also helpers approved before.
+const DIRECT = 'You don\'t need to add bank details. The customer pays you directly by UPI.'
+
 const STATUS = {
-  none: 'We need these before we can approve you and send you money.',
-  submitted: '⏳ Our team is checking your details. We\'ll tell you by email.',
-  approved: '✅ Checked. Your earnings can be sent to your bank.',
-  rejected: '⚠️ Please correct this and send it again.',
+  none: () => (payOnline() ? 'We need these before we can approve you and send you money.' : 'We need these before we can approve you.'),
+  submitted: () => '⏳ Our team is checking your details. We\'ll tell you by email.',
+  approved: () => (payOnline() ? '✅ Checked. Your earnings can be sent to your bank.' : '✅ Your ID and PAN are checked.'),
+  rejected: () => '⚠️ Please correct this and send it again.',
 }
 
-// Before approval, and for helpers who joined before we asked for these.
+// Before approval, and for helpers approved before we asked for these.
 export function KycReminder() {
   const [k] = useLoad(() => get('/helpers/me/kyc'))
-  if (!k?.required || k.status === 'approved' || (k.status === 'submitted' && !k.missing.length)) return null
+  if (!k?.required || !k.missing.length) return null
+  const online = payOnline()
   return (
     <div className="card kyc-todo">
-      <b>{k.status === 'rejected' ? 'Your ID details need a correction' : 'Add your ID and bank details'}</b>
-      <span className="small">Still missing: {k.missing.join(', ')}. We can't send you money without them.</span>
+      <b>{k.status === 'rejected' ? 'Your ID details need a correction' : online ? 'Add your ID and bank details' : 'Add your ID and PAN'}</b>
+      <span className="small">{online ? `Still missing: ${k.missing.join(', ')}. We can't send you money without them.` : 'We need these before we can approve you.'}</span>
+      {!online && <span className="small">{DIRECT}</span>}
       <Link to="/helper-profile#papers"><button>{k.status === 'rejected' ? 'Correct them' : 'Add them now'}</button></Link>
     </div>
   )
@@ -33,12 +39,13 @@ export function KycReminder() {
 export function KycCards() {
   const nav = useNavigate()
   const [k, err, reload] = useLoad(() => get('/helpers/me/kyc'))
-  const [bank, bankErr, reloadBank] = useLoad(() => get('/payments/payout-account'))
+  const [bank, bankErr, reloadBank] = useLoad(() => (payOnline() ? get('/payments/payout-account') : Promise.resolve({})))
+  const online = payOnline()
   const box = useRef(null)
   useEffect(() => { if (k && window.location.hash === '#papers') box.current?.scrollIntoView() }, [!!k])
   if (err || bankErr) return <Err>{err || bankErr}</Err>
   if (!k || !bank) return null
-  if (!k.required) return payOnline() ? <BankAccount current={bank} onSaved={reloadBank} /> : null
+  if (!k.required) return online ? <BankAccount current={bank} onSaved={reloadBank} /> : null
   // everything is with our team now: say thank you (and what comes next)
   const saved = async () => {
     reloadBank()
@@ -46,16 +53,18 @@ export function KycCards() {
     if (now?.status === 'submitted' && !now.missing.length) nav(THANKS); else reload()
   }
   const sent = k.status === 'submitted' || k.status === 'approved'
+  const title = online ? 'ID and bank details' : 'ID and PAN'
   return (
-    <section id="papers" ref={box} className="stack" aria-label="ID and bank details">
+    <section id="papers" ref={box} className="stack" aria-label={title}>
       <div className="card stack">
-        <h2 style={{ margin: 0 }}>ID and bank details</h2>
-        <p style={{ margin: 0 }}>{k.status === 'submitted' && k.missing.length ? `Almost done. Still missing: ${k.missing.join(', ')}.` : STATUS[k.status]}</p>
+        <h2 style={{ margin: 0 }}>{title}</h2>
+        <p style={{ margin: 0 }}>{sent && k.missing.length ? `Almost done. Still missing: ${k.missing.join(', ')}.` : STATUS[k.status]()}</p>
         {k.status === 'rejected' && <p className="warn" style={{ margin: 0 }}><b>{k.reason}</b></p>}
-        <p className="small muted" style={{ margin: 0 }}>Your ID, your PAN and your bank account must all be in the same name. Only you and our team can use these details. Customers never see them.</p>
+        <p className="small muted" style={{ margin: 0 }}>{online ? 'Your ID, your PAN and your bank account must all be in the same name. Only you and our team can use these details. Customers never see them.' : 'Your ID and your PAN must be in the same name. Only you and our team can use these details. Customers never see them.'}</p>
+        {!online && <p className="small" style={{ margin: 0 }}>{DIRECT}</p>}
       </div>
       <IdForm key={k.status} k={k} sent={sent} onSaved={saved} />
-      {sent && <BankAccount current={bank} name={k.id_name} step onSaved={saved} />}
+      {sent && online && <BankAccount current={bank} name={k.id_name} step onSaved={saved} />}
     </section>
   )
 }
@@ -107,9 +116,9 @@ function IdForm({ k, sent, onSaved }) {
       <label>Name on the PAN card<input required minLength={2} maxLength={120} value={f.pan_name} onChange={set('pan_name')} /></label>
       <label>PAN number<input required maxLength={10} pattern="[A-Z]{3}P[A-Z][0-9]{4}[A-Z]" title="10 characters, for example ABCPK1234F" data-msg="Enter the 10 characters of your PAN, for example ABCPK1234F." value={f.pan_number} onChange={(e) => setF({ ...f, pan_number: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} placeholder="ABCPK1234F" /></label>
       <Picture name="pan" label="Photo of the PAN card" onChange={setPanPic} />
-      <div data-check="agree"><label className="row kyc-agree"><input type="checkbox" checked={f.agree} onChange={(e) => setF({ ...f, agree: e.target.checked })} /><span>I agree that you keep these details to check who I am and to pay me. You delete them when my account is deleted for good.</span></label></div>
+      <div data-check="agree"><label className="row kyc-agree"><input type="checkbox" checked={f.agree} onChange={(e) => setF({ ...f, agree: e.target.checked })} /><span>{payOnline() ? 'I agree that you keep these details to check who I am and to pay me. You delete them when my account is deleted for good.' : 'I agree that you keep these details to check who I am. You delete them when my account is deleted for good.'}</span></label></div>
       <button disabled={act.busy}>{act.busy ? 'Sending…' : 'Send ID and PAN'}</button>
-      <p className="small muted" style={{ margin: 0 }}>Next: your bank account.</p>
+      {payOnline() && <p className="small muted" style={{ margin: 0 }}>Next: your bank account.</p>}
       <Err>{act.error}</Err>
     </CheckedForm>
   )
@@ -224,7 +233,7 @@ export function KycCheck({ h, reload }) {
   return (
     <div className="stack">
       <div className="spread">
-        <span><b className="small">ID, PAN and bank account</b><br /><span className="small muted">{SHORT[status]}{status !== 'approved' && missing.length ? ` · missing: ${missing.join(', ')}` : ''}{h.kyc.reason ? ` · ${h.kyc.reason}` : ''}</span></span>
+        <span><b className="small">{payOnline() ? 'ID, PAN and bank account' : 'ID and PAN'}</b><br /><span className="small muted">{SHORT[status]}{missing.length ? ` · missing: ${missing.join(', ')}` : ''}{h.kyc.reason ? ` · ${h.kyc.reason}` : ''}</span></span>
         {status !== 'none' && <button type="button" className="ghost small" disabled={act.busy} onClick={open}>{d ? 'Close' : status === 'submitted' ? 'Check now' : 'Open'}</button>}
       </div>
       <Err>{act.error}</Err>
@@ -242,12 +251,12 @@ function KycPapers({ id, d, onDone }) {
       <table><thead><tr><th /><th>Name</th><th>Number</th></tr></thead><tbody>
         <tr><td>{d.id_label}</td><td><b>{d.id_name}</b></td><td>ends {d.id_last4}</td></tr>
         <tr><td>PAN</td><td><b>{d.pan_name}</b></td><td>{d.pan_number}</td></tr>
-        <tr><td>Bank</td><td><b>{d.bank?.holder_name || 'Not added yet'}</b></td><td>{d.bank && <>ends {d.bank.account_last4}<br />{d.bank.ifsc}</>}</td></tr>
+        {(d.bank || payOnline()) && <tr><td>Bank</td><td><b>{d.bank?.holder_name || 'Not added yet'}</b></td><td>{d.bank && <>ends {d.bank.account_last4}<br />{d.bank.ifsc}</>}</td></tr>}
       </tbody></table>
       <div className="kyc-papers">{d.id_url && <Paper path={d.id_url} name={d.id_label} />}{d.pan_url && <Paper path={d.pan_url} name="PAN card" />}</div>
       {d.status !== 'rejected' && (
         <>
-          {d.status === 'submitted' && <p className="small" style={{ margin: 0 }}>Check that the photos are readable, that the names and numbers match the table, and that the face is the same as on the selfie. The bank's own record of the account name isn't checked here.</p>}
+          {d.status === 'submitted' && <p className="small" style={{ margin: 0 }}>Check that the photos are readable, that the names and numbers match the table, and that the face is the same as on the selfie.{payOnline() && ' The bank\'s own record of the account name isn\'t checked here.'}</p>}
           {d.id_type === 'aadhaar' && <div><button type="button" className="ghost small" disabled={act.busy} onClick={() => decide(false, 'The full Aadhaar number could be seen. Please cover the first 8 digits.')}>The full Aadhaar number can be seen: delete it and ask again</button></div>}
           <label>What should the helper correct?<input maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. The PAN photo is blurred" /></label>
           <div className="row">

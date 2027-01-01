@@ -2,6 +2,7 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { get } from '@shared/api.js'
+import { payOnline } from '@shared/brand.js'
 import { useAuth } from '@shared/auth.jsx'
 import { Err, Loading, useLoad } from '@shared/ui.jsx'
 
@@ -17,7 +18,7 @@ export function Thanks({ title, children }) {
   )
 }
 
-// We can approve a helper only with the selfie check, and the ID, PAN and bank account when we ask for those. So while
+// We can approve a helper only with the selfie check, and the ID and PAN (with online payment on, also the bank account). So while
 // something is missing the page says that too: otherwise they would wait for an email that can't come.
 export function HelperThanks() {
   const { user } = useAuth()
@@ -27,7 +28,7 @@ export function HelperThanks() {
   if (!d) return <Loading />
   const [me, kyc, selfie] = d
   const status = me.profile?.status
-  const papers = kyc.required && kyc.status !== 'approved' && (kyc.status !== 'submitted' || kyc.missing.length > 0)
+  const papers = kyc.required && kyc.missing.length > 0
   const face = !me.selfie_verified && selfie?.status !== 'pending'
   const waiting = status === 'pending'
   return (
@@ -40,7 +41,7 @@ export function HelperThanks() {
       {waiting && (papers || face) && (
         <div className="card stack">
           <b>Before we can approve you, we still need:</b>
-          {papers && <div className="thanks-todo"><span>🪪 Your ID, PAN and bank account</span><Link to="/helper-profile#papers"><button type="button">Add them now</button></Link></div>}
+          {papers && <div className="thanks-todo"><span>{payOnline() ? '🪪 Your ID, PAN and bank account' : '🪪 Your ID and PAN'}</span><Link to="/helper-profile#papers"><button type="button">Add them now</button></Link></div>}
           {face && <div className="thanks-todo"><span>🤳 Your selfie check</span><Link to="/profile"><button type="button">Take the selfie</button></Link></div>}
         </div>
       )}

@@ -1924,7 +1924,7 @@ def save_service(slug: str, body: ServiceIn, request: Request, admin: CurrentUse
 
 @router.get("/admin/helpers")
 def admin_helpers(status: str = "pending", admin: CurrentUser = Depends(require_admin)):
-    """status "kyc": everyone whose ID, PAN and bank details wait for our check, also helpers approved long ago."""
+    """status "kyc": everyone whose ID and PAN (and bank account, while online payment is on) wait for our check, also helpers approved long ago."""
     from . import browse, kyc
     ask = features.on("helper_kyc")
     states = {}
@@ -1967,7 +1967,7 @@ def decide_helper(user_id: uuid.UUID, body: DecideIn, request: Request, admin: C
     if body.status == "approved" and h["status"] != "approved" and not (_names([user_id]).get(str(user_id)) or {}).get("is_verified"):
         raise HTTPException(409, "Approve the selfie check first (Admin → Selfie checks)")
     if body.status == "approved" and h["status"] != "approved" and features.on("helper_kyc") and (common_kyc.row(user_id) or {}).get("status") != "approved":
-        raise HTTPException(409, "Check and approve their ID, PAN and bank details first")
+        raise HTTPException(409, "Check and approve their ID, PAN and bank details first" if common_kyc.bank_needed() else "Check and approve their ID and PAN first")
     audit.record(admin, "helper.decide", "user", user_id, body.model_dump(), request)
     s.update("helper_profiles", {"user_id": user_id}, {"status": body.status, "badges": {b for b in body.badges if b in badge_ok},
                                                        "admin_note": body.note or None, "decided_by": admin.user_id,
