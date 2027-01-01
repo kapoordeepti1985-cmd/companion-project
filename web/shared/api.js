@@ -45,7 +45,7 @@ async function refresh() {
   return refreshing
 }
 
-// Each renewal replaces the long sign-in: with two tabs renewing at once, the slower one would sign the person out.
+// One tab at a time: the others find the sign-in already renewed.
 function oneTabAtATime(f) {
   return navigator.locks ? navigator.locks.request('auth-refresh', f) : f()
 }

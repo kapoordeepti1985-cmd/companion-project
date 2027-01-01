@@ -67,6 +67,41 @@ def test_the_long_sign_in_brings_back_the_short_one(clients):
     a.cookies.clear()
 
 
+def test_a_phone_that_missed_the_renewal_stays_signed_in(clients):
+    """An app closed too early, or a lost connection: the phone comes back with the long sign-in it had before."""
+    import datetime as dt
+
+    from common.config import settings
+    from common.security import hash_secret
+    from common.store import get_store
+    from common.web import now
+    a, s = clients["auth_service"], get_store()
+    a.cookies.clear()
+    _signup(a, _enter(a, "late@test.in"), role="seeker", adult=True, display_name="Late", phone=phone_of("late@test.in"))
+    had = a.cookies.get("refresh_token")
+    key = {"refresh_hash": hash_secret(had)}
+    s.update("sessions", key, {"expires_at": now() + dt.timedelta(days=1)}, ttl=86400)   # 29 days later
+
+    def back(token):
+        a.cookies.clear()
+        return a.post("/auth/refresh", headers=UI, json={"refresh_token": token})
+    for _ in range(3):
+        r = back(had)
+        assert r.status_code == 200 and r.cookies.get("refresh_token") == had
+    assert s.get("sessions", key)["expires_at"] > now() + dt.timedelta(days=settings.refresh_days - 1)   # 30 days again
+    assert s.get("sessions", key)["created_at"]   # the same sign-in, not a new one
+
+    # signing out really ends it, also for a copy of it
+    assert a.post("/auth/logout", headers=UI).status_code == 200
+    assert back(had).status_code == 401
+    # and so does running out
+    _enter(a, "late@test.in")
+    last = a.cookies.get("refresh_token")
+    s.update("sessions", {"refresh_hash": hash_secret(last)}, {"expires_at": now() - dt.timedelta(minutes=1)})
+    assert back(last).status_code == 401
+    a.cookies.clear()
+
+
 def test_asking_who_is_signed_in_does_not_use_up_the_sign_in_limit():
     """Every page load asks; the strict limit is for codes and passwords."""
     import pathlib

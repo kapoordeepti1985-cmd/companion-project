@@ -27,7 +27,7 @@ def test_cookie_sign_in_and_csrf(clients, monkeypatch):
     p.cookies.set("access_token", access)
     assert p.put("/profiles/me", json={"bio": "x"}).status_code == 403
     assert p.put("/profiles/me", json={"bio": "x"}, headers={"X-Requested-With": "fetch"}).status_code == 200
-    # refresh with the cookie rotates it; logout clears it
+    # refresh with the cookie extends it; logout ends it
     assert a.post("/auth/refresh").status_code == 200
     a.post("/auth/logout", headers={"X-Requested-With": "fetch"})
     assert a.post("/auth/refresh").status_code == 401

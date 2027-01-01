@@ -153,7 +153,7 @@ def _plan(clients, cust, hp, **extra):
     papa = b.post("/tasks/people", headers=H(cust), json=PAPA).json()
     body = {k: ORDER[k] for k in ("service_slug", "start", "hours", "address", "landmark", "pincode")}
     r = b.post("/tasks/plans", headers=H(cust), json={**body, "helper_id": hp["user"]["user_id"], "person_id": papa["person_id"], "weekdays": list(range(7)),
-                                                     "starts_on": (dt.date.today() + dt.timedelta(days=1)).isoformat(), **extra})
+                                                     "starts_on": ((dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=5.5)).date() + dt.timedelta(days=1)).isoformat(), **extra})   # tomorrow in India
     return papa, r
 
 

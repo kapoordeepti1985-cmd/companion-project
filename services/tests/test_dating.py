@@ -53,7 +53,8 @@ def test_wrong_code_and_refresh(clients):
     t = sign_up(clients, "dating", "r2@test.in", "member", "R")
     r = a.post("/auth/refresh", json={"refresh_token": t["refresh_token"]})
     assert r.status_code == 200
-    assert a.post("/auth/refresh", json={"refresh_token": t["refresh_token"]}).status_code == 401  # rotated
+    # the answer may never have reached the phone: the long sign-in it still has keeps working (test_sign_in_once.py)
+    assert a.post("/auth/refresh", json={"refresh_token": t["refresh_token"]}).status_code == 200
     assert a.get("/auth/me", headers=H(r.json())).json()["email"] == "r2@test.in"
 
 
