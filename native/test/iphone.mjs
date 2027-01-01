@@ -13,7 +13,7 @@ let n = 0
 const q = JSON.stringify
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const any = (s) => q(`[^A-Za-z]*${esc(s)}.*`)   // a button's name begins with its icon
-const see = (s) => `- extendedWaitUntil: { visible: ${any(s)}, timeout: 40000 }`
+const see = (s) => `- extendedWaitUntil: { visible: ${any(s)}, timeout: 120000 }`
 const find = (s) => `- scrollUntilVisible: { element: { text: ${any(s)} }, direction: DOWN, timeout: 40000, speed: 30, centerElement: true }`
 const tap = (s) => `- tapOn: { text: ${any(s)}, retryTapIfNoChange: false }`
 const last = (s) => `- tapOn: { text: ${q(esc(s))}, index: 1 }`   // the field, after its label of the same name
@@ -35,6 +35,11 @@ try {
   await people.call(ravi, 'PUT', '/helpers/me', { skills: ['errands'], pincode: '201301' })
   await people.call(a, 'POST', `/admin/helpers/${ravi.user_id}/decide`, { status: 'approved', badges: [], note: '' }); await people.openBooking(a)
   await new Promise((r) => setTimeout(r, 31000))   // the services read the switches again every half minute
+
+  // the first start on GitHub's Mac is slow: watch it, and only then begin
+  execFileSync('xcrun', ['simctl', 'launch', 'booted', APP]); const began = Date.now()
+  for (let i = 0; i < 9; i++) { await new Promise((r) => setTimeout(r, 10000)); execFileSync('xcrun', ['simctl', 'io', 'booted', 'screenshot', join(shots, `start-after-${Math.round((Date.now() - began) / 1000)}s.png`)], { stdio: 'ignore' }) }
+  console.log(String(execFileSync('xcrun', ['simctl', 'spawn', 'booted', 'log', 'show', '--last', '2m', '--style', 'compact', '--predicate', 'process == "Saathi" OR subsystem == "com.facebook.react.log"'], { maxBuffer: 1e9 })).split('\n').filter((l) => /react|error|fault|javascript/i.test(l)).slice(0, 60).join('\n').slice(0, 9000))
 
   const mine = `kavita${Date.now()}@example.com`
   flow('someone who is not signed in sees the services', [see('Need help at home?'), shot('start'), tap('Book a helper'), see('What do you need help with?'), shot('choose-service'), tap('Errands and shopping'), see('Confirm booking'), shot('booking-form')], true)
