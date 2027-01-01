@@ -78,7 +78,10 @@ async function part(name, f, back) {
 }
 
 try {
-  adb('root'); adb('wait-for-device'); await sleep(2000)   // only root may act as Firebase
+  // only root may act as Firebase; the phone is away for some seconds while it switches
+  for (let i = 0; ; i++) {
+    try { adb('root'); await sleep(3000); adb('wait-for-device'); if (String(adb('shell', 'id', '-u')).trim() === '0') break } catch (e) { if (i > 10) throw e; await sleep(3000) }
+  }
   const dir = mkdtempSync(join(tmpdir(), 'saathi-'))
   execFileSync('python3', [join(shots, '../pictures.py'), 'make', dir])
   adb('push', join(dir, 'card.jpg'), '/sdcard/Pictures/card.jpg'); adb('shell', 'content', 'call', '--method', 'scan_volume', '--uri', 'content://media', '--arg', 'external_primary')
