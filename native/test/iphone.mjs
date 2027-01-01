@@ -1,8 +1,8 @@
 // Uses the app on a simulated iPhone (.github/workflows/native-iphone.yml): someone new books a service and sees who comes, then a
 // helper signs in and looks at the job. The taps are made by Maestro (maestro.dev). Android's run (drive.mjs) goes through more.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as people from './people.mjs'
 
@@ -18,11 +18,15 @@ const find = (s) => `- scrollUntilVisible: { element: { text: ${any(s)} }, direc
 const tap = (s) => `- tapOn: { text: ${any(s)}, retryTapIfNoChange: false }`
 const last = (s) => `- tapOn: { text: ${q(esc(s))}, index: 1 }`   // the field, after its label of the same name
 const type = (s, text) => [last(s), `- inputText: ${q(text)}`]
-const shot = (name) => ['- waitForAnimationToEnd: { timeout: 3000 }', `- takeScreenshot: ${q(join(shots, `${String(++n).padStart(2, '0')}-${name}`))}`]
+const shot = (name) => ['- waitForAnimationToEnd: { timeout: 3000 }', `- takeScreenshot: ${q(`${String(++n).padStart(2, '0')}-${name}`)}`]
+function collect() {   // Maestro keeps its pictures in a folder of the run; older versions put them where they are started
+  const kept = join(homedir(), '.maestro', 'tests')
+  for (const f of existsSync(kept) ? readdirSync(kept, { recursive: true }) : []) { const name = f.split('/').at(-1); if (/^\d\d-.*\.png$/.test(name)) copyFileSync(join(kept, f), join(shots, name)) }
+}
 function flow(what, steps, fresh = false) {
   const f = join(dir, 'flow.yaml')
   writeFileSync(f, [`appId: ${APP}`, '---', ...(fresh ? ['- launchApp: { clearState: true }'] : []), ...steps.flat()].join('\n'))
-  try { execFileSync('maestro', ['test', f], { stdio: 'inherit', timeout: 900000 }) } catch (e) { execFileSync('xcrun', ['simctl', 'io', 'booted', 'screenshot', join(shots, `${++n}-failed.png`)]); throw new Error(`✗ ${what}`, { cause: e }) }
+  try { execFileSync('maestro', ['test', f], { stdio: 'inherit', timeout: 900000, cwd: shots }) } catch (e) { execFileSync('xcrun', ['simctl', 'io', 'booted', 'screenshot', join(shots, `${++n}-failed.png`)]); throw new Error(`✗ ${what}`, { cause: e }) } finally { collect() }
   console.log(`✓ ${what}`)
 }
 
