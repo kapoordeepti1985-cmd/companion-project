@@ -33,8 +33,8 @@ export function Screen({ children, reload, top, offline, footer }) {
   const [busy, setBusy] = useState(false)
   const pull = async () => { setBusy(true); await reload(); setBusy(false) }
   return (
-    <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'web' ? undefined : 'padding'} keyboardVerticalOffset={top ? 0 : edge.top + 56}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.scroll, top && { paddingTop: edge.top + 16 }, !footer && { paddingBottom: edge.bottom + 28 }]}
+    <KeyboardAvoidingView style={[s.page, top && { paddingTop: edge.top }]} behavior={Platform.OS === 'web' ? undefined : 'padding'} keyboardVerticalOffset={top ? 0 : edge.top + 56}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.scroll, top && { paddingTop: 16 }, !footer && { paddingBottom: edge.bottom + 28 }]}
         refreshControl={reload ? <RefreshControl refreshing={busy} onRefresh={pull} colors={[C.brand]} tintColor={C.brand} /> : undefined}>
         {offline && <View style={s.offline}><Icon name="wifi-off" size={18} color={C.warn} /><T small color={C.warn} style={s.fill}>No internet connection. This is what was saved last.</T></View>}
         {children}

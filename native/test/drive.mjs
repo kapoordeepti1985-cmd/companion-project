@@ -58,10 +58,10 @@ try {
   await type('Year', '1995'); await hideKeys()
   await tap(/^I am/); await tap('Man')
   await type('Mobile number', people.phone(), { scroll: true }); await hideKeys()
-  await type('Pincode', '201301', { scroll: true }); await see(/Gautam Buddha Nagar/); shot('register-keyboard'); await hideKeys()
+  await type('Pincode', '201301', { scroll: true }); await see(/Gautam Buddha Nagar/, { scroll: true }); shot('register-area')   // the sixth digit closes the keyboard
   await tap('Create my account', { scroll: true })
   await see('Which services do you want to provide?'); await sleep(1000); shot('services'); ok('registered')
-  await tap(/Errands and shopping/); await see('Your price (₹)'); shot('service-chosen')
+  await tap(/Errands and shopping/, { scroll: true }); await see('Your price (₹)'); shot('service-chosen')
   await tap('Send for approval'); await see('Thank you!'); shot('thanks'); await tap('OK')
   await see('Approval pending'); shot('pending'); ok('sent for approval')
 
