@@ -39,7 +39,7 @@ jobs:
         uses: actions/cache@v5   # the same code is not built twice, for example when only the emulator run changed
         with:
           path: native/out
-          key: native-app-${{ matrix.what }}-${{ hashFiles('native/src/**', 'native/assets/**', 'native/modules/**', 'web/companion/src/**', 'native/*.json', 'native/*.cjs', 'web/shared/**', '.github/workflows/native.yml') }}
+          key: native-app-${{ matrix.what }}-${{ hashFiles('native/src/**', 'native/assets/**', 'native/modules/**', 'web/companion/src/**', 'native/*.json', 'native/*.cjs', 'web/shared/**') }}
       - name: Build
         if: steps.built.outputs.cache-hit != 'true'
         working-directory: native
@@ -79,6 +79,8 @@ jobs:
           export JWT_SECRET=$(openssl rand -hex 32) INTERNAL_TOKEN=$(openssl rand -hex 32) DATA_ENCRYPTION_KEY=$(openssl rand -hex 32)
           export APP_ENV=development MAIL_MODE=console DEV_EXPOSE_OTP=1 ADMIN_EMAILS=admin@example.com PAYMENT_PROVIDER=mock COOKIE_SECURE=0 SEED_SAMPLE_COMPANIONS=false AI_PROVIDER=mock ALERT_EMAILS=0 MEDIA_DIR=$RUNNER_TEMP/media
           mkdir -p $MEDIA_DIR
+          # a made-up Firebase account: the server offers alerts, but can't send any (the run hands them to the phone itself)
+          export FCM_SERVICE_ACCOUNT=$(python -c "import base64,json,subprocess; print(base64.b64encode(json.dumps({'project_id':'test','client_email':'test@example.com','private_key':subprocess.run(['openssl','genrsa','2048'],capture_output=True,text=True).stdout}).encode()).decode())")
           (cd services && nohup python run_all.py > $RUNNER_TEMP/services.log 2>&1 &)
           nohup node native/test/server.mjs 8090 > $RUNNER_TEMP/server.log 2>&1 &
           for i in $(seq 40); do curl -fs -H 'X-Requested-With: fetch' localhost:8090/service-catalogue > /dev/null && exit 0; sleep 2; done
