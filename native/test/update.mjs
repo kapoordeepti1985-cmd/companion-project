@@ -48,5 +48,32 @@ try {
   adb('install', '-r', after); console.log('✓ installs over the earlier app, version', version())
   open(); await sleep(12000); await see(words(/Approval pending|Email me a code/)); shot('after')
   console.log(screen().some(words(/Approval pending/)) ? '✓ still signed in after the update' : '! opens, but asks to sign in once after the update')
-  console.log('All good')
+
+  // the pictures for the Google Play page, in both languages: made-up people only
+  for (const [k, v] of [['enter'], ['clock', { hhmm: '1000' }], ['battery', { level: '100', plugged: 'false' }], ['network', { wifi: 'show', level: '4', mobile: 'hide' }], ['notifications', { visible: 'false' }]]) {
+    adb('shell', 'settings', 'put', 'global', 'sysui_demo_allowed', '1')
+    adb('shell', 'am', 'broadcast', '-a', 'com.android.systemui.demo', '-e', 'command', k, ...Object.entries(v || {}).flatMap(([a, b]) => ['-e', a, b]))
+  }
+  adb('shell', 'wm', 'size', '1080x1920'); adb('shell', 'am', 'force-stop', APP); open(); await sleep(9000)   // Google wants at most twice as high as wide
+  const store = async (name) => { await sleep(1500); writeFileSync(join(shots, `android-${name}.png`), adb('exec-out', 'screencap', '-p')) }
+  const tap = async (re, pick = (l) => l.at(-1)) => { await see(words(re)); const e = pick(screen().filter(words(re))); adb('shell', 'input', 'tap', String(e.x), String(e.y)); await sleep(1500) }
+  const field = async (text) => { const e = await see((x) => x.cls.endsWith('EditText')); adb('shell', 'input', 'tap', String(e.x), String(e.y)); await sleep(1200); for (const t of text.match(/.{1,8}/g)) adb('shell', 'input', 'text', t); await sleep(1000) }
+  const down = async () => { adb('shell', 'input', 'swipe', '540', '1700', '540', '700', '600'); await sleep(900) }
+  const join1 = async (name, button, again) => {   // the registration form of someone new
+    await field(`new${Date.now()}@example.com`); adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await sleep(800); await tap(button)
+    await field((await see(words(/\b\d{6}\b/))).text.match(/\b\d{6}\b/)[0]); await sleep(2500)
+    if (/mInputShown=true/.test(String(adb('shell', 'dumpsys', 'input_method')))) adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    await see(words(again)); await store(name)
+  }
+  await tap(/^(.. ?)?My services$/); await see(words(/Your price/)); await store('2-services')
+  await tap(/^(.. ?)?Home$/); await tap(/My free times/); await see(words(/free|Any/i)); await store('4-times'); adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await sleep(1000)
+  await tap(/Account$/); await tap(/^हिन्दी$/)
+  await tap(/मेरी सेवाएँ$/); await see(words(/आपका दाम/)); await store('hi-services')
+  await tap(/होम$/); await tap(/मेरा खाली समय/); await store('hi-times'); adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await sleep(1000)
+  await tap(/खाता$/); for (let i = 0; i < 6 && !screen().some(words(/साइन आउट/)); i++) await down()
+  await tap(/साइन आउट/); await tap(/साइन आउट/); await see((e) => e.cls.endsWith('EditText')); await store('hi-home')
+  await join1('hi-join', /कोड/, /अपना हेल्पर खाता बनाइए/)
+  adb('shell', 'am', 'force-stop', APP); open(); await sleep(9000); await tap(/^English$/); await store('1-home')
+  await join1('3-join', /Email me a code/, /Create your helper account/)
+  console.log('✓ store pictures'); console.log('All good')
 } catch (e) { console.error(e.message); try { shot('failed') } catch { /* no phone */ } process.exit(1) }
