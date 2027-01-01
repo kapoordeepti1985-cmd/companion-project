@@ -1,6 +1,7 @@
 // One photo in a form, from the camera or the gallery. With `cover`, the helper first draws black boxes over what we may not
 // keep (the first 8 digits of an Aadhaar number). The boxes become part of the picture here, on their own phone: what is
 // sent is a new picture made of what the screen shows, and the one without boxes never leaves the phone.
+import { StatusBar } from 'expo-status-bar'
 import { useRef, useState } from 'react'
 import { Image, Modal, PanResponder, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -38,6 +39,7 @@ export function PhotoField({ label, value, onChange, cover, error }) {
   )
 }
 
+const EDGE = 32   // a swipe that starts at the edge of the screen is the phone's "back"
 function Cover({ photo, onClose, onDone }) {
   const edge = useSafeAreaInsets(), win = useWindowDimensions()
   const [room, setRoom] = useState(null)
@@ -46,7 +48,7 @@ function Cover({ photo, onClose, onDone }) {
   const [masked, setMasked] = useState(false)
   const act = useAction()
   const pic = useRef(null), from = useRef(null)
-  const k = room ? Math.min(win.width / photo.width, room / photo.height) : 0
+  const k = room ? Math.min((win.width - 2 * EDGE) / photo.width, room / photo.height) : 0
   const w = Math.floor(photo.width * k), h = Math.floor(photo.height * k)
   // Dragging from corner to corner makes a box; a plain swipe along the number makes a band of a finger's height.
   const box = (g) => {
@@ -62,13 +64,15 @@ function Cover({ photo, onClose, onDone }) {
     onPanResponderGrant: (e) => { from.current = [e.nativeEvent.locationX, e.nativeEvent.locationY] },
     onPanResponderMove: (_, g) => draw.current.move(g), onPanResponderRelease: (_, g) => draw.current.end(g), onPanResponderTerminate: () => draw.current.stop(),
   }))
+  const back = () => (boxes.length ? setBoxes(boxes.slice(0, -1)) : onClose())
   const done = () => act.run(async () => {
     if (!boxes.length) { onDone({ ...photo, covered: true }); return }
     const uri = await captureRef(pic, { format: 'jpg', quality: 0.92, result: 'tmpfile' })
     onDone({ uri, width: w, height: h, covered: true })
   })
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+    <Modal visible animationType="slide" onRequestClose={back} statusBarTranslucent navigationBarTranslucent>
+      <StatusBar style="light" />
       <View style={[s.page, { paddingTop: edge.top + 12, paddingBottom: edge.bottom + 14 }]}>
         <View style={s.words}><H2 style={{ color: '#fff' }}>Now cover the first 8 digits</H2>
           <T color="#fff">Drag your finger over them, and over the QR code too. Leave the last 4 digits and your name visible.</T></View>
@@ -81,7 +85,7 @@ function Cover({ photo, onClose, onDone }) {
         <View style={s.words}>
           <View style={s.tick}><Tick on={masked} onPress={() => setMasked(!masked)}><T small>This is a masked Aadhaar: it already shows XXXX XXXX instead of the first 8 digits.</T></Tick></View>
           <Err>{act.error}</Err>
-          <Row><Btn kind="ghost" small style={{ flex: 1 }} onPress={() => (boxes.length ? setBoxes(boxes.slice(0, -1)) : onClose())}>{boxes.length ? 'Undo last box' : 'Back'}</Btn>
+          <Row><Btn kind="ghost" small style={{ flex: 1 }} onPress={back}>{boxes.length ? 'Undo last box' : 'Back'}</Btn>
             <Btn small style={{ flex: 1 }} busy={act.busy} disabled={!boxes.length && !masked} onPress={done}>Use this photo</Btn></Row>
         </View>
       </View>

@@ -108,7 +108,7 @@ try {
   await tap('Turn on alerts', { scroll: true }); await tap('Allow'); await see('Job alerts are on', { ms: 60000, scroll: true }); shot('alerts-on'); ok('alerts are on, with an address from Firebase')
   adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); await sleep(1500); adb('shell', 'am', 'kill', APP); await sleep(1500)
   push({ tag: 't1', title: 'New request near you', body: 'Errands and shopping', ring: 'true' })
-  await until(() => /New request near you/.test(notes()), 'no alert while the app is closed'); adb('shell', 'cmd', 'statusbar', 'expand-notifications'); await sleep(1500); shot('alert-while-closed')
+  await until(() => /New request near you/.test(notes()), 'no alert while the app is closed'); adb('shell', 'cmd', 'statusbar', 'expand-notifications'); await sleep(4000); shot('alert-while-closed')
   push({ tag: 't1', over: 'true' }); await until(() => !/New request near you/.test(notes()), 'the alert stays after someone else took the job'); ok('an alert rings while the app is closed, and goes away when the job is taken')
   adb('shell', 'cmd', 'statusbar', 'collapse'); open(); await see('Approval pending', { ms: 60000 })
   }, 'Approval pending')
@@ -139,7 +139,7 @@ try {
 
   await people.approve(a); await people.openBooking(a)
   const c = await people.customer(), job = await people.book(c, { photos_ok: true })
-  await see('New request near you', { ms: 60000 }); await sleep(800); shot('request'); ok('a new request fills the screen by itself')
+  await see('New request near you', { ms: 60000 }); await see(/Sector 50|201301/); await sleep(800); shot('request'); ok('a new request fills the screen by itself')
   await tap('Accept'); await see('When you arrive'); await sleep(800); shot('job'); ok('accepted')
   await part('chat', async () => {
   await tap('Chat with the customer', { scroll: true }); await tap('Asha'); await type('Type a message', 'I will come at 11'); shot('chat-keyboard'); await tap('Send')
@@ -164,7 +164,7 @@ try {
   adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await tap('My jobs'); await see('Completed'); shot('my-jobs')
   await sleep(35000)   // the phone writes the sign-in to its storage within half a minute
   open(); await see('Requests', { ms: 60000 }); ok('still signed in after the app was closed')
-  adb('reverse', '--remove', 'tcp:8090'); await tap('My jobs'); await see(/No internet connection/, { ms: 60000 }); await see('Errands and shopping'); shot('no-internet'); ok('the jobs can be read without internet')
+  adb('reverse', '--remove', 'tcp:8090'); open(); await see('Requests', { ms: 60000 }); await tap('My jobs'); await see(/No internet connection/, { ms: 60000 }); await see('Errands and shopping'); shot('no-internet'); ok('opens without internet, still signed in, and the jobs can be read')
   adb('reverse', 'tcp:8090', 'tcp:8090')
   await part('ratings and privacy', async () => {
   await tap('Account'); await tap('Ratings', { scroll: true }); await sleep(1500); shot('ratings'); adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
