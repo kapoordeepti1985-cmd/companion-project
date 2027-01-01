@@ -23,7 +23,7 @@ export default function Root() {
   useEffect(() => { if (!ready) return undefined; const t = setTimeout(() => setLanded(kind), 300); return () => clearTimeout(t) }, [ready, kind])
   if (!ready || user === undefined) return null
   const helper = user?.role === 'companion'
-  const canBook = !!user || landed !== null   // not at the very start, for the same reason
+  const canBook = user?.role === 'seeker' || landed === kind   // for a visitor a moment later too
   return (
     <>
       <StatusBar style="dark" />

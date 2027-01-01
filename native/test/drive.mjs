@@ -28,14 +28,15 @@ function screen() {
   }).filter((e) => e.h > 8)
 }
 const has = (want) => (e) => [e.text, e.desc].some((s) => (want instanceof RegExp ? want.test(s) : s === want))
-async function see(want, { ms = 25000, scroll = false, first = false } = {}) {
+async function see(want, { scroll = false, ms = scroll ? 50000 : 25000, first = false } = {}) {
   const end = Date.now() + ms
   for (let i = 0; Date.now() < end; i++) {
     const all = screen(), found = all.filter(has(want))
     const slow = all.some((e) => /^(Pixel Launcher|System UI).*isn't responding/.test(e.text)) && all.find(has('Wait'))   // the test phone's own screen is slow, not the app
     if (slow) { adb('shell', 'input', 'tap', String(slow.x), String(slow.y)); await sleep(1500); continue }
-    if (found.length) return found[first ? 0 : found.length - 1]
-    if (scroll) adb('shell', 'input', 'swipe', '540', '1500', '540', '800', '350')
+    const e = found[first ? 0 : found.length - 1]
+    if (e && (!scroll || e.y < 2150 || i > 6)) return e   // at the very bottom a tap belongs to the phone's own bar
+    if (scroll) { adb('shell', 'input', 'swipe', '540', '1500', '540', '900', '700'); await sleep(500) }   // slow, so that the page has stopped when it is read
     await sleep(500)
   }
   throw new Error(`✗ not on the screen: ${want}\n  there: ${screen().map((e) => e.text || e.desc).filter(Boolean).join(' | ').slice(0, 1500)}`)
@@ -47,8 +48,12 @@ async function type(want, text, o) {
   for (let i = 0; i < 4; i++) {
     for (const part of text.match(/.{1,8}/g)) adb('shell', 'input', 'text', part.replace(/ /g, '%s'))
     await sleep(700)
-    const all = screen(), there = all.find((e) => e.cls.endsWith('EditText') && has(want)({ text: '', desc: e.desc }))   // this field, not another one with the same words
-    if ((there ? [there] : all).some((e) => e.text.includes(text)) || (o?.goesOn && !all.some(has(want)))) return   // goesOn: the last digit opens the next page
+    const box = (all) => all.find((e) => e.cls.endsWith('EditText') && has(want)({ text: '', desc: e.desc }))   // this field, not another one with the same words
+    const all = screen()
+    if (o?.goesOn && !all.some(has(want))) return   // the last digit opens the next page
+    let there = box(all)
+    if (!there) { await hideKeys(); there = box(screen()) }
+    if (there?.text.includes(text)) return
     console.log(`  typed again: ${want} held "${there?.text}"`)
     await tap(want, { ...o, scroll: false })
     adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END'); adb('shell', 'input', 'keyevent', ...Array(40).fill('KEYCODE_DEL'))
@@ -109,7 +114,7 @@ try {
   await see('Approval pending'); shot('pending'); ok('sent for approval')
 
   await part('alerts', async () => {
-  await tap('Turn on alerts', { scroll: true }); await tap('Allow'); await see('Job alerts are on', { ms: 60000, scroll: true }); shot('alerts-on'); ok('alerts are on, with an address from Firebase')
+  await tap('Turn on alerts', { scroll: true }); await tap('Allow'); await sleep(1500); if (screen().some(has('Allow'))) await tap('Allow'); await see('Job alerts are on', { ms: 60000, scroll: true }); shot('alerts-on'); ok('alerts are on, with an address from Firebase')
   adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); await sleep(1500); adb('shell', 'am', 'kill', APP); await sleep(1500)
   push({ tag: 't1', title: 'New request near you', body: 'Errands and shopping', ring: 'true' })
   await until(() => /New request near you/.test(notes()), 'no alert while the app is closed'); console.log(notes().split('\n').filter((l) => /NotificationRecord\(.*nativetest|android\.title=.*New request/.test(l)).map((l) => '  ' + l.trim().slice(0, 220)).join('\n'))
