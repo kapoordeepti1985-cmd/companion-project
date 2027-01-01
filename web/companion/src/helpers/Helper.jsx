@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { get, post, put, setAuth } from '@shared/api.js'
 import { GENDERS, useAuth } from '@shared/auth.jsx'
+import { BirthDate } from '@shared/birth.jsx'
 import { hiring, payOnline } from '@shared/brand.js'
 import { howLong, phoneText, rupees, when } from '@shared/format.js'
 import { CheckedForm } from '@shared/form.jsx'
@@ -350,7 +351,7 @@ export function StartWorking() {
       <h1 style={{ margin: 0 }}>Work with us</h1>
       <p style={{ margin: 0 }}>Earn by helping people near your home. Next, you choose your services and see what you earn for each one.</p>
       <CheckedForm className="card stack" onSubmit={save}>
-        {!user.date_of_birth && <label>Date of birth<input type="date" required value={f.date_of_birth} onChange={set('date_of_birth')} /></label>}
+        {!user.date_of_birth && <BirthDate value={f.date_of_birth} onChange={(date_of_birth) => setF((x) => ({ ...x, date_of_birth }))} />}
         {!user.gender && <label>I am<select required value={f.gender} onChange={set('gender')}><option value="" disabled>Choose</option>{GENDERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
         <PhoneField value={f.phone} onChange={(phone) => setF({ ...f, phone })} hint="Customers see it only after you accept their job." />
         <PincodeInput required label="Your pincode" value={f.pincode} onChange={(pincode) => setF({ ...f, pincode })} />

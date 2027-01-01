@@ -1,6 +1,7 @@
 // A form that says what is wrong. The browser's own check is a small bubble that is easy to miss (and isn't in Hindi), and
 // a grey button says nothing at all. Here the button always works: what is missing or wrong is written in red under each
 // field, the page moves to the first one, and the text goes away as soon as it is right.
+// Fields inside an element with data-errors show their message at the end of that element.
 //   <CheckedForm onSubmit={save} check={() => [!photo && ['[data-check=photo]', 'Add a photo.']]}>
 // `required`, `pattern`, `min`, type="email"… on the fields count by themselves. `check` adds what they can't say: a list of
 // [selector inside the form, message]; false entries are left out. data-msg on a field replaces our message for it.
@@ -30,7 +31,7 @@ export function CheckedForm({ check, onSubmit, summary = true, children, ...prop
   const form = useRef(null)
   const [bad, setBad] = useState([])   // [{ el, box, text }]
   const find = () => {
-    const out = [...form.current.elements].map((el) => ({ el, box: el.closest('label') || el.parentElement, text: wrong(el) })).filter((x) => x.text)
+    const out = [...form.current.elements].map((el) => ({ el, box: el.closest('[data-errors]') || el.closest('label') || el.parentElement, text: wrong(el) })).filter((x) => x.text)
     for (const [where, text] of (check?.() || []).filter(Boolean)) {
       const el = form.current.querySelector(where)
       if (el && !out.some((x) => x.el === el)) out.push({ el, box: el.matches('input, select, textarea') ? el.closest('label') || el.parentElement : el, text })

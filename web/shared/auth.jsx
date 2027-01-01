@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { appName, getAuth, logout, onAuth, post, put, setAuth } from './api.js'
+import { BirthDate } from './birth.jsx'
 import { brandSettings } from './brand.js'
 import LangPicker from './i18n/LangPicker.jsx'
 import * as ws from './ws.js'
@@ -132,7 +133,7 @@ export function SignIn({ title, tagline, roles }) {
                 options={roles.map(([v, l]) => [v, l, v === 'companion' ? '💼' : '🤝'])} />
             )}
             {!short && <>
-            <label>Date of birth<input type="date" required value={form.date_of_birth} onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })} /></label>
+            <BirthDate value={form.date_of_birth} onChange={(date_of_birth) => setForm((x) => ({ ...x, date_of_birth }))} />
             <label>I am
               <select required value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
                 <option value="" disabled>Choose</option>
