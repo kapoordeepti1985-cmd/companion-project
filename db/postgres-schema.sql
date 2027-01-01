@@ -2180,6 +2180,18 @@ ALTER TABLE helper_checks ADD COLUMN IF NOT EXISTS checked_by uuid;
 ALTER TABLE helper_checks ADD COLUMN IF NOT EXISTS updated_at timestamptz;
 ALTER TABLE helper_checks ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
+CREATE TABLE IF NOT EXISTS helper_check_emails (
+  user_id uuid NOT NULL,
+  kind text NOT NULL,
+  sent_at timestamptz,
+  sent_by uuid,
+  _expires_at timestamptz,
+  CONSTRAINT helper_check_emails_pkey PRIMARY KEY (user_id, kind)
+);
+ALTER TABLE helper_check_emails ADD COLUMN IF NOT EXISTS sent_at timestamptz;
+ALTER TABLE helper_check_emails ADD COLUMN IF NOT EXISTS sent_by uuid;
+ALTER TABLE helper_check_emails ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
+
 CREATE TABLE IF NOT EXISTS helper_kyc (
   user_id uuid NOT NULL,
   status text,
@@ -2573,6 +2585,10 @@ DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_helpe
 CREATE INDEX IF NOT EXISTS fk_helper_checks_user_id_idx ON helper_checks (user_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_helper_checks_checked_by') THEN ALTER TABLE helper_checks ADD CONSTRAINT fk_helper_checks_checked_by FOREIGN KEY (checked_by) REFERENCES users (user_id) ON DELETE SET NULL; END IF; END $$;
 CREATE INDEX IF NOT EXISTS fk_helper_checks_checked_by_idx ON helper_checks (checked_by);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_helper_check_emails_user_id') THEN ALTER TABLE helper_check_emails ADD CONSTRAINT fk_helper_check_emails_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_helper_check_emails_user_id_idx ON helper_check_emails (user_id);
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_helper_check_emails_sent_by') THEN ALTER TABLE helper_check_emails ADD CONSTRAINT fk_helper_check_emails_sent_by FOREIGN KEY (sent_by) REFERENCES users (user_id) ON DELETE SET NULL; END IF; END $$;
+CREATE INDEX IF NOT EXISTS fk_helper_check_emails_sent_by_idx ON helper_check_emails (sent_by);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_helper_kyc_user_id') THEN ALTER TABLE helper_kyc ADD CONSTRAINT fk_helper_kyc_user_id FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE; END IF; END $$;
 CREATE INDEX IF NOT EXISTS fk_helper_kyc_user_id_idx ON helper_kyc (user_id);
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_helper_kyc_decided_by') THEN ALTER TABLE helper_kyc ADD CONSTRAINT fk_helper_kyc_decided_by FOREIGN KEY (decided_by) REFERENCES users (user_id) ON DELETE SET NULL; END IF; END $$;
@@ -2675,6 +2691,7 @@ DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'task_ass
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'task_reviews_ck') THEN ALTER TABLE task_reviews ADD CONSTRAINT task_reviews_ck CHECK (rating BETWEEN 1 AND 5); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'customer_ratings_ck') THEN ALTER TABLE customer_ratings ADD CONSTRAINT customer_ratings_ck CHECK (rating BETWEEN 1 AND 5); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'helper_checks_ck') THEN ALTER TABLE helper_checks ADD CONSTRAINT helper_checks_ck CHECK (status IN ('passed','failed','pending') AND kind IN ('id','address','police','references')); END IF; END $$;
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'helper_check_emails_ck') THEN ALTER TABLE helper_check_emails ADD CONSTRAINT helper_check_emails_ck CHECK (kind IN ('id','face','police')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'helper_kyc_ck') THEN ALTER TABLE helper_kyc ADD CONSTRAINT helper_kyc_ck CHECK (status IN ('submitted','approved','rejected') AND id_type IN ('aadhaar','voter_id','driving_licence','passport') AND length(id_last4) = 4); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'care_plans_ck') THEN ALTER TABLE care_plans ADD CONSTRAINT care_plans_ck CHECK (visit_paise > 0 AND status IN ('asked','active','paused','declined','ended')); END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sites_ck') THEN ALTER TABLE sites ADD CONSTRAINT sites_ck CHECK (dark_mode IN ('auto','off') AND radius BETWEEN 0 AND 40 AND site_key ~ '^[a-z][a-z0-9_]{1,30}$' AND (schema_name IS NULL OR schema_name ~ '^site_[a-z0-9_]{2,40}$') AND (layout IS NULL OR layout IN ('helpers','care','companion'))); END IF; END $$;
@@ -2739,6 +2756,7 @@ CREATE TABLE IF NOT EXISTS site_visits (
   viewport text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE site_visits ADD COLUMN IF NOT EXISTS details_ok boolean;   -- the visitor accepted the cookie notice; empty: from before it was asked
 CREATE INDEX IF NOT EXISTS idx_site_visits_app_created ON site_visits (app, created_at);
 CREATE INDEX IF NOT EXISTS idx_site_visits_dedup ON site_visits (app, ip_address, created_at);
 

@@ -9,6 +9,7 @@ import { indiaDay } from '@shared/format.js'
 import { Alerts, Photos, Wellbeing } from './Care.jsx'
 import { TimesText } from './FreeTimes.jsx'
 import { KycCheck } from './Kyc.jsx'
+import { AskAll, AskOne } from './AskByEmail.jsx'
 import { PhotoCheck } from './Browse.jsx'
 import { CATEGORY_ICONS } from './icons.jsx'
 import { Status, VisitFor } from './Customer.jsx'
@@ -238,6 +239,7 @@ export function HelpersTab() {
         <option value="pending">Waiting for approval</option><option value="kyc">{payOnline() ? 'ID and bank details to check' : 'ID and PAN to check'}</option><option value="photo">Photos to look at</option><option value="approved">Approved</option><option value="paused">Paused</option><option value="rejected">Rejected</option><option value="all">Everyone</option>
       </select>
       {err && <Err>{err}</Err>}
+      {rows?.length > 0 && <AskAll rows={rows} reload={reload} />}
       {!rows ? <Loading /> : !rows.length ? <p className="muted">Nobody here.</p> : rows.map((h) => <HelperRow key={h.user_id} h={h} badgeable={badgeable} act={act} reload={reload} />)}
       <Err>{act.error}</Err>
     </div>
@@ -282,6 +284,7 @@ function HelperRow({ h, badgeable, act, reload }) {
       <PhotoCheck h={h} reload={reload} />
       <KycCheck h={h} reload={reload} />
       <CheckList h={h} reload={reload} />
+      <AskOne h={h} reload={reload} />
       {badgeable.length > 0 && (
         <div className="row small">Care clearance:{badgeable.filter((s) => (h.skills || []).includes(s.slug)).map((s) => (
           <label key={s.slug} className="row" style={{ gap: '.25rem' }}><input type="checkbox" checked={badges.includes(s.slug)}

@@ -37,7 +37,7 @@ def _send_notice_job(p: dict):
         return
     msg = notices.render(p["kind"], p.get("payload") or {}, u)
     if msg:
-        mailer.send(u["email"], *msg)
+        mailer.send(u["email"], *msg, reply_to=settings.contact_email if p["kind"] in notices.ANSWER_BY_EMAIL else None)
 
 
 @app.on_event("startup")

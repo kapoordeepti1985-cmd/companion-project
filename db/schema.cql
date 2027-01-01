@@ -1353,6 +1353,14 @@ CREATE TABLE IF NOT EXISTS helper_checks (         -- background checks our team
   PRIMARY KEY (user_id, kind)
 );
 
+CREATE TABLE IF NOT EXISTS helper_check_emails (   -- when our team last asked a helper by email to finish a check
+  user_id   uuid,
+  kind      text,      -- 'id' | 'face' | 'police'
+  sent_at   timestamp,
+  sent_by   uuid,
+  PRIMARY KEY (user_id, kind)
+);
+
 CREATE TABLE IF NOT EXISTS helper_kyc (            -- a helper's ID and PAN; pictures are encrypted files in MEDIA_DIR/kyc
   user_id      uuid PRIMARY KEY,
   status       text,      -- 'submitted' | 'approved' | 'rejected'

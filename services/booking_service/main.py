@@ -21,8 +21,8 @@ from common.web import create_app, jsonable, new_id, now, time_id
 app = create_app("booking-service")
 
 from . import tasks as _tasks   # noqa: E402  the helper marketplace (verified helpers for everyday tasks)
-from . import browse as _browse, checks as _checks, family as _family, kyc as _kyc, launch as _launch, plans as _plans, visits as _visits   # noqa: E402
-for _r in (_browse, _checks, _kyc, _launch, _plans, _family, _visits, _tasks):   # /tasks/plans and /tasks/family come before /tasks/{task_id}
+from . import browse as _browse, check_emails as _check_emails, checks as _checks, family as _family, kyc as _kyc, launch as _launch, plans as _plans, visits as _visits   # noqa: E402
+for _r in (_browse, _check_emails, _checks, _kyc, _launch, _plans, _family, _visits, _tasks):   # /tasks/plans and /tasks/family come before /tasks/{task_id}
     app.include_router(_r.router)
 
 

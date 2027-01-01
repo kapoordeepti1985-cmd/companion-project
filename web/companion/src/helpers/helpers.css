@@ -476,3 +476,8 @@ label > .small { font-weight: 400; }
 .wt-dates li button { display: grid; place-items: center; flex: none; width: 40px; height: 40px; min-height: 0; margin-left: auto; padding: 0; }
 .wt-text li { display: flex; align-items: baseline; gap: .6rem; }
 :is(.wt-dates, .wt-text) i { font-style: normal; }
+
+/* Admin → Helper approvals: ask for a check by email */
+.tk-ask { gap: .4rem; padding-top: .6rem; border-top: 1px solid var(--line); }
+.tk-mail { display: grid; gap: .5rem; padding: .8rem; border: 1px solid var(--line); border-radius: 10px; max-height: 45vh; overflow: auto; }
+.tk-mail-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .92rem; }
