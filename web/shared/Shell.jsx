@@ -2,7 +2,7 @@ import LangPicker from './i18n/LangPicker.jsx'
 import SupportButton from './SupportButton.jsx'
 import TextSize from './TextSize.jsx'
 import { BrandLogo } from './site/Logo.jsx'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
 import { get, post } from './api.js'
 import { useAuth } from './auth.jsx'
@@ -20,6 +20,7 @@ export default function Shell({ title, links = [], counts, side, sideOut, extra,
   const [open, setOpen] = useState(false)
   const [toast, setToast] = useState(null)
   const box = useRef(null)
+  const panel = useRef(null)
   const load = useCallback(() => {
     get('/conversations').then(setChats).catch(() => {})
     get('/notifications').then(setNotes).catch(() => {})
@@ -39,6 +40,19 @@ export default function Shell({ title, links = [], counts, side, sideOut, extra,
     const close = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false) }
     document.addEventListener('mousedown', close)
     return () => document.removeEventListener('mousedown', close)
+  }, [open])
+  // The panel ends at the bell's right edge. On a phone the bell is further left than the panel is wide: move it into view.
+  useLayoutEffect(() => {
+    if (!open) return undefined
+    const keepInView = () => {
+      const el = panel.current
+      el.style.right = '0px'
+      const out = 12 - el.getBoundingClientRect().left
+      if (out > 0) el.style.right = `${-out}px`
+    }
+    keepInView()
+    window.addEventListener('resize', keepInView)
+    return () => window.removeEventListener('resize', keepInView)
   }, [open])
   const unreadChats = chats.filter((c) => c.unread_count > 0)
   const unreadMsgs = unreadChats.reduce((n, c) => n + c.unread_count, 0)
@@ -70,7 +84,7 @@ export default function Shell({ title, links = [], counts, side, sideOut, extra,
             {count > 0 && <span className="bell-count">{count > 99 ? '99+' : count}</span>}
           </button>
           {open && (
-            <div className="bell-panel" role="dialog" aria-label="Notifications">
+            <div className="bell-panel" ref={panel} role="dialog" aria-label="Notifications">
               <b className="bell-title">Notifications</b>
               {!unreadChats.length && !notes.length && <p className="muted small">Nothing new yet.</p>}
               {unreadChats.map((c) => (
