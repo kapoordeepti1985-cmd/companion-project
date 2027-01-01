@@ -1,4 +1,4 @@
-# Backend for Railway: all seven services in one container, behind a small nginx that routes each path to
+# Backend for Railway: all eight services in one container, behind a small nginx that routes each path to
 # its service (the same map as deploy/api_locations.conf). The website itself is on Netlify, which passes
 # API calls on to this container; the live-chat socket comes here directly.
 FROM python:3.12-slim

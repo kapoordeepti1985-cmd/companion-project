@@ -144,7 +144,7 @@ def test_sos_reaches_the_team_and_everyone_on_the_visit(clients):
         assert b.post(f"/tasks/{tid}/sos", headers=H(hp), json={"lat": 28.57, "lon": 77.36}).status_code == 200
     assert [x["who"] for x in b.get(f"/tasks/{tid}", headers=H(cust)).json()["alerts"]] == ["helper"]
     assert _kinds(clients, cust).count("visit_sos") == 1
-    rep = [x for x in clients["profile_service"].get("/admin/reports", headers=H(a)).json() if x["context_id"] == tid]
+    rep = [x for x in clients["admin_service"].get("/admin/reports", headers=H(a)).json() if x["context_id"] == tid]
     assert len(rep) == 1 and rep[0]["reason"] == "sos" and "28.57" in rep[0]["details"]
 
 

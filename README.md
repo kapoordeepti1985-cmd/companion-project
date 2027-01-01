@@ -1,6 +1,6 @@
 # Spark and Saathi: a dating app and a companion booking app on one backend
 
-Two web apps that share seven Python microservices and one PostgreSQL database:
+Two web apps that share eight Python microservices and one PostgreSQL database:
 
 - **Spark (dating app):** profiles with photos, swipe to like or pass, matches, live chat, and video calls once both people turn them on.
 - **Saathi (companion app):** browse verified companions by city and service, book a time slot, pay online through Razorpay, chat with the companion, check in and out on the day, reviews, and payouts to the companion.
@@ -22,8 +22,9 @@ services/                  Python microservices (FastAPI), one folder each
   booking_service/  :8005  companion settings, availability, slots, bookings, check-ins, reviews, disputes
   payment_service/  :8006  Razorpay payments, wallet, payouts to bank accounts, refunds
   ai_service/       :8007  AI Saathi: AI companion characters (always labelled AI) that chat with users
+  admin_service/    :8008  admin pages about the website itself: visits, growth, reports, messages, audit and error log, settings, features, websites
   services_catalogue.json  the 24 companion services (and the dating activities) with their rules
-  run_all.py               starts all seven services
+  run_all.py               starts all eight services
   tests/                   13 automated tests for both apps' main flows
 web/                       React apps (Vite)
   shared/                  sign-in, profile editor, chat, video call, report/block, admin pages
@@ -65,12 +66,13 @@ Each service is its own process with its own port and REST API. The browser talk
 | Path starts with | Service |
 |---|---|
 | `/auth/` | auth (8001) |
-| `/profiles`, `/media`, `/verification`, `/safety`, `/cities`, `/activities`, `/site/`, `/admin/verifications`, `/admin/reports`, `/admin/contact` | profile (8002) |
+| `/profiles`, `/media`, `/verification`, `/safety`, `/cities`, `/activities`, `/site/`, `/admin/verifications`, `/admin/photos` | profile (8002) |
 | `/discovery`, `/swipes`, `/likes`, `/matches` | match (8003) |
 | `/conversations`, `/notifications`, `/config`, `/ws` | chat (8004) |
 | `/companions`, `/services`, `/bookings`, `/admin/companions`, `/admin/service-approvals`, `/admin/disputes` | booking (8005) |
 | `/payments/`, `/admin/payments`, `/admin/payouts`, `/admin/refunds` | payment (8006) |
 | `/ai/`, `/admin/ai/` | ai (8007) |
+| `/admin/reports`, `/admin/contact`, `/admin/site-settings`, `/admin/audit`, `/admin/errors`, `/admin/site-visits`, `/admin/growth`, `/admin/features`, `/admin/sites` | admin (8008) |
 
 Services call each other over HTTP on `/internal/...` paths, protected by a shared `INTERNAL_TOKEN`. Each service's full API, with a page to try every call, is at `http://127.0.0.1:<port>/docs` while it runs.
 
@@ -176,7 +178,7 @@ The services create and update the tables on start-up, once per schema version.
 
 ## Security
 
-* **Only nginx is reachable.** The seven services and PostgreSQL have no open ports and sit on an internal Docker
+* **Only nginx is reachable.** The eight services and PostgreSQL have no open ports and sit on an internal Docker
   network (`backend`). Only `auth` (emails) and `payment` (Razorpay) can reach the internet. nginx never forwards
   `/internal/*` paths, and services refuse internal calls without `INTERNAL_TOKEN`.
 * **Sign-in**: email code → JWT in **httpOnly, SameSite=Strict cookies** (page scripts can't read them; set
@@ -288,15 +290,15 @@ once on a live server). The bell at the top shows new replies and updates, also 
 
 ## Services that stand on their own
 
-Seven services, each its own container on its own port (8001 to 8007). When one stops, the others go on; its own pages say
+Eight services, each its own container on its own port (8001 to 8008). When one stops, the others go on; its own pages say
 "This part of our website isn't answering right now". A crashed service is back in seconds, one that hangs is restarted after
 about two minutes (`services/common/healthcheck.py`). Each service watches the next one and writes in the error log when it
 stops and when it is back (`services/common/watch.py`). A service that is down is not asked again and again by the others
-(`services/common/internal.py`). All seven share one database and one server: those two are not doubled.
+(`services/common/internal.py`). All eight share one database and one server: those two are not doubled.
 
 ## Logs and the error log
 
-The seven services talk to each other over REST (HTTP and JSON, `services/common/internal.py`), and every request keeps
+The eight services talk to each other over REST (HTTP and JSON, `services/common/internal.py`), and every request keeps
 one id through all of them.
 
 * **Admin → Error log**, last 30 days, searchable. On top: is each service running, and its errors in 24 hours. Below:
@@ -313,11 +315,12 @@ one id through all of them.
   when a service, the database or the web server is down or an error happens, and another one when it works again. The same
   fault is one email: repeats are counted and mentioned after an hour, then every 6 hours; at most 10 emails an hour and 40 a
   day. No personal details, codes, keys or ids: those stay in Admin → Error log. It uses neither the database nor the job
-  queue: errors go through a shared folder (`/data/alerts`), and auth, payment and ai can each send. It can't report that the
+  queue: errors go through a shared folder (`/data/alerts`), and auth, payment and ai can each send. While an update replaces the copies, a service may be away
+  for up to 5 minutes before an email goes out. It can't report that the
   mail server refuses our emails (Admin → Error log does) or that the whole server is off (only a check from outside can).
 * **Service logs**: every request is one line with its request id, user, path, status and time; refused requests
   also log the reason; calls between services, AI model failures and background clean-ups are logged too.
-  `docker compose -f deploy/docker-compose.yml logs -f chat` (or auth, profile, match, booking, payment, ai, web).
+  `docker compose -f deploy/docker-compose.yml logs -f chat` (or auth, profile, match, booking, payment, ai, admin, web).
   Each copy keeps its last 30 MB; an update replaces the copies and their logs, the admin error log stays.
   Find one request everywhere: `docker compose -f deploy/docker-compose.yml logs | findstr REQUEST_ID`.
 * More detail: `LOG_LEVEL=DEBUG` in `.env` (default `INFO`). Logs never contain message text, emails or passwords.
@@ -445,7 +448,7 @@ The Admin page appears only for emails in `ADMIN_EMAILS`.
 
 ## Put it on a server
 
-`deploy/` has a `docker-compose.yml` that builds one image for the seven services and an nginx image that serves both built apps and routes API paths (`deploy/api_locations.conf`, the same map as above). Replace the two `server_name` values in `deploy/nginx.conf` with your domains, set up `.env`, then from the top folder:
+`deploy/` has a `docker-compose.yml` that builds one image for the eight services and an nginx image that serves both built apps and routes API paths (`deploy/api_locations.conf`, the same map as above). Replace the two `server_name` values in `deploy/nginx.conf` with your domains, set up `.env`, then from the top folder:
 
 ```bash
 docker compose -f deploy/docker-compose.yml up --build -d
@@ -456,6 +459,8 @@ Add HTTPS (for example with certbot) before going live. Photos and selfies are s
 ### On a server: install once, then update from GitHub by itself
 
 * **Install**: `bash deploy/server/setup.sh` on a fresh Ubuntu server (adds swap on a small one).
+* **Ubuntu's own security updates** run at about 3 AM India time with low priority (`deploy/server/night-upgrades.sh`): on a
+  1 GB server they slow the website for a minute.
 * **Sign-in email**: `bash deploy/server/set-mail-password.sh info@mera-saathi.com` asks for the mailbox password, sends a
   test email to the admin, and saves it on the server only. Works with Hostinger mailboxes, Gmail (App password) and others.
 * **Website address**: point the DNS to the server, then `bash deploy/server/set-domain.sh mera-saathi.com`. Older addresses
@@ -596,7 +601,7 @@ The cheapest way: the whole Docker setup on one small server, with Caddy in fron
 ## Put Saathi online: Netlify (website) + Railway (backend)
 
 Netlify serves the website; it can't run the services, the database or the live-chat socket, so those run on
-Railway in one container (`deploy/railway/`: the seven services plus a small nginx, same routing as Docker).
+Railway in one container (`deploy/railway/`: the eight services plus a small nginx, same routing as Docker).
 
 1. **Railway**: new project from this GitHub repo (it reads `railway.json`), add a **PostgreSQL** database and a
    **volume** mounted at `/data` (photos). Variables on the backend service:

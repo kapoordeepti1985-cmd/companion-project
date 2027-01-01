@@ -256,7 +256,7 @@ def test_a_booking_keeps_the_way_it_was_paid_when_the_switch_changes(clients):
     cust, hp = _customer(clients, "db-switch@test.in"), _care_helper(clients, "db-kiran@test.in", a)
     t = b.post("/tasks", headers=H(cust), json={**ORDER, "helper_id": hp["user"]["user_id"]}).json()["task_id"]
     try:
-        assert p.put("/admin/features", headers=H(a), json={"key": "online_payment", "enabled": True}).status_code == 200
+        assert clients["admin_service"].put("/admin/features", headers=H(a), json={"key": "online_payment", "enabled": True}).status_code == 200
         assert b.post("/tasks", headers=H(cust), json=ORDER).status_code == 402   # now the wallet is needed
         assert b.post(f"/tasks/{t}/take", headers=H(hp)).json()["my_share_paise"] == 49800
         assert b.post(f"/tasks/{t}/cancel", headers=H(cust)).json()["status"] == "cancelled"   # no wallet hold to release

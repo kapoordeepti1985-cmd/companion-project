@@ -11,9 +11,9 @@ from tests.test_api_lockdown import PORTS
 ROOT = Path(__file__).resolve().parents[2]
 SERVICE_UPSTREAM = {"auth_service": "auth_up", "profile_service": "profile_up", "match_service": "match_up",
                     "chat_service": "chat_up", "booking_service": "booking_up", "payment_service": "payment_up",
-                    "ai_service": "ai_up", "errors": "errors_up", "me": "me_up"}
+                    "ai_service": "ai_up", "admin_service": "admin_up", "errors": "errors_up", "me": "me_up"}
 SERVICE_PORT = {"auth_service": 8001, "profile_service": 8002, "match_service": 8003, "chat_service": 8004,
-                "booking_service": 8005, "payment_service": 8006, "ai_service": 8007, "errors": 8002, "me": 8001}
+                "booking_service": 8005, "payment_service": 8006, "ai_service": 8007, "admin_service": 8008, "errors": 8008, "me": 8001}
 
 
 def _browser_routes():
