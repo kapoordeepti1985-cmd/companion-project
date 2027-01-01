@@ -1,0 +1,90 @@
+# The native app (folder native/) on an iPhone: builds it for real iPhones (not signed, that needs the Apple account) and for a
+# simulated one, and books a service there against a test copy of the services. Apart from native.yml, because a free Mac can take long.
+name: Native app on iPhone
+on:
+  push:
+    paths: [native/**, .github/workflows/native-iphone.yml]
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  APP_BUILD: ${{ github.run_number }}
+  EXPO_OFFLINE: 1
+  EXPO_NO_TELEMETRY: 1
+
+jobs:
+  iphone:
+    runs-on: macos-26-intel   # GitHub often has no free Mac behind macos-latest
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci
+        working-directory: native
+      - id: built
+        uses: actions/cache/restore@v5   # the same code is not built twice
+        with:
+          path: native/out
+          key: native-iphone-${{ hashFiles('native/src/**', 'native/assets/**', 'native/modules/**', 'web/companion/src/**', 'native/*.json', 'native/*.cjs', 'web/shared/**') }}
+      - name: Build for the simulated iPhone
+        if: steps.built.outputs.cache-hit != 'true'
+        working-directory: native
+        env: { SAATHI_API: "http://localhost:8090" }
+        run: |
+          npx expo prebuild -p ios --no-install
+          cd ios && pod install
+          name=$(basename *.xcworkspace .xcworkspace)
+          xcodebuild -quiet -workspace $name.xcworkspace -scheme $name -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO build
+          mkdir -p ../out && cp -R build/Build/Products/Release-iphonesimulator/*.app ../out/Saathi.app
+          ls ../out/Saathi.app | head -20
+      - uses: actions/cache/save@v5   # kept even when the try below fails
+        if: steps.built.outputs.cache-hit != 'true'
+        with: { path: native/out, key: "${{ steps.built.outputs.cache-primary-key }}" }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - name: A test copy of the services
+        run: |
+          brew list postgresql@16 > /dev/null 2>&1 || brew install -q postgresql@16
+          PG=$(brew --prefix postgresql@16)/bin
+          $PG/initdb -D $RUNNER_TEMP/pg -U postgres -A trust > /dev/null && $PG/pg_ctl -D $RUNNER_TEMP/pg -l $RUNNER_TEMP/pg.log -w start && $PG/createdb -U postgres platform
+          echo "$PG" >> $GITHUB_PATH; echo "DATABASE_URL=postgresql://postgres@127.0.0.1:5432/platform" >> $GITHUB_ENV
+          export DATABASE_URL=postgresql://postgres@127.0.0.1:5432/platform
+          pip install -q -r services/requirements.txt
+          export JWT_SECRET=$(openssl rand -hex 32) INTERNAL_TOKEN=$(openssl rand -hex 32) DATA_ENCRYPTION_KEY=$(openssl rand -hex 32)
+          export APP_ENV=development MAIL_MODE=console DEV_EXPOSE_OTP=1 ADMIN_EMAILS=admin@example.com PAYMENT_PROVIDER=mock COOKIE_SECURE=0 SEED_SAMPLE_COMPANIONS=false AI_PROVIDER=mock ALERT_EMAILS=0 MEDIA_DIR=$RUNNER_TEMP/media
+          mkdir -p $MEDIA_DIR
+          (cd services && nohup python run_all.py > $RUNNER_TEMP/services.log 2>&1 &)
+          nohup node native/test/server.mjs 8090 > $RUNNER_TEMP/server.log 2>&1 &
+          for i in $(seq 60); do curl -fs -H 'X-Requested-With: fetch' localhost:8090/service-catalogue > /dev/null && exit 0; sleep 2; done
+          tail -50 $RUNNER_TEMP/services.log; exit 1
+      - name: Try it
+        env: { MAESTRO_CLI_NO_ANALYTICS: "1", MAESTRO_DRIVER_STARTUP_TIMEOUT: "300000" }
+        run: |
+          curl -fsSL -o m.zip https://github.com/mobile-dev-inc/maestro/releases/latest/download/maestro.zip && unzip -q m.zip -d $RUNNER_TEMP
+          export PATH="$RUNNER_TEMP/maestro/bin:$PATH"
+          xcrun simctl boot 'iPhone 17' && xcrun simctl bootstatus 'iPhone 17' > /dev/null
+          xcrun simctl install booted native/out/Saathi.app
+          node native/test/iphone.mjs
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: iphone-pictures, path: native/test/shots }
+
+  share:
+    needs: iphone
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { path: got }
+      - run: "[ ! -d got/iphone-pictures ] || { tar czf iphone-pictures.tgz -C got/iphone-pictures . && gh release upload native-test --clobber iphone-pictures.tgz; }"

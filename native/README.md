@@ -42,6 +42,9 @@ node test/server.mjs             # http://localhost:8090
 Without access to Expo's own servers, set `EXPO_OFFLINE=1`. `android/` and `ios/` are made by `npx expo prebuild` and aren't kept in git:
 settings belong in `app.config.cjs`.
 
+On an iPhone: `.github/workflows/native-iphone.yml` builds the same app for a simulated iPhone and books a service on it (`test/iphone.mjs`).
+On a real iPhone it needs the Apple account, for signing and for alerts.
+
 GitHub (`.github/workflows/native.yml`) builds the Android app to try at each push that changes this folder, runs a helper's whole day and a customer's whole booking
 on an emulator with a test copy of the services, and puts both the app and the pictures in Releases → "Saathi native test app". That
 app talks to the **live** website, so what people do in it is real.

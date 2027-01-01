@@ -1,0 +1,45 @@
+// Uses the app on a simulated iPhone (.github/workflows/native-iphone.yml): someone new books a service and sees who comes, then a
+// helper signs in and looks at the job. The taps are made by Maestro (maestro.dev). Android's run (drive.mjs) goes through more.
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import * as people from './people.mjs'
+
+const APP = 'com.merasaathi.app.nativetest'
+const shots = join(new URL('.', import.meta.url).pathname, 'shots'), dir = mkdtempSync(join(tmpdir(), 'saathi-'))
+mkdirSync(shots, { recursive: true })
+let n = 0
+const q = JSON.stringify
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const any = (s) => q(`[^A-Za-z]*${esc(s)}.*`)   // a button's name begins with its icon
+const see = (s) => `- extendedWaitUntil: { visible: ${any(s)}, timeout: 40000 }`
+const find = (s) => `- scrollUntilVisible: { element: { text: ${any(s)} }, direction: DOWN, timeout: 40000, speed: 30, centerElement: true }`
+const tap = (s) => `- tapOn: { text: ${any(s)}, retryTapIfNoChange: false }`
+const last = (s) => `- tapOn: { text: ${q(esc(s))}, index: 1 }`   // the field, after its label of the same name
+const type = (s, text) => [last(s), `- inputText: ${q(text)}`]
+const shot = (name) => ['- waitForAnimationToEnd: { timeout: 3000 }', `- takeScreenshot: ${q(join(shots, `${String(++n).padStart(2, '0')}-${name}`))}`]
+function flow(what, steps, fresh = false) {
+  const f = join(dir, 'flow.yaml')
+  writeFileSync(f, [`appId: ${APP}`, '---', ...(fresh ? ['- launchApp: { clearState: true }'] : []), ...steps.flat()].join('\n'))
+  try { execFileSync('maestro', ['test', f], { stdio: 'inherit', timeout: 900000 }) } catch (e) { execFileSync('xcrun', ['simctl', 'io', 'booted', 'screenshot', join(shots, `${++n}-failed.png`)]); throw new Error(`✗ ${what}`, { cause: e }) }
+  console.log(`✓ ${what}`)
+}
+
+try {
+  const a = await people.admin(), mail = `ravi${Date.now()}@example.com`, ravi = await people.helper(mail)
+  await people.call(ravi, 'PUT', '/helpers/me', { skills: ['errands'], pincode: '201301' })
+  await people.call(a, 'POST', `/admin/helpers/${ravi.user_id}/decide`, { status: 'approved', badges: [], note: '' }); await people.openBooking(a)
+  await new Promise((r) => setTimeout(r, 31000))   // the services read the switches again every half minute
+
+  const mine = `kavita${Date.now()}@example.com`
+  flow('someone who is not signed in sees the services', [see('Need help at home?'), shot('start'), tap('Book a helper'), see('What do you need help with?'), shot('choose-service'), tap('Errands and shopping'), see('Confirm booking'), shot('booking-form')], true)
+  flow('the booking form is filled in', [find('Address'), type('Address', 'B-14 Tower 2'), shot('keyboard'), find('Pincode'), type('Pincode', '201301'), find('Your mobile number'), type('Your mobile number', people.phone()), find('Your name'), type('Your name', 'Kavita'), find('Your email'), type('Your email', mine), shot('booking-filled')])
+  flow('the code comes by email', [tap('Confirm booking'), see('Test mode'), shot('booking-code'), '- copyTextFrom: { text: ".*Your code is.*" }', last('Code'), '- inputText: ${maestro.copiedText.match(/[0-9]{6}/)[0]}', see('Thank you for your booking!'), shot('booked')])
+  const kavita = await people.signIn(mine), [t] = (await people.call(kavita, 'GET', '/tasks/mine')).data
+  await people.call(ravi, 'POST', `/tasks/${t.task_id}/take`)
+  flow('the customer sees by itself that a helper comes', [see('Confirmed'), shot('confirmed')])
+  flow('home, bookings and account', ['- launchApp', see('Welcome, Kavita!'), shot('home'), tap('My bookings'), see('My bookings'), shot('bookings'), tap('Account'), see('My profile'), shot('account'), find('Sign out'), tap('Sign out'), see('Sign out?'), shot('question'), '- tapOn: { text: "Sign out", index: 0 }', see('Need help at home?')])
+  flow('a helper signs in and opens the job', [type('Email', mail), tap('Email me a code'), see('Test mode'), '- copyTextFrom: { text: ".*Your code is.*" }', last('Code'), '- inputText: ${maestro.copiedText.match(/[0-9]{6}/)[0]}', see('Requests'), shot('helper-home'), tap('My jobs'), see('Errands and shopping'), tap('Errands and shopping'), see('When you arrive'), shot('job')])
+  console.log('All good')
+} catch (e) { console.error(e.message); process.exit(1) }
