@@ -30,7 +30,9 @@ const has = (want) => (e) => [e.text, e.desc].some((s) => (want instanceof RegEx
 async function see(want, { ms = 25000, scroll = false, first = false } = {}) {
   const end = Date.now() + ms
   for (let i = 0; Date.now() < end; i++) {
-    const found = screen().filter(has(want))
+    const all = screen(), found = all.filter(has(want))
+    const slow = all.some((e) => /^(Pixel Launcher|System UI).*isn't responding/.test(e.text)) && all.find(has('Wait'))   // the test phone's own screen is slow, not the app
+    if (slow) { adb('shell', 'input', 'tap', String(slow.x), String(slow.y)); await sleep(1500); continue }
     if (found.length) return found[first ? 0 : found.length - 1]
     if (scroll) adb('shell', 'input', 'swipe', '540', '1500', '540', '800', '350')
     await sleep(500)
