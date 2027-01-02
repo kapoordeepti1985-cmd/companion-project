@@ -41,7 +41,7 @@ def test_each_email_has_the_name_and_says_what_to_do(clients, mails):
     h, uid = _new(clients, "ask")
     get_store().update("profiles", {"user_id": uuid.UUID(uid)}, {"is_verified": False})
     assert _states(b, a, uid) == {"id": "todo", "face": "todo", "police": "todo"}
-    for kind, words in {"id": "ID and PAN", "face": "/profile", "police": "don't need to send us a certificate"}.items():
+    for kind, words in {"id": "ID and PAN", "face": "/profile", "police": "don't need to get a certificate"}.items():
         p = b.get(f"/admin/helpers/{uid}/check-email/{kind}", headers=H(a), params={"note": "Before Friday <b>"}).json()
         assert p["to"] == "kyc-ask@test.in" and p["text"].startswith("Hi Meera,") and words in p["text"] and "Before Friday" in p["text"]
         assert _ask(b, a, kind, uid, note="Before Friday <b>").json() == {"sent": [uid], "skipped": []}
