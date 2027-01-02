@@ -260,7 +260,7 @@ Each part has its own switch in **Admin → Features**. If you switch one off, t
   buttons "ID check", "Face check" and "Police check" email one helper, or everyone in the list who still has to do it. The
   words are in `common/notices.py` (`check_needed`), the name is filled in, and you see the email before it goes. Emailing the
   list leaves out whoever was asked in the last 24 hours. Replies go to CONTACT_EMAIL. The police check is done by
-  our team, so its email asks for no certificate; its button is hidden until `POLICE_READY` in that file is True.
+  our team, so its email asks for no certificate.
 * **Photos** (`visits.py`, `task_photos`): only when the customer ticked "Send me photos". Up to 8 a visit. They are re-saved
   without the camera's location and phone details, in `MEDIA_DIR/visits`: back this folder up with the database.
 * **How the person was**: after a care visit booked for someone, the helper can note mood, meal, medicines and a concern

@@ -4,7 +4,6 @@ import uuid
 
 import pytest
 
-from booking_service import check_emails
 from common import features, jobs, mailer, notices
 from common.config import settings
 from common.store import get_store
@@ -17,7 +16,6 @@ from tests.test_tasks import _admin
 def _as_live(monkeypatch):
     monkeypatch.setattr(features, "DEFAULT", {k: k != "online_payment" for k in features.KEYS})
     features.clear_cache()
-    monkeypatch.setattr(check_emails, "POLICE_READY", True)
 
 
 @pytest.fixture
@@ -100,11 +98,3 @@ def test_nothing_is_left_of_a_deleted_account(clients, mails):
     assert get_store().select("helper_check_emails", key)
     assert clients["auth_service"].delete(f"/admin/users/{uid}", headers=H(a)).status_code == 200
     assert not get_store().select("helper_check_emails", key)
-
-
-def test_no_police_email_before_its_words_are_agreed(clients, mails, monkeypatch):
-    monkeypatch.setattr(check_emails, "POLICE_READY", False)
-    b, a = clients["booking_service"], _admin(clients)
-    _, uid = _new(clients, "nopolice")
-    assert _states(b, a, uid) == {"id": "todo", "face": "done", "police": "off"}
-    assert not _ask(b, a, "police", uid, again=True).json()["sent"] and not mails
