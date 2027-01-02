@@ -23,3 +23,6 @@
 .plain { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .phone-only { display: none; }
 @media (max-width: 860px) { .phone-only { display: block; } }
+/* The name stays on one line, also on a small phone. */
+.brand-logo-text { white-space: nowrap; }
+@media (max-width: 420px) { .lp-logo .brand-logo-text, .brand .brand-logo-text { font-size: 1.05rem; } }
