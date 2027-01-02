@@ -17,7 +17,7 @@ const see = (s) => `- extendedWaitUntil: { visible: ${any(s)}, timeout: 240000 }
 const find = (s) => `- scrollUntilVisible: { element: { text: ${any(s)} }, direction: DOWN, timeout: 40000, speed: 30, centerElement: true }`
 const tap = (s) => `- tapOn: { text: ${any(s)}, retryTapIfNoChange: false }`
 const last = (s) => `- tapOn: { text: ${q(esc(s))}, index: 1 }`   // the field, after its label of the same name
-const type = (s, text) => ['- waitForAnimationToEnd: { timeout: 6000 }', last(s), '- waitForAnimationToEnd: { timeout: 3000 }', `- inputText: ${q(text)}`, '- swipe: { start: "50%, 32%", end: "50%, 27%", duration: 300 }']   // a pull closes the keyboard
+const type = (s, text) => ['- waitForAnimationToEnd: { timeout: 6000 }', last(s), '- waitForAnimationToEnd: { timeout: 3000 }', `- inputText: ${q(text)}`, '- swipe: { start: "98%, 34%", end: "98%, 27%", duration: 300 }']   // a pull beside the fields closes the keyboard
 const shot = (name) => ['- waitForAnimationToEnd: { timeout: 3000 }', `- takeScreenshot: ${q(`${String(++n).padStart(2, '0')}-${name}`)}`]
 const failed = []   // the next part is tried all the same: a Mac run takes long
 function there() {   // what the phone tells a screen reader, and so Maestro
