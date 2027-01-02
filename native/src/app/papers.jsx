@@ -1,12 +1,14 @@
 // The helper's ID and PAN (and the bank account, only while customers pay online). The same rules as on the website: the full
 // Aadhaar number is never kept, so its first 8 digits are covered before the photo is sent.
-import { router } from 'expo-router'
 import { useState } from 'react'
 import { asFile } from '../lib/photo.js'
 import { get, payOnline, put, upload, useAction, useLoad } from '../lib/api.js'
 import { C } from '../lib/theme.js'
 import { Btn, Card, Err, Field, H2, Loading, Screen, Select, T, Tick } from '../ui/index.jsx'
 import { PhotoField } from '../ui/Photo.jsx'
+import { StepOf } from '../ui/Steps.jsx'
+import { loadBoard } from '../lib/board.js'
+import { goOn } from '../lib/registration.js'
 
 const WHERE = {
   none: (online) => (online ? 'We need these before we can approve you and send you money.' : 'We need these before we can approve you.'),
@@ -17,16 +19,18 @@ const WHERE = {
 
 export default function Papers() {
   const { data: k, error, offline, reload } = useLoad('/helpers/me/kyc')
+  const me = useLoad('/helpers/me').data
   const [edit, setEdit] = useState(false)
   if (!k) return <Loading error={error} retry={reload} />
   const online = payOnline(), sent = ['submitted', 'approved'].includes(k.status)
   const saved = async () => {
     setEdit(false)
     const now = await get('/helpers/me/kyc').catch(() => null)
-    if (now?.status === 'submitted' && !now.missing.length) router.replace('/thanks'); else reload()
+    if (now?.status === 'submitted' && !now.missing.length) { loadBoard(); await goOn() } else reload()
   }
   return (
     <Screen reload={edit ? undefined : reload} offline={offline}>
+      <StepOf step="papers" missing={me?.registration_missing} />
       <Card tone={k.status === 'approved' ? 'ok' : k.status === 'submitted' ? 'sun' : undefined}>
         <T bold>{sent && k.missing.length ? `Almost done. Still missing: ${k.missing.join(', ')}.` : WHERE[k.status](online)}</T>
         {k.status === 'rejected' && <T raw bold color={C.bad}>{k.reason}</T>}

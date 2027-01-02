@@ -43,6 +43,7 @@ export default function Root() {
           <Stack.Screen name="job/[id]" options={{ title: tr('My job') }} />
           <Stack.Screen name="free-times" options={{ title: tr('My free times') }} />
           <Stack.Screen name="papers" options={{ title: tr(payOnline() ? 'ID, PAN and bank account' : 'ID and PAN') }} />
+          <Stack.Screen name="selfie" options={{ title: tr('Selfie check') }} />
           <Stack.Screen name="profile" options={{ title: tr('My photo and checks') }} />
           <Stack.Screen name="ratings" options={{ title: tr('Ratings') }} />
           <Stack.Screen name="wallet" options={{ title: tr('Wallet') }} />

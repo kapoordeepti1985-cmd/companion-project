@@ -1,6 +1,6 @@
 // The native Saathi app. SAATHI_API: another server than the live website, for tries on a test phone only.
 const api = process.env.SAATHI_API || 'https://mera-saathi.com'
-const STORE_VERSION = 40   // Google Play: every upload needs a higher number (the webview app before it ended at 36)
+const STORE_VERSION = 41   // Google Play: every upload needs a higher number (the webview app before it ended at 36)
 const store = process.env.SAATHI_STORE === '1'   // the app in the stores; otherwise "Saathi Native Test", which sits next to it
 const { withAndroidManifest } = require('expo/config-plugins')
 // a phone without a camera or GPS may install it too

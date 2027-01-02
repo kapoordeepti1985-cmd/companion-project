@@ -1,12 +1,13 @@
 // The helper themself: photo, selfie check, what was checked, address and password.
 import { useState } from 'react'
 import { Image, View } from 'react-native'
-import { del, feature, get, picture, put, upload, useAction, useLoad } from '../lib/api.js'
+import { del, feature, picture, put, upload, useAction, useLoad } from '../lib/api.js'
 import { asFile } from '../lib/photo.js'
 import { C } from '../lib/theme.js'
 import { ask, Btn, Card, Err, H2, Icon, Loading, Pill, Row, Screen, T, Tick } from '../ui/index.jsx'
 import { Address, Password } from '../ui/MyDetails.jsx'
 import { PhotoButtons } from '../ui/Photo.jsx'
+import Selfie from '../ui/Selfie.jsx'
 
 export default function Profile() {
   const me = useLoad('/profiles/me'), helper = useLoad('/helpers/me')
@@ -57,30 +58,6 @@ function OnWebsite({ state, reload }) {
       <T>{SHOWN[state]}</T>
       {state !== 'none' && <Tick on={on} onPress={() => act.run(async () => { await put('/helpers/me/photo', { show: !on }); await reload() })}>I agree to show my photo to everyone who visits the website</Tick>}
       <T small muted>The page always shows your first name, city, rating, services and what you write under "About you". Never your surname, phone number or address. You can switch the photo off at any time.</T>
-      <Err>{act.error}</Err>
-    </Card>
-  )
-}
-
-function Selfie({ verified, approved }) {
-  const { data, reload } = useLoad('/verification/me')
-  const [pose, setPose] = useState(null)
-  const act = useAction()
-  if (verified) return <Card tone="ok"><Row><Icon name="check-decagram" color={C.ok} size={30} /><T bold color={C.ok}>Selfie verified</T></Row></Card>
-  const waiting = data?.status === 'pending'
-  return (
-    <Card>
-      <H2>Selfie check</H2>
-      {waiting ? <T>Your selfie is waiting for review.</T> : <>
-        <T>{approved ? 'Take a live selfie doing a pose. We need it to check who you are.' : "Take a live selfie doing a pose. It's needed for approval."}</T>
-        {data?.status === 'rejected' && <T color={C.bad}>{data.reason ? `Your last selfie wasn't approved: ${data.reason}. You can try again.` : "Your last selfie wasn't approved. You can try again."}</T>}
-        {!pose ? <Btn small busy={act.busy} onPress={() => act.run(async () => setPose((await get('/verification/challenge')).challenge))}>Start the selfie check</Btn> : <>
-          <Card tone="sun"><T small bold>Your pose:</T><T bold style={{ fontSize: 19, lineHeight: 27 }}>{pose}</T></Card>
-          <T small muted>Your whole face in good light, no sunglasses. Do the pose while you take the photo.</T>
-          <PhotoButtons front onPhotos={async ([p]) => { await upload('/verification/selfie', { challenge: pose, file: await asFile(p) }); setPose(null); await reload() }} />
-        </>}
-      </>}
-      <T small muted>Only our team sees the selfie. It is deleted after the check.</T>
       <Err>{act.error}</Err>
     </Card>
   )

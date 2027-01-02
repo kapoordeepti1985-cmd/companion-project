@@ -19,7 +19,7 @@ export default function Thanks() {
         <T center>{waiting ? 'Your details are saved and sent to our team.' : 'Your changes are saved.'}</T>
       </View>
       {waiting && <Card tone="sun"><T bold center style={{ fontSize: 18 }}>Approval pending</T><T center>{`Once you are approved, we will tell you by email at ${user?.email}.`}</T></Card>}
-      {waiting && (!data.selfie_verified || papers) && <Card style={{ paddingVertical: 2 }}>
+      {waiting && !data.registration_missing && (!data.selfie_verified || papers) && <Card style={{ paddingVertical: 2 }}>
         {papers && <LinkRow icon="card-account-details-outline" title="Add your ID and PAN" onPress={() => router.replace('/papers')} last={data.selfie_verified} />}
         {!data.selfie_verified && <LinkRow icon="face-recognition" title="Selfie check" onPress={() => router.replace('/profile')} last />}</Card>}
     </Screen>

@@ -9,6 +9,7 @@ import { C } from '../../lib/theme.js'
 import { Btn, Card, H1, H2, Icon, LinkRow, Loading, Row, Screen, T } from '../../ui/index.jsx'
 import AlertsCard from '../../ui/AlertsCard.jsx'
 import Request from '../../ui/Request.jsx'
+import Steps from '../../ui/Steps.jsx'
 
 const STOPPED = { rejected: 'Not approved. Write to us through the Contact page if you think this is a mistake.', paused: 'Paused by our team. Write to us through the Contact page.' }
 
@@ -23,14 +24,15 @@ export default function Home() {
   const { approved, status, jobs } = b.data
   if (!approved && !status) return <Redirect href="/services" />   // just registered: choose the services first
   const mine = waitingIn(b), others = jobs.filter((t) => !mine.includes(t) && !t.for_me && !t.asked_me)
-  const papers = kyc.data?.required && kyc.data.missing.length > 0
+  const open = status === 'pending' && b.data.registration_missing?.length > 0   // ID, PAN and selfie are part of the registration
+  const papers = !open && kyc.data?.required && kyc.data.missing.length > 0
   const news = (notes.data || []).filter((n) => !n.read).length, unread = (chats.data || []).reduce((n, c) => n + (c.unread_count || 0), 0), weekly = (plans.data || []).filter((p) => p.status === 'asked').length
   const round = (icon, n, to, label) => <Pressable accessibilityRole="button" accessibilityLabel={tr(label)} hitSlop={6} onPress={() => router.push(to)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
     <Icon name={icon} size={27} />{n > 0 && <T raw bold center color="#fff" style={{ position: 'absolute', top: 1, right: 0, fontSize: 12, lineHeight: 19, minWidth: 19, borderRadius: 10, overflow: 'hidden', backgroundColor: C.go }}>{n > 99 ? '99+' : n}</T>}</Pressable>
   return (
     <Screen top reload={reload} offline={!!b.error}>
       <Row><H1 style={{ flex: 1 }}>{approved ? 'Requests' : 'Welcome, helper!'}</H1>{round('chat-outline', unread, '/chats', 'Chats')}{round('bell-outline', news, '/notices', 'Notifications')}</Row>
-      {!approved && (status === 'pending' ? (
+      {open ? <Steps missing={b.data.registration_missing} /> : !approved && (status === 'pending' ? (
         <Card tone="sun"><Row><Icon name="timer-sand" color={C.warn} size={26} /><T bold style={{ fontSize: 18 }}>Approval pending</T></Row>
           <T>Our team is checking your details and may call you. We'll tell you by email when you are approved.</T></Card>
       ) : <Card><T>{STOPPED[status]}</T><Btn small kind="ghost" icon="headset" onPress={() => router.push('/contact')}>Contact us</Btn></Card>)}

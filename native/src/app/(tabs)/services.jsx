@@ -7,11 +7,13 @@ import { phoneOk, phoneText } from '../../../../web/shared/format.js'
 import { payOnline, put, setUser, useAction, useLoad, useUser } from '../../lib/api.js'
 import { loadBoard } from '../../lib/board.js'
 import { addNames } from '../../lib/i18n.js'
+import { nextStep } from '../../lib/registration.js'
 import { C, SERVICE_ICONS } from '../../lib/theme.js'
 import { timesWrong, toForm, toServer } from '../../lib/times.js'
 import { howLong, rupees } from '../../lib/words.js'
 import { Btn, Card, Err, Field, H1, H2, Icon, Loading, Pill, Row, Screen, T, Tick } from '../../ui/index.jsx'
 import { Pincode } from '../../ui/Pincode.jsx'
+import { StepOf } from '../../ui/Steps.jsx'
 import { Times } from '../../ui/Times.jsx'
 
 const MOST = 10
@@ -31,7 +33,7 @@ export default function Services() {
   const act = useAction()
   useEffect(() => { if (d) addNames(d.services) }, [d])
   if (!d) return <Loading error={error} retry={reload} />
-  const v = f || first(d, user), isNew = !d.profile
+  const v = f || first(d, user), isNew = !d.profile, steps = isNew && !!d.registration_missing   // more steps follow
   const set = (patch) => setF((x) => ({ ...(x || v), ...patch }))
   const chosen = d.services.filter((s) => v.skills.includes(s.slug) && !s.for_business)
   const priceWrong = (s) => { const n = Number(v.rupees[s.slug]) * 100; return !(n >= s.min_price_paise && n <= s.max_price_paise) && `Enter a number between ${s.min_price_paise / 100} and ${s.max_price_paise / 100}.` }
@@ -45,10 +47,12 @@ export default function Services() {
     if (wrong) return
     act.run(async () => {
       if (v.phone !== phoneText(d.phone)) setUser({ ...user, ...await put('/auth/me/phone', { phone: v.phone }) })
-      keep(await put('/helpers/me', { skills: v.skills, other_service: v.other ? v.otherName.trim() : '', pincode: v.pincode, work_pincodes: v.regions.map((r) => r.pincode), college: v.college, about: v.about,
-        prices: Object.fromEntries(chosen.map((s) => [s.slug, Math.round(Number(v.rupees[s.slug]) * 100)])), ...(isNew && { availability: toServer(v.times) }) }))
+      const saved = await put('/helpers/me', { skills: v.skills, other_service: v.other ? v.otherName.trim() : '', pincode: v.pincode, work_pincodes: v.regions.map((r) => r.pincode), college: v.college, about: v.about,
+        prices: Object.fromEntries(chosen.map((s) => [s.slug, Math.round(Number(v.rupees[s.slug]) * 100)])), ...(isNew && { availability: toServer(v.times) }) })
+      keep(saved)
       setF(null); setTried(false); loadBoard()
-      router.push('/thanks')
+      const next = nextStep(saved.registration_missing)
+      router.push(next ? next[3] : '/thanks')
     })
   }
   const groups = [...new Set(d.services.map((s) => s.category_name))]
@@ -57,10 +61,11 @@ export default function Services() {
     <Screen top reload={f ? undefined : reload} offline={offline} footer={(isNew || f) && <>
       {tried && wrong && <T small bold center color={C.bad}>Please correct what is marked in red above.</T>}
       <Err>{act.error}</Err>
-      <Btn busy={act.busy} onPress={save}>{isNew ? 'Send for approval' : 'Save'}</Btn></>}>
+      <Btn busy={act.busy} onPress={save}>{steps ? 'Save and continue' : isNew ? 'Send for approval' : 'Save'}</Btn></>}>
       <H1>{isNew ? 'Which services do you want to provide?' : 'My services'}</H1>
-      {isNew ? <T muted>Tick every service you can do and set your price. Then choose the regions and times you can work, and send it for approval.</T>
-        : <Row style={{ flexWrap: 'wrap' }}><Pill tone={d.profile.status === 'approved' ? 'ok' : 'sun'}>{{ approved: 'Approved', pending: 'Approval pending', paused: 'Paused', rejected: 'Not approved' }[d.profile.status]}</Pill>{d.trust.rating != null && <Pill tone="grey">{`★ ${d.trust.rating}`}</Pill>}<Pill tone="grey">{`${d.trust.tasks_done} tasks done`}</Pill></Row>}
+      {steps && <StepOf step="services" missing={d.registration_missing} />}
+      {steps ? <T muted>Tick every service you can do and set your price. Then choose the regions and times you can work. After this we ask for your ID, your PAN and a selfie.</T> : isNew ? <T muted>Tick every service you can do and set your price. Then choose the regions and times you can work, and send it for approval.</T>
+        : <Row style={{ flexWrap: 'wrap' }}><Pill tone={d.profile.status === 'approved' ? 'ok' : 'sun'}>{{ approved: 'Approved', pending: d.registration_missing?.length ? 'Registration not finished' : 'Approval pending', paused: 'Paused', rejected: 'Not approved' }[d.profile.status]}</Pill>{d.trust.rating != null && <Pill tone="grey">{`★ ${d.trust.rating}`}</Pill>}<Pill tone="grey">{`${d.trust.tasks_done} tasks done`}</Pill></Row>}
       {fee > 0 ? <Card tone="pale"><T small>{`Tick a service to set your price. You can change it any time; bookings already made keep their price. We keep ${fee}% of what the customer pays, and the rest is yours.`}</T></Card>
         : <Card tone="ok"><T bold color={C.ok}>It's free for now: you keep the full amount.</T><T small>The customer pays you directly when the service is complete. A fee may come later, and we'll tell you before it starts.</T></Card>}
       {tried && bad.none && <Err>{bad.none}</Err>}
