@@ -60,20 +60,20 @@ def test_a_whole_booking_with_a_pretend_card(clients, site, monkeypatch):
     assert [x["helper_id"] for x in b.get(f"/helpers/for/{care}?pincode=560001", headers=C).json()] == [h["user"]["user_id"]]
     order["helper_id"] = b.get("/helpers/for/errands?pincode=560001", headers=C).json()[0]["helper_id"]
     assert b.post("/tasks", headers=C, json=order).status_code == 402
-    r = pay.post("/wallet/recharge", headers=C, json={"amount_paise": 39800, "test_card_last4": "4242"})
+    r = pay.post("/wallet/recharge", headers=C, json={"amount_paise": 19800, "test_card_last4": "4242"})
     assert r.status_code == 200 and r.json()["test_mode"], r.text
     tid = b.post("/tasks", headers=C, json=order).json()["task_id"]
 
     assert b.post(f"/tasks/{tid}/take", headers=W).status_code == 200
-    assert pay.get("/wallet/me", headers=W).json()["locked_paise"] == 31840
+    assert pay.get("/wallet/me", headers=W).json()["locked_paise"] == 15840
     start = b.get(f"/tasks/{tid}", headers=C).json()["helpers"][0]["start_otp"]
     assert b.post(f"/tasks/{tid}/start", headers=W, json={"otp": start}).status_code == 200     # days before the visit
     assert b.post(f"/tasks/{tid}/finish", headers=W, json={"note": "Done"}).status_code == 200
     happy = b.get(f"/tasks/{tid}", headers=C).json()["helpers"][0]["finish_otp"]
     assert b.post(f"/tasks/{tid}/finish-code", headers=W, json={"otp": happy}).json()["status"] == "completed"
     w = pay.get("/wallet/me", headers=W).json()
-    assert w["available_paise"] == 31840 and w["locked_paise"] == 0
-    r = pay.post("/wallet/withdraw", headers=W, json={"amount_paise": 31840})
+    assert w["available_paise"] == 15840 and w["locked_paise"] == 0
+    r = pay.post("/wallet/withdraw", headers=W, json={"amount_paise": 15840})
     assert r.status_code == 200 and r.json()["payout_id"].startswith("test_"), r.text      # nothing sent to a bank
 
     # none of it is on the main website

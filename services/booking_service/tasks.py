@@ -79,30 +79,31 @@ CATEGORIES = {"home": "Home and errands", "care": "Care and company", "pets": "P
               "tech": "Tech and study", "business": "Hire staff"}
 
 # what a new website starts with; every price and text can be changed in Admin → Services & prices
+DEFAULT_RUPEES = 99   # per hour, the same for every service for now (the owner, 2027-01-02)
 DEFAULT_SERVICES = [
     # slug, name, category, description, price_type, rupees, min_hours, minutes, needs_badge, for_business
-    ("errands", "Errands and shopping", "home", "Groceries, pharmacy, post office, bill payments, returns and pick-ups.", "hourly", 199, 1, 0, False, False),
-    ("home_setup", "Home setup and organising", "home", "Unpacking after a move, arranging cupboards, a kitchen or a study.", "hourly", 249, 2, 0, False, False),
-    ("gift_wrapping", "Gift wrapping and festive prep", "home", "Wrapping, hampers, rangoli, diyas and decoration before a festival.", "fixed", 299, 0, 60, False, False),
-    ("elder_company", "Company for elders", "care", "A walk, a chat, reading the newspaper, going along to the bank or the temple.", "hourly", 249, 2, 0, True, False),
-    ("hospital_visit", "Hospital and doctor visit", "care", "A companion goes along from home and back, helps with the queue, papers and pharmacy, and writes you a short report. Up to 4 hours. Travel, medicines and hospital fees are extra. No medical care.", "fixed", 1299, 0, 240, True, False),
-    ("elder_outing", "Outings with an elder", "care", "Going along to the temple, the market, a family function or a park, from home and back. Travel and tickets are extra.", "hourly", 249, 3, 0, True, False),
-    ("pension_bank", "Bank, pension and office help", "care", "Going along for the bank, the yearly life certificate, pension or Aadhaar work: forms, queues and papers. The companion never handles cash, PINs or OTPs.", "hourly", 249, 2, 0, True, False),
-    ("kids_activities", "Kids' activities and homework", "care", "Homework and revision, crafts, a park visit, picking up from class.", "hourly", 299, 1, 0, True, False),
-    ("dog_walk", "Dog walking", "pets", "A walk of about 45 minutes, water and a short report with a photo.", "fixed", 149, 0, 45, True, False),
-    ("pet_sitting", "Pet sitting at home", "pets", "Feeding, play and company for your pet while you're out.", "hourly", 199, 2, 0, True, False),
-    ("event_help", "Party and event help", "events", "Setting up, welcoming guests, serving, games for kids, clearing up.", "hourly", 249, 3, 0, False, False),
-    ("event_photos", "Event photos and reels", "events", "Photos and short videos of your event on the helper's phone.", "hourly", 399, 2, 0, False, False),
-    ("tech_setup", "Phone, laptop and TV setup", "tech", "New phone or laptop, apps, WhatsApp backup, smart TV, printer, Wi-Fi.", "fixed", 349, 0, 60, False, False),
-    ("research_typing", "Research, typing and data entry", "tech", "Typing, Excel sheets, online forms, research for a project.", "hourly", 249, 1, 0, False, False),
-    ("shopping_helper", "Shopping helper (carries your bags)", "home", "Shop with free hands at a market or mall: carrying bags, holding your place in queues, finding shops.", "hourly", 149, 1, 0, False, False),
-    ("personal_shopper", "Personal shopper and stylist", "home", "Someone with a good eye who plans the trip, picks styles and sizes with you, and helps you bargain.", "hourly", 999, 2, 0, False, False),
-    ("wedding_shopping", "Wedding shopping companion", "home", "Lehenga, sherwani, jewellery and gifts: a helper who knows the markets and keeps the list on track.", "hourly", 799, 3, 0, False, False),
-    ("biz_promoters", "Promoters, ushers and hostesses", "business", "Promoters, ushers, registration desk and hosts for events, exhibitions and launches.", "hourly", 300, 4, 0, False, True),
-    ("biz_event_staff", "Event and promotion staff", "business", "Staff for stalls, launches, exhibitions, sampling and crowd help.", "hourly", 250, 4, 0, False, True),
-    ("biz_sales", "Shop and store staff", "business", "Retail floor, billing help, festive rush, store openings, product demos.", "hourly", 250, 4, 0, False, True),
-    ("biz_warehouse", "Warehouse and packing", "business", "Packing, sorting, labelling and stock counts.", "hourly", 220, 4, 0, False, True),
-    ("biz_office", "Office, calling and data work", "business", "Data entry, tele-calling, surveys, back-office help.", "hourly", 220, 4, 0, False, True),
+    ("errands", "Errands and shopping", "home", "Groceries, pharmacy, post office, bill payments, returns and pick-ups.", "hourly", DEFAULT_RUPEES, 1, 0, False, False),
+    ("home_setup", "Home setup and organising", "home", "Unpacking after a move, arranging cupboards, a kitchen or a study.", "hourly", DEFAULT_RUPEES, 2, 0, False, False),
+    ("gift_wrapping", "Gift wrapping and festive prep", "home", "Wrapping, hampers, rangoli, diyas and decoration before a festival.", "hourly", DEFAULT_RUPEES, 1, 0, False, False),
+    ("elder_company", "Company for elders", "care", "A walk, a chat, reading the newspaper, going along to the bank or the temple.", "hourly", DEFAULT_RUPEES, 2, 0, True, False),
+    ("hospital_visit", "Hospital and doctor visit", "care", "A companion goes along from home and back, helps with the queue, papers and pharmacy, and writes you a short report. Travel, medicines and hospital fees are extra. No medical care.", "hourly", DEFAULT_RUPEES, 2, 0, True, False),
+    ("elder_outing", "Outings with an elder", "care", "Going along to the temple, the market, a family function or a park, from home and back. Travel and tickets are extra.", "hourly", DEFAULT_RUPEES, 3, 0, True, False),
+    ("pension_bank", "Bank, pension and office help", "care", "Going along for the bank, the yearly life certificate, pension or Aadhaar work: forms, queues and papers. The companion never handles cash, PINs or OTPs.", "hourly", DEFAULT_RUPEES, 2, 0, True, False),
+    ("kids_activities", "Kids' activities and homework", "care", "Homework and revision, crafts, a park visit, picking up from class.", "hourly", DEFAULT_RUPEES, 1, 0, True, False),
+    ("dog_walk", "Dog walking", "pets", "A walk, water and a short report with a photo.", "hourly", DEFAULT_RUPEES, 1, 0, True, False),
+    ("pet_sitting", "Pet sitting at home", "pets", "Feeding, play and company for your pet while you're out.", "hourly", DEFAULT_RUPEES, 2, 0, True, False),
+    ("event_help", "Party and event help", "events", "Setting up, welcoming guests, serving, games for kids, clearing up.", "hourly", DEFAULT_RUPEES, 3, 0, False, False),
+    ("event_photos", "Event photos and reels", "events", "Photos and short videos of your event on the helper's phone.", "hourly", DEFAULT_RUPEES, 2, 0, False, False),
+    ("tech_setup", "Phone, laptop and TV setup", "tech", "New phone or laptop, apps, WhatsApp backup, smart TV, printer, Wi-Fi.", "hourly", DEFAULT_RUPEES, 1, 0, False, False),
+    ("research_typing", "Research, typing and data entry", "tech", "Typing, Excel sheets, online forms, research for a project.", "hourly", DEFAULT_RUPEES, 1, 0, False, False),
+    ("shopping_helper", "Shopping helper (carries your bags)", "home", "Shop with free hands at a market or mall: carrying bags, holding your place in queues, finding shops.", "hourly", DEFAULT_RUPEES, 1, 0, False, False),
+    ("personal_shopper", "Personal shopper and stylist", "home", "Someone with a good eye who plans the trip, picks styles and sizes with you, and helps you bargain.", "hourly", DEFAULT_RUPEES, 2, 0, False, False),
+    ("wedding_shopping", "Wedding shopping companion", "home", "Lehenga, sherwani, jewellery and gifts: a helper who knows the markets and keeps the list on track.", "hourly", DEFAULT_RUPEES, 3, 0, False, False),
+    ("biz_promoters", "Promoters, ushers and hostesses", "business", "Promoters, ushers, registration desk and hosts for events, exhibitions and launches.", "hourly", DEFAULT_RUPEES, 4, 0, False, True),
+    ("biz_event_staff", "Event and promotion staff", "business", "Staff for stalls, launches, exhibitions, sampling and crowd help.", "hourly", DEFAULT_RUPEES, 4, 0, False, True),
+    ("biz_sales", "Shop and store staff", "business", "Retail floor, billing help, festive rush, store openings, product demos.", "hourly", DEFAULT_RUPEES, 4, 0, False, True),
+    ("biz_warehouse", "Warehouse and packing", "business", "Packing, sorting, labelling and stock counts.", "hourly", DEFAULT_RUPEES, 4, 0, False, True),
+    ("biz_office", "Office, calling and data work", "business", "Data entry, tele-calling, surveys, back-office help.", "hourly", DEFAULT_RUPEES, 4, 0, False, True),
 ]
 
 

@@ -255,7 +255,7 @@ export const careHome = {
     ['Can the same companion come every week?', 'Yes. Choose "Every week" under "More options" when you book, pick the days and the companion. Once they accept, the visits of the next two weeks are always in your bookings. You can skip one, pause or end at any time.'],
     ['Do I get photos?', 'If you ask for them when you book, under "More options". Please check with your parent first. Only you, the family you share the visits with and our team can see them.'],
     ['What if something goes wrong during a visit?', 'In an emergency call 112 first, or 108 for an ambulance. The SOS button on the visit then alerts everyone on it and our team, in the app and by email. We can\'t send an ambulance ourselves.'],
-    ['What is included in a hospital visit?', 'A companion goes with your parent from home, helps with the queue, papers and pharmacy, brings them back and writes you a short report, for up to 4 hours. Travel, medicines and hospital fees are extra. If it may take longer, book "Company for elders" by the hour instead.'],
+    ['What is included in a hospital visit?', 'A companion goes with your parent from home, helps with the queue, papers and pharmacy, brings them back and writes you a short report. You book it by the hour, for at least 2 hours. Travel, medicines and hospital fees are extra.'],
     ['Which cities?', 'Enter your parents\' pincode when you book and you\'ll see who is nearby.'],
   ],
   finalTitle: 'Rather talk to someone first?',

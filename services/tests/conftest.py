@@ -75,12 +75,48 @@ def clients():
         cs[name] = TestClient(a)
         cs[name].__enter__()
     internal.set_transport(Router(cs))
+    _test_prices(store)
     yield cs
     for c in cs.values():
         c.__exit__(None, None, None)
     store.close()
     with psycopg.connect(pg_url, autocommit=True) as c:
         c.execute(f"DROP DATABASE {dbname} WITH (FORCE)")
+
+
+# Every built-in service starts at the same hourly price. The tests use different ones, per hour and per task, so that
+# a mix-up between two services or two ways to charge shows. test_default_prices.py checks the real defaults.
+# slug: (price type, rupees, minimum hours, minutes)
+TEST_PRICES = {
+    "errands": ('hourly', 199, 1, 0),
+    "home_setup": ('hourly', 249, 2, 0),
+    "gift_wrapping": ('fixed', 299, 0, 60),
+    "elder_company": ('hourly', 249, 2, 0),
+    "hospital_visit": ('fixed', 1299, 0, 240),
+    "elder_outing": ('hourly', 249, 3, 0),
+    "pension_bank": ('hourly', 249, 2, 0),
+    "kids_activities": ('hourly', 299, 1, 0),
+    "dog_walk": ('fixed', 149, 0, 45),
+    "pet_sitting": ('hourly', 199, 2, 0),
+    "event_help": ('hourly', 249, 3, 0),
+    "event_photos": ('hourly', 399, 2, 0),
+    "tech_setup": ('fixed', 349, 0, 60),
+    "research_typing": ('hourly', 249, 1, 0),
+    "shopping_helper": ('hourly', 149, 1, 0),
+    "personal_shopper": ('hourly', 999, 2, 0),
+    "wedding_shopping": ('hourly', 799, 3, 0),
+    "biz_promoters": ('hourly', 300, 4, 0),
+    "biz_event_staff": ('hourly', 250, 4, 0),
+    "biz_sales": ('hourly', 250, 4, 0),
+    "biz_warehouse": ('hourly', 220, 4, 0),
+    "biz_office": ('hourly', 220, 4, 0),
+}
+
+
+def _test_prices(store):
+    for slug, (kind, rupees, hours, minutes) in TEST_PRICES.items():
+        store.update("service_items", {"slug": slug}, {"price_type": kind, "price_paise": rupees * 100,
+                                                        "min_hours": hours or None, "duration_minutes": minutes or None})
 
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 200
