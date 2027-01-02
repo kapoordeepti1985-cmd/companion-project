@@ -60,7 +60,9 @@ async function type(want, text, o) {
   }
   throw new Error(`✗ could not type into ${want}`)
 }
-const hideKeys = async () => { if (/mInputShown=true/.test(String(adb('shell', 'dumpsys', 'input_method')))) { adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await sleep(700) } }
+const keysShown = () => /mInputShown=true/.test(String(adb('shell', 'dumpsys', 'input_method')))
+const hideKeys = async () => { if (keysShown() && (await sleep(600), keysShown())) {   // twice: a keyboard that is just closing would make "back" leave the app
+  adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await sleep(700) } }
 const ok = (what) => console.log(`✓ ${what}`)
 const open = () => { adb('shell', 'am', 'force-stop', APP); adb('shell', 'monkey', '-p', APP, '-c', 'android.intent.category.LAUNCHER', '1') }
 
@@ -72,7 +74,15 @@ async function pick(button, o) {
   const add = screen().find(has(/^(Add|Done|Select)\b/)); if (add) { adb('shell', 'input', 'tap', String(add.x), String(add.y)); await sleep(1500) }
 }
 const notes = () => String(adb('shell', 'dumpsys', 'notification', '--noredact'))
-const allowCamera = async () => { await sleep(2000); const e = screen().find(has(/^(While using the app|Allow)$/i)); if (e) { adb('shell', 'input', 'tap', String(e.x), String(e.y)); await sleep(1500) } }
+// Android's question, which comes late on a slow phone, or the camera at once when it was answered before.
+const allowCamera = async () => {
+  for (let i = 0; i < 15; i++) {
+    const all = screen(), e = all.find(has(/^(While using the app|Allow)$/i))
+    if (e) { adb('shell', 'input', 'tap', String(e.x), String(e.y)); await sleep(1500); return }
+    if (all.some(has(/^Put (your face|the whole)/)) && i > 2) return
+    await sleep(1000)
+  }
+}
 // What Firebase would deliver (Google's own sending is not part of this test).
 const push = (d) => adb('shell', `am broadcast -a com.google.android.c2dm.intent.RECEIVE -n ${APP}/com.google.firebase.iid.FirebaseInstanceIdReceiver ${Object.entries(d).map(([k, v]) => `--es ${k} '${v}'`).join(' ')}`)
 async function until(f, what) { for (let i = 0; i < 20; i++) { if (f()) return; await sleep(1000) } throw new Error(`✗ ${what}`) }
