@@ -1,11 +1,11 @@
 import { PHOTO as P } from '@shared/site/photos.js'
-// Words for Spark's homepage. Change them here.
+// Words for Desire Dooze's homepage. Change them here.
 export const home = {
-  brand: 'Spark',
+  brand: 'Desire Dooze',
   titleTag: 'meet people who like what you like',
   eyebrow: 'Dating, built around real plans',
   headline: ['Skip the small talk.', 'Plan the first date.'],
-  sub: 'Spark matches you with people nearby who want to do the same things: coffee, a walk, a gig, street food. Like each other, chat, and make a plan.',
+  sub: 'Desire Dooze matches you with people nearby who want to do the same things: coffee, a walk, a gig, street food. Like each other, chat, and make a plan.',
   ctas: [['/signin', 'Get started free'], ['/#how', 'See how it works']],
   trust: [['✅', 'Selfie verified', 'Real people, checked by our team'], ['🔒', 'Number stays private', 'Share only when you both want'], ['☕', 'Plans, not just photos', 'Match on what you want to do'], ['💸', 'Free to join', 'Swipe, match and chat free']],
   heroPhotos: [P.coupleBoat, P.coupleCafe, P.coupleWindow],
@@ -21,7 +21,7 @@ export const home = {
   featureIcons: ['🎯', '📍', '💬', '🎥'],
   features: [
     ['Activity first', 'See what someone actually wants to do, not just their photos. Matching on plans makes the first message easy.'],
-    ['People near you', 'Set your distance and age range. Spark shows people around you, never your exact location.'],
+    ['People near you', 'Set your distance and age range. Desire Dooze shows people around you, never your exact location.'],
     ['Chat only after a match', 'Nobody can message you unless you both said yes. No inbox full of strangers.'],
     ['Video calls when you both want', 'Calls unlock only after both of you turn them on for that match. Check the vibe before you meet.'],
   ],
@@ -32,7 +32,7 @@ export const home = {
   activities: ['Coffee and conversation', 'Walks', 'Movies', 'Street food', 'Concerts', 'Gym partner', 'Bike rides', 'Temple visits', 'Gaming', 'Dancing', 'Garba nights', 'City exploring'],
   safetyTitle: 'Feel safe from the first hello',
   safetyPhoto: P.coupleWindow,
-  safetyLead: 'Most people leave dating apps because they stop feeling safe. Spark is built to keep that from happening.',
+  safetyLead: 'Most people leave dating apps because they stop feeling safe. Desire Dooze is built to keep that from happening.',
   safety: [
     ['Selfie verification', 'Take a selfie with a random pose. Our team checks it against your photos and adds a verified badge.'],
     ['Your number stays hidden', 'Phone numbers, emails and social handles are hidden in bios and chats until both people choose to share.'],
@@ -40,7 +40,7 @@ export const home = {
     ['Real people review reports', 'Every report is read by our team, who can warn, suspend or ban.'],
   ],
   faq: [
-    ['Is Spark free?', 'Yes. Making a profile, swiping, matching and chatting are free.'],
+    ['Is Desire Dooze free?', 'Yes. Making a profile, swiping, matching and chatting are free.'],
     ['Who can join?', 'Anyone 18 or older. We check your date of birth when you sign up.'],
     ['Why do I sign in with email?', 'You get a 6-digit code by email, so there is no password to remember and no phone number to give away.'],
     ['Can people see my phone number?', 'No. Contact details stay hidden until both of you choose to share them.'],

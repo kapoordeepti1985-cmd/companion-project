@@ -108,7 +108,7 @@ def flags(app: str = "companion") -> dict:
             if g == "core":
                 out[k] = True
     else:
-        out = {k: k != HIRING for k in KEYS}   # Spark has no switches
+        out = {k: k != HIRING for k in KEYS}   # Desire Dooze has no switches
     _cache[(site, app)] = (time.monotonic() + 30, out)
     return out
 

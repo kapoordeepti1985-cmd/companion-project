@@ -26,7 +26,7 @@ def _site_url(app: str) -> str:
 
 def _brand(app: str) -> str:
     r = get_store().get("site_settings", {"app": app}) or {}
-    return r.get("brand_name") or ("Saathi" if app == "companion" else "Spark")
+    return r.get("brand_name") or ("Saathi" if app == "companion" else "Desire Dooze")
 
 
 def _rs(paise) -> str:

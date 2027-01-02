@@ -1,13 +1,13 @@
-# Spark and Saathi: a dating app and a companion booking app on one backend
+# Desire Dooze and Saathi: a dating app and a companion booking app on one backend
 
 Two web apps that share eight Python microservices and one PostgreSQL database:
 
-- **Spark (dating app):** profiles with photos, swipe to like or pass, matches, live chat, and video calls once both people turn them on.
+- **Desire Dooze (dating app):** profiles with photos, swipe to like or pass, matches, live chat, and video calls once both people turn them on.
 - **Saathi (companion app):** browse verified companions by city and service, book a time slot, pay online through Razorpay, chat with the companion, check in and out on the day, reviews, and payouts to the companion.
 
 Everything uses free software. There are no paid APIs: sign-in codes go by any SMTP server, video calls use WebRTC with a free STUN server, and payments go through Razorpay (fees apply per payment).
 
-The names Spark and Saathi are placeholders. Change them in `web/dating/index.html`, `web/companion/index.html` and the two `App.jsx` files.
+The dating name is written out as "Desire Dooze" in `web/dating/index.html`, `web/dating/src/home.js`, `web/dating/src/site.js`, `services/common/mailer.py` and `services/common/notices.py`: to change it, replace it in those files. For Saathi see `web/companion/index.html` and its `App.jsx`.
 
 ## Layout
 
@@ -29,7 +29,7 @@ services/                  Python microservices (FastAPI), one folder each
 web/                       React apps (Vite)
   shared/                  sign-in, profile editor, chat, video call, report/block, admin pages
   shared/site/             the public website (home, about, contact, safety, blog, city pages)
-  dating/                  Spark screens
+  dating/                  Desire Dooze screens
   companion/               Saathi screens
   proxy.js                 which service answers which path (used by the dev servers)
 deploy/                    Dockerfiles, docker-compose and nginx for a server
@@ -39,9 +39,9 @@ scripts/smoke_e2e.py       end-to-end check against the running services
 
 ## The public website
 
-Signed-out visitors see a full website before the app. Both apps share the page code in `web/shared/site/`; the words for each live in one file per app: `web/dating/src/site.js` (Spark) and `web/companion/src/site.js` (Saathi), with the homepage text in `home.js` next to it.
+Signed-out visitors see a full website before the app. Both apps share the page code in `web/shared/site/`; the words for each live in one file per app: `web/dating/src/site.js` (Desire Dooze) and `web/companion/src/site.js` (Saathi), with the homepage text in `home.js` next to it.
 
-| Page | Spark | Saathi |
+| Page | Desire Dooze | Saathi |
 |---|---|---|
 | Home | `/` | `/` |
 | About, Contact, Safety guide | `/about`, `/contact`, `/staying-safe` | same |
@@ -669,7 +669,7 @@ Not tested:
 
 ### Deleting an account
 
-People ask to delete their own account from Profile → "Delete my account" (Spark: Settings). Open bookings must be
+People ask to delete their own account from Profile → "Delete my account" (Desire Dooze: Settings). Open bookings must be
 finished or cancelled and the wallet emptied first (support refunds what's left); companions wait until their earnings
 are paid out. The account is **deactivated** straight away: signed out everywhere, hidden from every list, and it can't
 sign in. Nothing is erased yet. An admin reviews it in Admin → People → Deletion requests and either presses

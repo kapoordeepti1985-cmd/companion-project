@@ -111,7 +111,7 @@ class Settings:
         # Browsers and the website on the home screen need nothing.
         self.fcm_service_account = e("FCM_SERVICE_ACCOUNT", "")
 
-        # The dating website's own address, e.g. spark.example.com. Live, nobody can join it before this is set.
+        # The dating website's own address, e.g. dating.example.com. Live, nobody can join it before this is set.
         self.dating_host = e("DATING_HOST", "")
         self.dating_open = not self.production or bool(self.dating_host)
 

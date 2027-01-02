@@ -17,7 +17,7 @@ def send_code(app: str, email: str, code: str) -> None:
     try:
         brand = _brand(app)
     except Exception:
-        brand = {"dating": "Spark", "companion": "Saathi"}.get(app, APP_NAMES.get(app, "App"))
+        brand = {"dating": "Desire Dooze", "companion": "Saathi"}.get(app, APP_NAMES.get(app, "App"))
     url = _site_url(app)
     subject = f"Your {brand} sign-in code: {code}"
     body = (f"Your sign-in code is {code}.\n\nIt works for 10 minutes. "
