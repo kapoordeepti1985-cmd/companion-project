@@ -368,6 +368,7 @@ export default {
   'Please write the full address with its 6-digit pincode.': 'पूरा पता 6 अंकों के पिनकोड के साथ लिखिए।',
   'Proof of address': 'पते का सबूत', 'Which paper shows your address?': 'किस कागज़ पर आपका पता है?', 'Photo of the proof of address': 'पते के सबूत की फ़ोटो', 'Add a photo of the paper.': 'कागज़ की फ़ोटो जोड़िए।',
   'Take the side that shows your address. Cover the first 8 digits of the number if they are on it.': 'वह साइड लीजिए जिस पर पता लिखा है। नंबर के पहले 8 अंक दिखें तो उन्हें ढक दीजिए।',
-  'I agree that you use these details for a police check, and that you delete them when my account is deleted for good.': 'मैं सहमत हूँ कि आप इस जानकारी से पुलिस जाँच करवाएँ, और मेरा खाता हमेशा के लिए हटने पर इसे हटा दें।',
+  'I agree that your team gives these details, my ID and my photo to the police to check my record. You delete them when my account is deleted for good.': 'मैं सहमत हूँ कि आपकी टीम यह जानकारी, मेरी ID और मेरी फ़ोटो पुलिस को दे, ताकि मेरा रिकॉर्ड जाँचा जा सके। मेरा खाता हमेशा के लिए हटने पर आप इन्हें हटा देते हैं।',
+  'Your photo for the police check': 'पुलिस जाँच के लिए आपकी फ़ोटो', 'A clear photo of your face from the front, like a passport photo.': 'सामने से चेहरे की साफ़ फ़ोटो, पासपोर्ट फ़ोटो जैसी।', 'Photo of your face': 'आपके चेहरे की फ़ोटो', 'Add a photo of your face.': 'अपने चेहरे की फ़ोटो जोड़िए।',
   'Tick this box so that the police check can be done.': 'इस पर टिक कीजिए, ताकि पुलिस जाँच हो सके।', 'Send the details': 'जानकारी भेजिए',
 }

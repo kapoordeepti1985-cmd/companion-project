@@ -35,13 +35,14 @@ function Form({ d, onSaved }) {
   const [f, setF] = useState({ relative_name: d.relative_name || '', current_address: d.current_address || '', permanent_address: d.permanent_address || '', proof_type: d.proof_type || '', agree: false })
   const [same, setSame] = useState(!!d.current_address && d.current_address === d.permanent_address)
   const [pic, setPic] = useState(null)
+  const [face, setFace] = useState(null)
   const [tried, setTried] = useState(false)
   const act = useAction()
   const set = (key) => (x) => setF((v) => ({ ...v, [key]: x }))
   const aadhaar = f.proof_type === 'aadhaar'
   const bad = {
     name: f.relative_name.trim().length < 2 && 'Please fill this in.', now: noPin(f.current_address), home: !same && noPin(f.permanent_address),
-    type: !f.proof_type && 'Please choose one.', pic: !pic && 'Add a photo of the paper.', agree: !f.agree && 'Tick this box so that the police check can be done.',
+    type: !f.proof_type && 'Please choose one.', pic: !pic && 'Add a photo of the paper.', face: !face && 'Add a photo of your face.', agree: !f.agree && 'Tick this box so that the police check can be done.',
   }
   const wrong = Object.values(bad).some(Boolean)
   const save = () => {
@@ -49,7 +50,7 @@ function Form({ d, onSaved }) {
     if (wrong) return
     act.run(async () => {
       const now = f.current_address.trim()
-      await upload('/helpers/me/police', { ...f, relative_name: f.relative_name.trim(), current_address: now, permanent_address: same ? now : f.permanent_address.trim(), covered: !!pic.covered, proof_file: await asFile(pic) })
+      await upload('/helpers/me/police', { ...f, relative_name: f.relative_name.trim(), current_address: now, permanent_address: same ? now : f.permanent_address.trim(), covered: !!pic.covered, proof_file: await asFile(pic), photo_file: await asFile(face) })
       await onSaved()
     })
   }
@@ -67,8 +68,13 @@ function Form({ d, onSaved }) {
         {aadhaar && <T small muted>Take the side that shows your address. Cover the first 8 digits of the number if they are on it.</T>}
         {!!f.proof_type && <PhotoField key={f.proof_type} label="Photo of the proof of address" cover={aadhaar} value={pic} onChange={setPic} error={tried && bad.pic} />}
       </Card>
+      <Card style={{ gap: 14 }}>
+        <H2>Your photo for the police check</H2>
+        <T small muted>A clear photo of your face from the front, like a passport photo.</T>
+        <PhotoField label="Photo of your face" value={face} onChange={setFace} error={tried && bad.face} />
+      </Card>
       <Card>
-        <Tick on={f.agree} onPress={() => setF({ ...f, agree: !f.agree })}><T small>I agree that you use these details for a police check, and that you delete them when my account is deleted for good.</T></Tick>
+        <Tick on={f.agree} onPress={() => setF({ ...f, agree: !f.agree })}><T small>I agree that your team gives these details, my ID and my photo to the police to check my record. You delete them when my account is deleted for good.</T></Tick>
         {tried && bad.agree && <T small color={C.bad}>{bad.agree}</T>}
         {tried && wrong && <Err>Please correct what is marked in red above.</Err>}
         <Err>{act.error}</Err>
