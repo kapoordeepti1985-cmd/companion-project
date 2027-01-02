@@ -26,7 +26,7 @@ export const hiringHome = {
   steps: [
     ['Register with your email', 'We send you a code. There is no password to remember.'],
     ['Choose services, prices and regions', 'Tick the work you can do and set your price for each. Not in the list? Pick "Other" and type it. Then add the regions you can work in.'],
-    ['Get approved', 'Take a selfie check and add your ID, PAN and bank account. Our team checks them and may call you.'],
+    ['Add your ID, PAN, bank account and selfie', 'All of them are required to register. Our team checks them, may call you, and then approves you.'],
   ],
   needs: [
     ['You are 18 or older', 'Everyone who joins must be an adult.'],
@@ -50,7 +50,7 @@ export const hiringHome = {
     ['I want to book a helper. Can I?', 'Not yet. Booking opens area by area once enough helpers have joined. Send us a message with your pincode through the Contact page.'],
   ],
   direct: {
-    steps: { 2: ['Get approved', 'Take a selfie check and add your ID and PAN. Our team checks them and may call you.'] },
+    steps: { 2: ['Add your ID, PAN and selfie', 'All three are required to register. Our team checks them, may call you, and then approves you.'] },
     needs: { 3: ['A way to take UPI payments', 'The customer pays you directly after the job. You don\'t need to give us bank details.'] },
     faq: {
       1: ['Does it cost anything to join?', 'No. Joining is free and there is no plan to buy. For now you also keep the full amount the customer pays. A fee may come later, and we will tell you before it starts. Never pay anyone who says they can get you in.'],

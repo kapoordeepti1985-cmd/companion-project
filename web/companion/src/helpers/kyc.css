@@ -17,3 +17,11 @@
 .pending-box > span { font-size: 1.8rem; line-height: 1.2; }
 .pending-box b { font-size: 1.25rem; }
 .pending-box p { margin: .2rem 0 0; }
+/* the steps of a helper's registration (Registration.jsx) */
+.reg-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: .6rem; }
+.reg-steps li { display: flex; align-items: center; gap: .6rem; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 12px; }
+.reg-steps li > span { flex: none; width: 1.8rem; height: 1.8rem; display: grid; place-items: center; border-radius: 50%; background: var(--line); font-weight: 700; }
+.reg-steps li.on { border: 2px solid var(--brand); }
+.reg-steps li.on > span { background: var(--brand); color: #fff; }
+.reg-steps li.done > span { background: #15803d; color: #fff; }
+.reg-steps li button { margin-left: auto; }
