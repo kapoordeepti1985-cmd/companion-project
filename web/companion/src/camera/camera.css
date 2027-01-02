@@ -1,0 +1,33 @@
+/* the camera with an oval or a frame (GuidedCamera.jsx), and the photo after it */
+.gc-back { z-index: 96; background: #0a0f24; padding: 0; }
+.gc { --good: #37d67a; width: min(100%, 620px); max-height: 100%; overflow: auto; padding: .8rem 1rem 1.2rem; display: flex; flex-direction: column; align-items: center; gap: .8rem; color: #fff; outline: 0; }
+.gc p { margin: 0; text-align: center; }
+.gc-head { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: 1.1rem; }
+.gc button:not(.gc-take), .gc-choose { min-height: 46px; padding: .5rem 1.1rem; border-radius: 999px; border: 1.5px solid #ffffff80; background: transparent; color: #fff; font-weight: 600; cursor: pointer; }
+.gc-head button { min-width: 46px; flex: none; }
+.gc button.main { background: #fff; border-color: #fff; color: #0b1550; }
+.gc-choose { position: relative; display: inline-grid; place-items: center; text-align: center; line-height: 1.2; }
+.gc-choose input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.gc-choose:focus-within, .gc button:focus-visible { outline: 3px solid #ffd166; outline-offset: 2px; }
+.gc-pose { padding: .5rem 1rem; border-radius: 12px; background: #ffd166; color: #1b1b1b; }
+.gc-view { position: relative; width: min(100%, calc((100dvh - 290px) * var(--view))); min-width: 200px; aspect-ratio: var(--view); border-radius: 20px; overflow: hidden; background: #000; flex: none; }
+.gc-view video, .gc-view img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.gc-view.mirror :is(video, img) { transform: scaleX(-1); }
+.gc-hole { position: absolute; box-sizing: border-box; border: 4px solid #fff; box-shadow: 0 0 0 200vmax rgba(5, 9, 30, .5); transition: border-color .2s; }
+.gc-hole.oval { border-radius: 50%; }
+.gc-hole.frame { border-radius: 16px; }
+.gc-hole.good { border-color: var(--good); }
+.gc-hint, .gc-wait { position: absolute; inset: auto 0 .6rem; width: fit-content; max-width: 94%; margin: 0 auto !important; padding: .45rem 1rem; border-radius: 999px; background: #fff; color: #101a3f; font-weight: 700; }
+.gc-hint.good { background: var(--good); color: #06280f; }
+.gc-say { color: #dbe3ff; }
+.gc-say.good { color: var(--good); font-weight: 700; }
+.gc-say.bad { padding: .6rem 1rem; border-radius: 12px; background: #ffd166; color: #1b1b1b; font-weight: 700; }
+.gc-row { display: flex; gap: .8rem; flex-wrap: wrap; justify-content: center; }
+.gc-bar { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .6rem; }
+.gc-bar > span:last-child { justify-self: end; }
+.gc-take { width: 74px; height: 74px; border-radius: 50%; border: 5px solid #0a0f24; background: #fff; box-shadow: 0 0 0 4px #fff; cursor: pointer; }
+.gc-take.good { background: var(--good); box-shadow: 0 0 0 4px var(--good); }
+.gc-none { display: grid; gap: 1.2rem; justify-items: center; padding: 3rem 1rem; max-width: 420px; }
+.gc-cams { display: flex; align-items: center; gap: .6rem; }
+.gc-cams select { width: auto; max-width: 260px; }
+.gc .err { color: #ffb4ab; }

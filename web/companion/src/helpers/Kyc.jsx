@@ -7,6 +7,7 @@ import { authedObjectUrl, get, post, put, upload } from '@shared/api.js'
 import { payOnline } from '@shared/brand.js'
 import { CheckedForm } from '@shared/form.jsx'
 import { Err, useAction, useLoad } from '@shared/ui.jsx'
+import GuidedCamera from '../camera/GuidedCamera.jsx'
 import { THANKS } from './Thanks.jsx'
 import './kyc.css'
 
@@ -129,12 +130,13 @@ function IdForm({ k, sent, onSaved }) {
 }
 
 // One photo. With `cover`, the helper draws black boxes on it with a finger or the mouse; the boxes become part of the
-// picture before it leaves the phone.
-export function Picture({ name, label, cover, onChange }) {
+// picture before it leaves the phone. shape: what the camera helps to take a photo of (card, paper or face).
+export function Picture({ name, label, cover, shape = 'card', onChange }) {
   const [img, setImg] = useState(null)
   const [boxes, setBoxes] = useState([])
   const [masked, setMasked] = useState(false)
   const [err, setErr] = useState('')
+  const [camera, setCamera] = useState(false)
   const canvas = useRef(null)
   const drag = useRef(null)
   const covered = !cover || masked || boxes.length > 0
@@ -154,11 +156,8 @@ export function Picture({ name, label, cover, onChange }) {
     return () => { gone = true }
   }, [img, boxes, masked])
 
-  const pick = async (e) => {
-    const file = e.target.files[0]
-    e.target.value = ''
-    if (!file) return
-    setErr(''); onChange(null)
+  const pick = async (file) => {
+    setCamera(false); setErr(''); onChange(null)
     try { setImg(await createImageBitmap(file, { imageOrientation: 'from-image' })); setBoxes([]); setMasked(false) } catch { setImg(null); setErr('This file can\'t be opened. Use a JPG or PNG photo, or a screenshot.') }
   }
   const at = (e) => {
@@ -192,7 +191,11 @@ export function Picture({ name, label, cover, onChange }) {
           {cover && <label className="row small kyc-agree"><input type="checkbox" checked={masked} onChange={(e) => setMasked(e.target.checked)} /><span>This is a masked Aadhaar: it already shows XXXX XXXX instead of the first 8 digits.</span></label>}
         </>
       )}
-      <label className="tk-file">{img ? 'Choose another photo' : '📷 Take or choose a photo'}<input type="file" aria-label={label} accept="image/jpeg,image/png,image/webp" onChange={pick} /></label>
+      <div className="row">
+        <button type="button" onClick={() => setCamera(true)}>{img ? '📷 Take it again' : '📷 Take a photo'}</button>
+        <label className="tk-file">{img ? 'Choose another photo' : 'Choose a photo'}<input type="file" aria-label={label} accept="image/jpeg,image/png,image/webp" onChange={(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) pick(f) }} /></label>
+      </div>
+      {camera && <GuidedCamera shape={shape} title={label} onPhoto={pick} onClose={() => setCamera(false)} />}
       <Err>{err}</Err>
     </div>
   )

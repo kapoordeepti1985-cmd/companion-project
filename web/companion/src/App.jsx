@@ -5,6 +5,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate,
 import { AfterSignIn, AuthProvider, SignIn, useAuth } from '@shared/auth.jsx'
 import Chats from '@shared/Chat.jsx'
 import ProfileEditor from '@shared/Profile.jsx'
+import GuidedCamera from './camera/GuidedCamera.jsx'
 import AdminPage from '@shared/Admin.jsx'
 import Shell from '@shared/Shell.jsx'
 import { HomePage, siteRoutes } from '@shared/site/pages.jsx'
@@ -209,7 +210,7 @@ function Gate() {
         <Route path="/my-bookings/:id" element={<BookingDetail />} />
         <Route path="/chats" element={<BookingChats />} />
         <Route path="/chats/:id" element={<BookingChats />} />
-        <Route path="/profile" element={<ProfileEditor />} />
+        <Route path="/profile" element={<ProfileEditor Camera={GuidedCamera} />} />
         <Route path="/ai-chats" element={<AiHome />} />
         <Route path="/transactions" element={<Transactions />} />
         <Route path="/wallet" element={<Wallet bankAt="/" />} />
@@ -267,7 +268,7 @@ function MarketplaceApp({ user, isHelper }) {
         {!isHelper && <Route path="/helper-profile" element={<StartWorking />} />}
         <Route path="/chats" element={<BookingChats />} />
         <Route path="/chats/:id" element={<BookingChats />} />
-        <Route path="/profile" element={isHelper || isOn('companion_listing') ? <ProfileEditor /> : <CustomerProfile />} />
+        <Route path="/profile" element={isHelper || isOn('companion_listing') ? <ProfileEditor Camera={GuidedCamera} /> : <CustomerProfile />} />
         <Route path="/ratings" element={isHelper ? <HelperRatings /> : <CustomerRatings />} />
         <Route path="/wallet" element={<Wallet />} />
         {!isHelper && <Route path="/payments" element={<Payments />} />}

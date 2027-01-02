@@ -137,6 +137,15 @@ website comes back, and the people and helpers there are told by email. The same
 and test websites start without hiring. A helper gets requests around the home pincode and in up to 10 other areas
 (`helper_profiles.work_pincodes`). The customer website as it was before: branch `backup-customer-website-2026-12-29`.
 
+## The camera that guides people to a good photo
+
+Saathi opens its own camera for a selfie, a face photo, a profile photo, an ID, a PAN card and a proof of address
+(`web/companion/src/camera/`). `GuidedCamera.jsx` shows an oval for a face and a frame for a card or a page, says what is still wrong
+("No glare, please"), and after the photo offers "Try again" when it is dark, blurred, shiny or the face is missing. `look.js` decides
+that and `face.js` finds the face; both run on the person's phone and send nothing. They only advise: "Use it anyway" is always
+there, because the checks can be wrong. "Choose a photo" stays, also when there is no camera. Of a card only the frame is kept, and the Aadhaar
+digits are covered afterwards as before. The dating website doesn't use this folder; `web/shared/Profile.jsx` takes a camera as `Camera`.
+
 ## Hindi and English
 
 The helper website and a helper's own pages have a language drop-down (English / हिन्दी). The choice is kept on the device
