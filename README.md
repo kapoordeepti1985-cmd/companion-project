@@ -12,7 +12,7 @@ The names Spark and Saathi are placeholders. Change them in `web/dating/index.ht
 ## Layout
 
 ```
-db/schema.cql              the table list (119 tables); db/postgres-schema.sql is the PostgreSQL it becomes
+db/schema.cql              the table list (122 tables); db/postgres-schema.sql is the PostgreSQL it becomes
 services/                  Python microservices (FastAPI), one folder each
   common/                  settings, database layer, tokens, helpers shared by all services
   auth_service/     :8001  email code sign-in, sign-up (18+ check), tokens, delete account
@@ -252,6 +252,11 @@ Each part has its own switch in **Admin → Features**. If you switch one off, t
   numbers or documents are stored. Care services (every service with "Needs care clearance") go only to helpers with a passed
   ID check and police check that are in date, plus your clearance. **Helpers cleared before this was added get no new care
   tasks until their checks are recorded.**
+* **Asking for a check by email** (`booking_service/check_emails.py`, `helper_check_emails`): in Admin → Helper approvals the
+  buttons "ID check", "Face check" and "Police check" email one helper, or everyone in the list who still has to do it. The
+  words are in `common/notices.py` (`check_needed`), the name is filled in, and you see the email before it goes. Emailing the
+  list leaves out whoever was asked in the last 24 hours. Replies go to CONTACT_EMAIL. The police check is done by
+  our team, so its email asks for no certificate; its button is hidden until `POLICE_READY` in that file is True.
 * **Photos** (`visits.py`, `task_photos`): only when the customer ticked "Send me photos". Up to 8 a visit. They are re-saved
   without the camera's location and phone details, in `MEDIA_DIR/visits`: back this folder up with the database.
 * **How the person was**: after a care visit booked for someone, the helper can note mood, meal, medicines and a concern

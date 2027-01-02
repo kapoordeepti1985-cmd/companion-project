@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from .config import settings
 from .store import get_store
 
+ANSWER_BY_EMAIL = {"check_needed"}   # a reply goes to our own mailbox
 SITE = {"companion": "PUBLIC_URL_COMPANION", "dating": "PUBLIC_URL_DATING"}
 
 
@@ -261,6 +262,27 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
         "selfie_approved": ("You're verified", ["Your selfie matched your photos. You can like people now, and others can see you."], None, "success", "Meet people", "/"),
         "selfie_rejected": ("Please take your selfie again", ["Your selfie wasn't approved. Open your profile to see why and try again."], None, "warn", "Open your profile", "/profile"),
     })
+    if kind == "check_needed":   # our team asks a helper to finish a check (booking_service/check_emails.py)
+        need = " and ".join(payload.get("missing") or []) or "ID and PAN"
+        own = [payload["note"]] if payload.get("note") else []
+        care = "Never send your Aadhaar number, a password or a sign-in code by email."
+        asks = {
+            "id": ("Please complete your ID check", [f"To finish your ID check, we still need: {need}.",
+                   "Open your helper profile and add a photo of your ID (Aadhaar or another ID) and of your PAN card. Both must be in the same name. If you use Aadhaar, cover the first 8 digits of the number; the page helps you do it.",
+                   *own, "Our team then checks your details and tells you by email."], "Add my ID and PAN", "/helper-profile#papers"),
+            "face": ("Please complete your face check", ["We need a selfie from you, so that we know the person in the profile is really you. It takes about a minute.",
+                     "Open your profile, go to \"Get verified\" and press \"Start verification\". Then take a selfie in the pose you see there.",
+                     *own, "Our team then looks at your selfie."], "Take my selfie", "/profile"),
+            "police": ("Your police check: we do it for you", [f"{brand} does the police check for you. It is needed before you can get jobs with elders, children or pets.",
+                       "You don't need to get a certificate or send us one.",
+                       f"We use the details in your profile for it, so please first add what is still missing: {need}." if payload.get("missing") else "We use the details in your profile for it. Our team may call you if something is unclear.",
+                       *own, "If you have a question, or you don't want this check, just reply to this email."],
+                       *(("Add my ID and PAN", "/helper-profile#papers") if payload.get("missing") else ("Open my helper profile", "/helper-profile"))),
+        }
+        if payload.get("check") not in asks:
+            return None
+        subject, paras, btn, path = asks[payload["check"]]
+        m = (subject, paras, None, "info", btn, care, None, url + path)
     if not m and kind in simple:
         subject, paras, hl, tone, btn, path = simple[kind]
         m = (subject, paras, hl, tone, btn, None, None, url + path)
@@ -270,10 +292,10 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
     from .email_html import layout
     greeting = f"Hi {_name(user['user_id'])},"
     html = layout(brand=brand, site_url=url, title=subject, greeting=greeting, paragraphs=paras, facts=facts,
-                  highlight=hl, cta=(btn, link), tone=tone, note=note, preheader=paras[0])
+                  highlight=hl, cta=(btn, link) if btn else None, tone=tone, note=note, preheader=paras[0])
     text = "\n\n".join([greeting, *paras]
                         + ([f"{hl[0]} {hl[1]}"] if hl else [])
                         + (["\n".join(f"{k}: {v}" for k, v in facts if v)] if facts else [])
-                        + [f"{btn}: {link}"] + ([note] if note else [])
+                        + ([f"{btn}: {link}"] if btn else []) + ([note] if note else [])
                         + [f"You get this email because of activity on your {brand} account."]) + "\n"
     return f"{subject} · {brand}", text, html
