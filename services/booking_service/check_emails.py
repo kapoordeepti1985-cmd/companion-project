@@ -20,7 +20,6 @@ from . import checks, kyc
 router = APIRouter()
 KINDS = {"id": "ID check", "face": "Face check", "police": "Police check"}
 AGAIN_AFTER = dt.timedelta(hours=24)   # emailing a whole list leaves out whoever was asked in this time
-POLICE_READY = False   # the police email waits for the owner's yes to its words: until then there is no button and nothing is sent
 KIND = "^(id|face|police)$"
 
 
@@ -41,8 +40,6 @@ def _face_state(user_id, verified: bool) -> str:
 
 
 def _police_state(user_id) -> str:
-    if not POLICE_READY:
-        return "off"
     state = next(c["state"] for c in checks.listing(user_id) if c["kind"] == "police")
     return {"passed": "done", "failed": "failed"}.get(state, "todo")
 
