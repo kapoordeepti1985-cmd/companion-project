@@ -1378,6 +1378,20 @@ CREATE TABLE IF NOT EXISTS helper_kyc (            -- a helper's ID and PAN; pic
   decided_at   timestamp
 );
 
+CREATE TABLE IF NOT EXISTS helper_police (         -- what our team needs to apply for a helper's police check; the photo is next to the ID
+  user_id            uuid PRIMARY KEY,
+  status             text,      -- 'sent' | 'rejected' (to be sent again)
+  relative_name      text,      -- father's or husband's; encrypted, like both addresses
+  current_address    text,
+  permanent_address  text,
+  proof_type         text,
+  proof_key          text,      -- picture files; blank once sent back
+  photo_key          text,      -- the helper's face, like a passport photo
+  reason             text,      -- what to correct, shown to the helper
+  agreed_at          timestamp, -- when the helper agreed to the police check
+  updated_at         timestamp
+);
+
 CREATE TABLE IF NOT EXISTS task_photos (           -- photos a helper sent from a visit; the files are in MEDIA_DIR/visits
   task_id     uuid,
   photo_id    uuid,

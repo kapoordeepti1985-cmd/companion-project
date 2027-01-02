@@ -130,7 +130,7 @@ function IdForm({ k, sent, onSaved }) {
 
 // One photo. With `cover`, the helper draws black boxes on it with a finger or the mouse; the boxes become part of the
 // picture before it leaves the phone.
-function Picture({ name, label, cover, onChange }) {
+export function Picture({ name, label, cover, onChange }) {
   const [img, setImg] = useState(null)
   const [boxes, setBoxes] = useState([])
   const [masked, setMasked] = useState(false)
@@ -275,7 +275,7 @@ function KycPapers({ id, d, onDone }) {
   )
 }
 
-function Paper({ path, name }) {
+export function Paper({ path, name }) {
   const [src, setSrc] = useState('')
   const [err, setErr] = useState('')
   useEffect(() => {
