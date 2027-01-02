@@ -96,6 +96,7 @@ export default function Shell({ title, links = [], counts, side, sideOut, extra,
               ))}
               {notes.slice(0, 15).map((n) => {
                 const to = TO[n.payload?.to] ? TO[n.payload.to] : n.payload?.to === 'job' && n.payload.task_id ? `/my-jobs/${n.payload.task_id}` : n.payload?.task_id ? (TASK_HELPER.has(n.kind) ? `/my-jobs/${n.payload.task_id}` : `/my-tasks/${n.payload.task_id}`)
+                  : n.kind === 'check_needed' ? { id: '/helper-profile#papers', face: '/profile', police: '/helper-profile' }[n.payload?.check] || null
                   : n.kind === 'helper_approved' || n.kind === 'helper_rejected' ? '/helper-profile' : n.kind === 'helper_area_open' ? '/'
                   : n.payload?.booking_id ? `/my-bookings/${n.payload.booking_id}` : n.kind === 'new_match' ? '/your-matches' : n.kind === 'new_like' ? '/liked-you' : ['photo_rejected', 'selfie_rejected'].includes(n.kind) ? '/profile' : n.kind === 'selfie_approved' ? '/'
                   : ['low_balance', 'chat_ended_balance', 'wallet_recharged', 'chat_ended_left'].includes(n.kind) ? '/wallet' : n.payload?.conversation_id ? `/chats/${n.payload.conversation_id}` : null
@@ -227,7 +228,12 @@ const NOTIFY_DIRECT = {
   task_expired: "No helper accepted your booking in time. You haven't paid anything.",
   task_paid: 'Job confirmed as done. The customer pays you directly.',
 }
-const noticeText = (kind, payload) => (payload?.pay === 'direct' && NOTIFY_DIRECT[kind]) || NOTIFY[kind] || 'You have a new update.'
+const NOTIFY_CHECK = {
+  id: 'Please complete your ID check: add your ID and PAN.',
+  face: 'Please complete your face check: take a selfie in your profile.',
+  police: 'We do your police check for you. We sent you an email about it.',
+}
+const noticeText = (kind, payload) => (kind === 'check_needed' && NOTIFY_CHECK[payload?.check]) || (payload?.pay === 'direct' && NOTIFY_DIRECT[kind]) || NOTIFY[kind] || 'You have a new update.'
 function notifyText(ev) {
   const who = ev.payload?.name
   if (who && ev.kind === 'chat_missed') return `${who} didn't answer your chat request. Nothing was charged.`

@@ -349,7 +349,8 @@ function ProfileClicksCard() {
   )
 }
 
-function Verification({ verified }) {
+// title, text, onSent: on a helper's registration page (helpers/Registration.jsx)
+export function Verification({ verified, title = 'Get verified', text, onSent }) {
   const [state, err, reload] = useLoad(() => get('/verification/me'))
   const [challenge, setChallenge] = useState(null)
   const [camera, setCamera] = useState(false)
@@ -357,14 +358,14 @@ function Verification({ verified }) {
   const input = useRef(null)
   if (verified) return <div className="pf-card"><h2>Verified ✓</h2><p className="muted small" style={{ margin: '.35rem 0 0' }}>Your selfie matched your photos.</p></div>
   const pending = state?.status === 'pending'
-  const send = (file) => act.run(async () => { await upload('/verification/selfie', { challenge, file }); setCamera(false); setChallenge(null); reload() })
+  const send = (file) => act.run(async () => { await upload('/verification/selfie', { challenge, file }); setCamera(false); setChallenge(null); reload(); onSent?.() })
   return (
     <div className="pf-card stack">
-      <h2>Get verified</h2>
-      <p className="muted small" style={{ margin: 0 }}>{appName() === 'dating' ? 'Take a live selfie doing a pose. You need this before you can like people or be seen by others. Add a photo of yourself first.' : 'Take a live selfie doing a pose. Verified profiles get more trust and matches.'}</p>
+      <h2>{title}</h2>
+      <p className="muted small" style={{ margin: 0 }}>{text || (appName() === 'dating' ? 'Take a live selfie doing a pose. You need this before you can like people or be seen by others. Add a photo of yourself first.' : 'Take a live selfie doing a pose. Verified profiles get more trust and matches.')}</p>
       {pending && <p className="warn small" style={{ margin: 0 }}>Your selfie is waiting for review.</p>}
       {state?.status === 'rejected' && <p className="err small" style={{ margin: 0 }}>Your last selfie wasn't approved{state.reason ? `: ${state.reason}` : ''}. You can try again.</p>}
-      {!pending && !challenge && <button className="ghost small" style={{ alignSelf: 'flex-start' }} onClick={() => act.run(async () => setChallenge((await get('/verification/challenge')).challenge))}>Start verification</button>}
+      {!pending && !challenge && <button className={onSent ? '' : 'ghost small'} style={{ alignSelf: 'flex-start' }} onClick={() => act.run(async () => setChallenge((await get('/verification/challenge')).challenge))}>Start verification</button>}
       {!pending && challenge && (
         <>
           <p className="small" style={{ margin: 0 }}>Your pose: <b>{challenge}</b></p>
