@@ -162,7 +162,8 @@ try {
   await tap('My permanent address is the same', { scroll: true })
   await tap(/^Which paper shows your address/, { scroll: true }); await sleep(800); await tap(/Voter/i)
   await pick('Choose a photo', { scroll: true, first: true }); await see('Take again', { scroll: true })
-  await pick('Choose a photo', { scroll: true }); await tap(/^I agree/, { scroll: true }); shot('police-filled')
+  await see('Take a photo', { scroll: true }); await pick('Choose a photo');   // the face: its buttons must be on the screen, or the first photo is chosen again
+  await tap(/^I agree/, { scroll: true }); shot('police-filled')
   await tap('Send the details', { scroll: true }); await see('Registration: step 4 of 4'); ok('details for the police check sent')
   }, 'Finish your registration')
   await part('selfie with the camera', async () => {
