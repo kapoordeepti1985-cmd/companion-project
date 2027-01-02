@@ -66,12 +66,12 @@ function Form({ d, onSaved }) {
         <H2>Proof of address</H2>
         <Select label="Which paper shows your address?" value={f.proof_type} options={Object.entries(d.proof_types)} onChange={(v) => { set('proof_type')(v); setPic(null) }} error={tried && bad.type} />
         {aadhaar && <T small muted>Take the side that shows your address. Cover the first 8 digits of the number if they are on it.</T>}
-        {!!f.proof_type && <PhotoField key={f.proof_type} label="Photo of the proof of address" cover={aadhaar} value={pic} onChange={setPic} error={tried && bad.pic} />}
+        {!!f.proof_type && <PhotoField key={f.proof_type} label="Photo of the proof of address" shape={['aadhaar', 'voter_id', 'driving_licence', 'passport'].includes(f.proof_type) ? 'card' : 'paper'} cover={aadhaar} value={pic} onChange={setPic} error={tried && bad.pic} />}
       </Card>
       <Card style={{ gap: 14 }}>
         <H2>Your photo for the police check</H2>
         <T small muted>A clear photo of your face from the front, like a passport photo.</T>
-        <PhotoField label="Photo of your face" value={face} onChange={setFace} error={tried && bad.face} />
+        <PhotoField label="Photo of your face" shape="face" value={face} onChange={setFace} error={tried && bad.face} />
       </Card>
       <Card>
         <Tick on={f.agree} onPress={() => setF({ ...f, agree: !f.agree })}><T small>I agree that your team gives these details, my ID and my photo to the police to check my record. You delete them when my account is deleted for good.</T></Tick>

@@ -21,7 +21,7 @@ export default function Selfie({ verified, approved, onSent }) {
         {!pose ? <Btn small busy={act.busy} onPress={() => act.run(async () => setPose((await get('/verification/challenge')).challenge))}>Start the selfie check</Btn> : <>
           <Card tone="sun"><T small bold>Your pose:</T><T bold style={{ fontSize: 19, lineHeight: 27 }}>{pose}</T></Card>
           <T small muted>Your whole face in good light, no sunglasses. Do the pose while you take the photo.</T>
-          <PhotoButtons front onPhotos={async ([p]) => { await upload('/verification/selfie', { challenge: pose, file: await asFile(p) }); setPose(null); await (onSent || reload)() }} />
+          <PhotoButtons shape="selfie" title="Selfie check" pose={pose} onPhotos={async ([p]) => { await upload('/verification/selfie', { challenge: pose, file: await asFile(p) }); setPose(null); await (onSent || reload)() }} />
         </>}
       </>}
       <T small muted>Only our team sees the selfie. It is deleted after the check.</T>

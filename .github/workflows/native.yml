@@ -125,10 +125,11 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      RELEASE: ${{ github.ref_name == 'native-app' && 'native-test' || format('native-test-{0}', github.ref_name) }}   # another branch must not replace the files signed for Google Play
     steps:
       - uses: actions/download-artifact@v5
         with: { path: got }
       - run: |
           [ ! -d got/pictures ] || tar czf native-pictures.tgz -C got/pictures .
-          gh release view native-test > /dev/null 2>&1 || gh release create native-test --prerelease --target "$GITHUB_SHA" --title "Saathi native test app" --notes "For testing only. Android: open saathi-native-test.apk on the phone. It sits next to the real app and uses the live website's accounts."
-          gh release upload native-test --clobber got/app-to-try/saathi-native-test.apk got/app-store/* $(ls native-pictures.tgz 2>/dev/null)
+          gh release view "$RELEASE" > /dev/null 2>&1 || gh release create "$RELEASE" --prerelease --target "$GITHUB_SHA" --title "Saathi native test app" --notes "For testing only. Android: open saathi-native-test.apk on the phone. It sits next to the real app and uses the live website's accounts."
+          gh release upload "$RELEASE" --clobber got/app-to-try/saathi-native-test.apk got/app-store/* $(ls native-pictures.tgz 2>/dev/null)

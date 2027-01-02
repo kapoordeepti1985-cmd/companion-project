@@ -39,7 +39,7 @@ function Photos({ me, reload }) {
           <Image source={{ uri: picture(p.url) }} style={{ width: 96, height: 96, borderRadius: 16, backgroundColor: C.pale }} accessibilityLabel="My photo" />
           <Btn small kind="ghost" disabled={act.busy} onPress={() => ask('Delete this photo? It cannot be brought back.', 'Delete', () => act.run(async () => { await del(`/profiles/me/photos/${p.position}`); await reload() }))}>Delete</Btn>
         </View>))}</View>}
-      {free !== undefined && <PhotoButtons onPhotos={async ([p]) => { await upload('/profiles/me/photos', { position: free, file: await asFile(p) }); await reload() }} />}
+      {free !== undefined && <PhotoButtons shape="face" title="My photo" onPhotos={async ([p]) => { await upload('/profiles/me/photos', { position: free, file: await asFile(p) }); await reload() }} />}
       <Err>{act.error}</Err>
     </Card>
   )

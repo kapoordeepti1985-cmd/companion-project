@@ -9,6 +9,8 @@ import { timesWrong, toForm, toServer } from '../src/lib/times.js'
 import { translator } from '../src/lib/translate.js'
 import { freeTimes, total } from '../src/lib/booking.js'
 import { paymentsOf } from '../src/lib/payments.js'
+import { judgeJpeg } from '../src/lib/judge.js'
+import { HINTS, PROBLEMS } from '../../web/companion/src/camera/shapes.js'
 import { texts } from './texts.mjs'
 
 const find = translator({ ...hi, ...here })
@@ -19,6 +21,12 @@ test('every text on a screen has its Hindi', () => {
   const all = texts(new URL('..', import.meta.url).pathname)
   assert.ok(all.size > 150, `only ${all.size} texts found`)
   assert.deepEqual([...all].filter(([t]) => find(t) === t || ENGLISH.test(find(t).replace(/PAN|DELETE|UPI|SOS|IFSC|Aadhaar|GSTIN|\/family\/join\//g, ''))).map(([t, file]) => `${file}: ${t}`), [])
+})
+test('the camera says what is wrong with a photo', () => {
+  for (const t of [...Object.values(HINTS), ...Object.values(PROBLEMS)]) assert.notEqual(find(t), t, t)
+  const pic = (f) => readFileSync(new URL(`photos/${f}.jpg`, import.meta.url))
+  for (const [f, shape, wrong] of [['card', 'card', null], ['card-glare', 'card', 'glare'], ['card-blurred', 'card', 'blur'], ['card-dark', 'card', 'dark'], ['table', 'card', 'card'],
+    ['face', 'face', null], ['face-blurred', 'face', 'blur'], ['table', 'face', 'find']]) assert.equal(judgeJpeg(pic(f), shape), wrong, `${f} as ${shape}`)
 })
 test('nothing opens the website', () => {
   for (const f of globSync('src/**/*.{js,jsx}', { cwd: new URL('..', import.meta.url).pathname })) {

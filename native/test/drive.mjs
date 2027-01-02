@@ -72,6 +72,7 @@ async function pick(button, o) {
   const add = screen().find(has(/^(Add|Done|Select)\b/)); if (add) { adb('shell', 'input', 'tap', String(add.x), String(add.y)); await sleep(1500) }
 }
 const notes = () => String(adb('shell', 'dumpsys', 'notification', '--noredact'))
+const allowCamera = async () => { await sleep(2000); const e = screen().find(has(/^(While using the app|Allow)$/i)); if (e) { adb('shell', 'input', 'tap', String(e.x), String(e.y)); await sleep(1500) } }
 // What Firebase would deliver (Google's own sending is not part of this test).
 const push = (d) => adb('shell', `am broadcast -a com.google.android.c2dm.intent.RECEIVE -n ${APP}/com.google.firebase.iid.FirebaseInstanceIdReceiver ${Object.entries(d).map(([k, v]) => `--es ${k} '${v}'`).join(' ')}`)
 async function until(f, what) { for (let i = 0; i < 20; i++) { if (f()) return; await sleep(1000) } throw new Error(`✗ ${what}`) }
@@ -136,7 +137,9 @@ try {
   await tap('Use this photo'); await see('✓ Covered', { scroll: true })
   await type('Name on the PAN card', 'Ravi Test', { scroll: true }); await hideKeys()
   await type('PAN number', 'ABCPK1234F', { scroll: true }); await hideKeys()
-  await pick('Choose a photo', { scroll: true }); await tap(/^I agree/, { scroll: true }); shot('papers-filled')
+  await tap('Take a photo', { scroll: true }); await allowCamera(); await see('Put the whole card in the frame'); await sleep(2500); shot('camera-card'); await tap('Take the photo')   // the PAN card with our camera
+  await see('Try again', { ms: 60000 }); await see(/^Use (this photo|it anyway)$/, { ms: 60000 }); await sleep(3000); shot('camera-card-taken'); await tap(/^Use (this photo|it anyway)$/)
+  await tap(/^I agree/, { scroll: true }); shot('papers-filled')
   await tap('Send ID and PAN', { scroll: true }); await see('Registration: step 3 of 4'); shot('papers-sent')
   const kyc = (await people.call(a, 'GET', `/admin/helpers/${me.user_id}/kyc`)).data
   writeFileSync(join(dir, 'got.jpg'), await people.file(a, kyc.id_url))
@@ -155,11 +158,9 @@ try {
   await part('selfie with the camera', async () => {
   open(); await see('Finish your registration', { ms: 60000 }); await tap('Continue registration', { scroll: true })
   await tap('Start the selfie check'); await see('Your pose:'); shot('pose'); await tap('Take a photo')
-  for (let i = 0; i < 25 && !screen().some(has('Thank you!')); i++) {   // Android's question, then whatever camera app this phone has
-    const e = screen().find(has(/^(While using the app|Allow|Next|Got it|OK|Shutter|Take photo|Shutter button|Capture|Done|Confirm|Use photo)$/i))
-    if (e) adb('shell', 'input', 'tap', String(e.x), String(e.y)); else if (i === 8) console.log('  camera: ' + screen().map((x) => x.text || x.desc).filter(Boolean).join(' | ').slice(0, 400))
-    await sleep(2500)
-  }
+  await allowCamera(); await see('Put your face in the oval'); await sleep(2500); shot('camera-face'); await tap('Take the photo')
+  await see("We can't see your whole face in this photo.", { ms: 60000 }); shot('camera-try-again'); ok('the camera sees that no face is in the photo')   // the emulator's camera shows a made-up room
+  await tap('Try again'); await see('Put your face in the oval'); await sleep(2500); await tap('Take the photo'); await tap('Use it anyway', { ms: 60000 })
   await see('Thank you!'); shot('thanks'); await tap('OK'); await see('Approval pending'); shot('pending'); ok('a selfie with the camera; only now it waits for approval')
   }, /Finish your registration|Approval pending/)
   if (failed.length) {   // the rest needs a finished registration

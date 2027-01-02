@@ -35,6 +35,10 @@ export default {
   'ID, PAN and bank account': 'पहचान पत्र, PAN और बैंक खाता', '{} ending {}': '{0}, आखिरी अंक {1}', 'PAN {}': 'PAN नंबर {0}', 'IFSC code': 'IFSC कोड',
   'Enter the 10 characters of your PAN, for example ABCPK1234F.': 'अपने PAN के 10 अक्षर और अंक लिखिए, जैसे कार्ड पर छपे हैं।', 'Enter the 11 characters of the IFSC code, for example HDFC0001234.': 'IFSC कोड के 11 अक्षर और अंक लिखिए, जैसे पासबुक पर छपे हैं।',
 
+  // the camera with the oval and the frame (its other texts: web/shared/i18n/hi-app.js)
+  'This camera did not start. Use the camera app of your phone.': 'यह कैमरा चालू नहीं हुआ। अपने फ़ोन का कैमरा ऐप इस्तेमाल कीजिए।', 'Open the camera app': 'कैमरा ऐप खोलिए', 'Checking the photo…': 'फ़ोटो जाँच रहे हैं…', 'Switch': 'दूसरा कैमरा',
+  'Good light, no glare. Take off sunglasses and a cap.': 'अच्छी रोशनी हो, चमक न पड़े। धूप का चश्मा और टोपी उतारिए।', 'Good light, no glare. Hold still.': 'अच्छी रोशनी हो, चमक न पड़े। हिलिए मत।',
+
   // my photo and checks
   'My photo and checks': 'मेरी फ़ोटो और जाँच', 'Selfie check, address, password': 'सेल्फ़ी जाँच, पता, पासवर्ड', 'My photo': 'मेरी फ़ोटो', 'Customers like to see who is coming. Add a clear photo of your face.': 'ग्राहक देखना चाहते हैं कि कौन आ रहा है। अपने चेहरे की साफ़ फ़ोटो जोड़िए।',
   'Add a photo of yourself first.': 'पहले अपनी फ़ोटो जोड़िए।', 'Selfie check': 'सेल्फ़ी जाँच', 'Take a live selfie doing a pose. We need it to check who you are.': 'बताया गया पोज़ बनाकर अभी एक सेल्फ़ी लीजिए। इससे हम आपकी पहचान जाँचते हैं।',

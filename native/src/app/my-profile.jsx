@@ -40,7 +40,7 @@ function Photo({ pic, reload }) {
   return (
     <Card><H2>My photo</H2>
       {pic && <Image source={{ uri: picture(pic.url) }} style={{ width: 96, height: 96, borderRadius: 16, backgroundColor: C.pale }} accessibilityLabel="My photo" />}
-      <PhotoButtons again={!!pic} onPhotos={async ([p]) => { await upload('/profiles/me/photos', { position: pic?.position ?? 0, file: await asFile(p) }); await reload() }} />
+      <PhotoButtons shape="face" title="My photo" again={!!pic} onPhotos={async ([p]) => { await upload('/profiles/me/photos', { position: pic?.position ?? 0, file: await asFile(p) }); await reload() }} />
       {pic && <Btn small kind="bad" disabled={act.busy} onPress={() => ask('Delete this photo? It cannot be brought back.', 'Delete', () => act.run(async () => { await del(`/profiles/me/photos/${pic.position}`); await reload() }))}>Delete</Btn>}
       <Err>{act.error}</Err></Card>
   )

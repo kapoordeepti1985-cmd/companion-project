@@ -9,30 +9,36 @@ import { captureRef } from 'react-native-view-shot'
 import { useAction } from '../lib/api.js'
 import { choosePhotos, takePhoto } from '../lib/photo.js'
 import { C } from '../lib/theme.js'
+import GuidedCamera from './GuidedCamera.jsx'
 import { Btn, Err, H2, Row, T, Tick } from './index.jsx'
 
-export function PhotoButtons({ onPhotos, front, most, again, disabled }) {
+// shape: face, selfie, card or paper opens our own camera with an oval or a frame (GuidedCamera.jsx); without one (photos of a visit)
+// it is the phone's camera app.
+export function PhotoButtons({ onPhotos, shape, title, pose, most, again, disabled }) {
   const act = useAction()
+  const [camera, setCamera] = useState(false)
+  const live = shape === 'selfie'
   const go = (f) => () => act.run(async () => { const got = await f(); if (got.length) await onPhotos(got) })
   return (
     <>
       <Row>
-        <Btn small kind="ghost" icon="camera-outline" style={{ flex: 1 }} disabled={disabled} busy={act.busy} onPress={go(async () => [await takePhoto({ front })].filter(Boolean))}>{again ? 'Take again' : 'Take a photo'}</Btn>
-        {!front && <Btn small kind="ghost" icon="image-outline" style={{ flex: 1 }} disabled={disabled || act.busy} onPress={go(() => choosePhotos(most))}>{most > 1 ? 'Choose photos' : 'Choose a photo'}</Btn>}
+        <Btn small kind="ghost" icon="camera-outline" style={{ flex: 1 }} disabled={disabled} busy={act.busy} onPress={shape ? () => { act.setError?.(null); setCamera(true) } : go(async () => [await takePhoto()].filter(Boolean))}>{again ? 'Take again' : 'Take a photo'}</Btn>
+        {!live && <Btn small kind="ghost" icon="image-outline" style={{ flex: 1 }} disabled={disabled || act.busy} onPress={go(() => choosePhotos(most))}>{most > 1 ? 'Choose photos' : 'Choose a photo'}</Btn>}
       </Row>
       <Err>{act.error}</Err>
+      {camera && <GuidedCamera shape={shape} title={title} pose={pose} onClose={() => setCamera(false)} onPhoto={(p) => { setCamera(false); go(async () => [p])() }} />}
     </>
   )
 }
 
-export function PhotoField({ label, value, onChange, cover, error }) {
+export function PhotoField({ label, value, onChange, cover, error, shape = 'card' }) {
   const [raw, setRaw] = useState(null)   // waits to be covered
   return (
     <View style={{ gap: 8 }}>
       <T bold small>{label}</T>
       {value && <Image source={{ uri: value.uri }} style={[s.photo, { aspectRatio: value.width / value.height }]} resizeMode="contain" accessibilityLabel={label} />}
       {value && cover && <T small bold color={C.ok}>✓ Covered</T>}
-      <PhotoButtons again={!!value} onPhotos={([p]) => (cover ? setRaw(p) : onChange(p))} />
+      <PhotoButtons shape={shape} title={label} again={!!value} onPhotos={([p]) => (cover ? setRaw(p) : onChange(p))} />
       {!!error && <T small color={C.bad}>{error}</T>}
       {raw && <Cover photo={raw} onClose={() => setRaw(null)} onDone={(p) => { setRaw(null); onChange(p) }} />}
     </View>

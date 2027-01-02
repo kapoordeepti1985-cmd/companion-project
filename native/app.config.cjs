@@ -38,6 +38,8 @@ module.exports = {
     ['expo-splash-screen', { image: './assets/splash.png', imageWidth: 130, backgroundColor: '#ffffff' }],
     ['expo-location', { locationWhenInUsePermission: 'Saathi sends your location to our team only when you press SOS.' }],
     ['expo-image-picker', { cameraPermission: 'For your selfie check, your ID photos and photos of a visit.', photosPermission: 'To send a photo you choose.', microphonePermission: false }],
+    // no microphone, and without Google's barcode and document readers, which would come with it and send Google usage data
+    ['expo-camera', { cameraPermission: 'For your selfie check, your ID photos and photos of a visit.', microphonePermission: false, recordAudioAndroid: false, barcodeScannerEnabled: false }],
     ...(api.startsWith('http://') ? [['expo-build-properties', { android: { usesCleartextTraffic: true } }]] : []),
   ],
   extra: { api },
