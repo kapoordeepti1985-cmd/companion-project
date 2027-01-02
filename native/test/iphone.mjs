@@ -40,11 +40,6 @@ try {
   await people.call(a, 'POST', `/admin/helpers/${ravi.user_id}/decide`, { status: 'approved', badges: [], note: '' }); await people.openBooking(a)
   await new Promise((r) => setTimeout(r, 31000))   // the services read the switches again every half minute
 
-  // the first start on GitHub's Mac is slow: watch it, and only then begin
-  execFileSync('xcrun', ['simctl', 'launch', 'booted', APP]); const began = Date.now()
-  for (let i = 0; i < 2; i++) { await new Promise((r) => setTimeout(r, 10000)); execFileSync('xcrun', ['simctl', 'io', 'booted', 'screenshot', join(shots, `start-after-${Math.round((Date.now() - began) / 1000)}s.png`)], { stdio: 'ignore' }) }
-  console.log(String(execFileSync('xcrun', ['simctl', 'spawn', 'booted', 'log', 'show', '--last', '2m', '--style', 'compact', '--predicate', 'process == "Saathi" OR subsystem == "com.facebook.react.log"'], { maxBuffer: 1e9 })).split('\n').filter((l) => /react|error|fault|javascript/i.test(l)).slice(0, 60).join('\n').slice(0, 9000))
-
   const mine = `kavita${Date.now()}@example.com`
   flow('someone who is not signed in sees the services', [see('Need help at home?'), shot('start'), tap('Book a helper'), see('What do you need help with?'), shot('choose-service'), tap('Errands and shopping')], true)
   flow('the booking form is filled in', [see('Confirm booking'), shot('booking-form'), find('Address'), type('Address', 'B-14 Tower 2'), shot('keyboard'), find('Pincode'), type('Pincode', '201301'), find('Your mobile number'), type('Your mobile number', people.phone()), find('Your name'), type('Your name', 'Kavita'), find('Your email'), type('Your email', mine), shot('booking-filled')])
