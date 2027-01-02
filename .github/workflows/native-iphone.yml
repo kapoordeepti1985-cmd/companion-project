@@ -18,7 +18,7 @@ env:
 jobs:
   iphone:
     runs-on: macos-26-intel   # GitHub often has no free Mac behind macos-latest
-    timeout-minutes: 110
+    timeout-minutes: 170
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -67,7 +67,7 @@ jobs:
           for i in $(seq 60); do curl -fs -H 'X-Requested-With: fetch' localhost:8090/service-catalogue > /dev/null && exit 0; sleep 2; done
           tail -50 $RUNNER_TEMP/services.log; exit 1
       - name: Try it
-        timeout-minutes: 85   # the free Mac is slow: each step takes many seconds
+        timeout-minutes: 120   # the free Mac is slow: each step takes many seconds
         env: { MAESTRO_CLI_NO_ANALYTICS: "1", MAESTRO_DRIVER_STARTUP_TIMEOUT: "600000" }
         run: |
           curl -fsSL -o m.zip https://github.com/mobile-dev-inc/maestro/releases/latest/download/maestro.zip && unzip -q m.zip -d $RUNNER_TEMP

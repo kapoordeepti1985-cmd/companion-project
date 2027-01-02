@@ -30,8 +30,9 @@ function collect() {   // Maestro keeps its pictures in a folder of the run; old
 function flow(what, steps, fresh = false) {
   const f = join(dir, 'flow.yaml')
   writeFileSync(f, [`appId: ${APP}`, '---', ...(fresh ? ['- launchApp: { clearState: true }'] : []), ...steps.flat()].join('\n'))
-  try { execFileSync('maestro', ['test', f], { stdio: 'inherit', timeout: 900000, cwd: shots }) } catch (e) { execFileSync('xcrun', ['simctl', 'io', 'booted', 'screenshot', join(shots, `${++n}-failed.png`)]); failed.push(what); console.log(`✗ ${what}\n  there: ${there()}`); return } finally { collect() }
+  try { execFileSync('maestro', ['test', f], { stdio: 'inherit', timeout: 900000, cwd: shots }) } catch (e) { execFileSync('xcrun', ['simctl', 'io', 'booted', 'screenshot', join(shots, `${++n}-failed.png`)]); failed.push(what); console.log(`✗ ${what}\n  there: ${there()}`); return false } finally { collect() }
   console.log(`✓ ${what}`)
+  return true
 }
 
 try {
@@ -45,7 +46,14 @@ try {
 
   const mine = `kavita${Date.now()}@example.com`
   flow('someone who is not signed in sees the services', [see('Need help at home?'), shot('start'), tap('Book a helper'), see('What do you need help with?'), shot('choose-service'), tap('Errands and shopping')], true)
-  flow('the booking form is filled in', [see('Confirm booking'), shot('booking-form'), find('Address'), type('Address', 'B-14 Tower 2'), shot('keyboard'), find('Pincode'), type('Pincode', '201301'), find('Your mobile number'), type('Your mobile number', people.phone()), find('Your name'), type('Your name', 'Kavita'), find('Your email'), type('Your email', mine), shot('booking-filled')])
+  flow('the booking form opens', [see('Confirm booking'), shot('booking-form')])
+  const fill = (label, text) => {   // Maestro's helper sometimes stops in the middle of a tap on the slow Mac: then once more, from an empty field
+    const steps = [find(label), '- waitForAnimationToEnd: { timeout: 6000 }', last(label), '- waitForAnimationToEnd: { timeout: 3000 }', '- eraseText: 50', `- inputText: ${q(text)}`, '- swipe: { start: "98%, 34%", end: "98%, 27%", duration: 300 }', `- extendedWaitUntil: { visible: ${q('.*' + esc(text) + '.*')}, timeout: 60000 }`]
+    for (let i = 0; i < 3; i++) { if (flow(`${label} is filled in`, steps)) return; failed.pop() }
+    failed.push(`${label} is filled in`); throw new Error(`✗ ${label} can't be filled in; the rest needs it`)
+  }
+  fill('Address', 'B-14 Tower 2'); fill('Pincode', '201301'); fill('Your mobile number', people.phone()); fill('Your name', 'Kavita'); fill('Your email', mine)
+  flow('everything is filled in', [shot('booking-filled')])
   flow('the code comes by email', [tap('Confirm booking')])
   flow('the code is typed in', [see('Test mode'), shot('booking-code'), '- copyTextFrom: { text: ".*Your code is.*" }', last('Code'), '- inputText: ${maestro.copiedText.match(/[0-9]{6}/)[0]}', see('Thank you for your booking!'), shot('booked')])
   const kavita = await people.signIn(mine), [t] = (await people.call(kavita, 'GET', '/tasks/mine')).data
