@@ -15,7 +15,7 @@ from common.security import CurrentUser, require_admin
 from common.store import get_store
 from common.web import now
 
-from . import checks, kyc
+from . import checks, kyc, police
 
 router = APIRouter()
 KINDS = {"id": "ID check", "face": "Face check", "police": "Police check"}
@@ -55,8 +55,10 @@ def listing(h: dict, verified: bool) -> list[dict]:
 
 def _payload(user_id, kind: str, note: str) -> dict:
     p = {"check": kind, "note": note.strip()}
-    if kind == "id" or (kind == "police" and features.on("helper_kyc")):   # our team needs the ID for the police check
+    if kind == "id":
         p["missing"] = kyc.state(user_id)["missing"]
+    if kind == "police":   # our team needs the ID and the addresses for it
+        p["missing"] = (kyc.state(user_id)["missing"] if features.on("helper_kyc") else []) + (["address details for the police check"] if police.missing(user_id) else [])
     return p
 
 

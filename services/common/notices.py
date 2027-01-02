@@ -278,7 +278,7 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
                        "You don't need to get a certificate or send us one.",
                        f"We use the details in your profile for it, so please first add what is still missing: {need}." if payload.get("missing") else "We use the details in your profile for it. Our team may call you if something is unclear.",
                        *own, "If you have a question, or you don't want this check, just reply to this email."],
-                       *(("Add my ID and PAN", "/helper-profile#papers") if payload.get("missing") else ("Open my helper profile", "/helper-profile"))),
+                       *(("Add my details", "/helper-profile") if payload.get("missing") else ("Open my helper profile", "/helper-profile"))),
         }
         if payload.get("check") not in asks:
             return None

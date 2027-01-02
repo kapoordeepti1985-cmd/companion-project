@@ -98,3 +98,13 @@ def test_nothing_is_left_of_a_deleted_account(clients, mails):
     assert get_store().select("helper_check_emails", key)
     assert clients["auth_service"].delete(f"/admin/users/{uid}", headers=H(a)).status_code == 200
     assert not get_store().select("helper_check_emails", key)
+
+
+def test_the_police_email_says_what_our_team_still_needs(clients):
+    from tests.test_kyc import _police
+    b, a = clients["booking_service"], _admin(clients)
+    h, uid = _new(clients, "polmail")
+    text = lambda: b.get(f"/admin/helpers/{uid}/check-email/police", headers=H(a)).json()["text"]   # noqa: E731
+    assert "still missing: ID and PAN and address details for the police check" in text()
+    assert _send(clients, h).status_code == 200 and "still missing: address details for the police check" in text()
+    assert _police(clients, h).status_code == 200 and "still missing" not in text()
