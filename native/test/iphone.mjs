@@ -40,6 +40,9 @@ try {
   await people.call(a, 'POST', `/admin/helpers/${ravi.user_id}/decide`, { status: 'approved', badges: [], note: '' }); await people.openBooking(a)
   await new Promise((r) => setTimeout(r, 31000))   // the services read the switches again every half minute
 
+  // Maestro's own helper app can need more than one start on the slow Mac; this says nothing about Saathi
+  for (let i = 0; i < 3 && !/Saathi/.test(there()); i++);
+
   const mine = `kavita${Date.now()}@example.com`
   flow('someone who is not signed in sees the services', [see('Need help at home?'), shot('start'), tap('Book a helper'), see('What do you need help with?'), shot('choose-service'), tap('Errands and shopping')], true)
   flow('the booking form is filled in', [see('Confirm booking'), shot('booking-form'), find('Address'), type('Address', 'B-14 Tower 2'), shot('keyboard'), find('Pincode'), type('Pincode', '201301'), find('Your mobile number'), type('Your mobile number', people.phone()), find('Your name'), type('Your name', 'Kavita'), find('Your email'), type('Your email', mine), shot('booking-filled')])

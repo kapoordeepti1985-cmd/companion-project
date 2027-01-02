@@ -68,7 +68,7 @@ jobs:
           tail -50 $RUNNER_TEMP/services.log; exit 1
       - name: Try it
         timeout-minutes: 85   # the free Mac is slow: each step takes many seconds
-        env: { MAESTRO_CLI_NO_ANALYTICS: "1", MAESTRO_DRIVER_STARTUP_TIMEOUT: "300000" }
+        env: { MAESTRO_CLI_NO_ANALYTICS: "1", MAESTRO_DRIVER_STARTUP_TIMEOUT: "600000" }
         run: |
           curl -fsSL -o m.zip https://github.com/mobile-dev-inc/maestro/releases/latest/download/maestro.zip && unzip -q m.zip -d $RUNNER_TEMP
           export PATH="$RUNNER_TEMP/maestro/bin:$PATH"
