@@ -1,12 +1,16 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { del, get, put } from '@shared/api.js'
 import { useCall } from '@shared/Call.jsx'
 import { when } from '@shared/format.js'
+import { SafetyButton } from '@shared/Safety.jsx'
 import { Avatar, Err, Loading, useAction, useLoad } from '@shared/ui.jsx'
+import Person from './Person.jsx'
 
 export default function Matches() {
   const [rows, err, reload] = useLoad(() => get('/matches'))
   const act = useAction()
+  const [open, setOpen] = useState(null)
   const { start } = useCall()
   if (err) return <Err>{err}</Err>
   if (!rows) return <Loading />
@@ -42,9 +46,12 @@ export default function Matches() {
               {m.video.i_allow ? 'Turn off video calls' : 'Allow video calls'}
             </button>
             <button className="ghost small" disabled={act.busy} onClick={() => unmatch(m)}>Unmatch</button>
+            {m.other && <button className="ghost small" onClick={() => setOpen(m.other)}>See profile</button>}
+            {m.other && <SafetyButton userId={m.other.user_id} name={m.other.display_name} onBlocked={reload} />}
           </div>
         </div>
       ))}
+      {open && <Person userId={open.user_id} name={open.display_name} onClose={() => setOpen(null)} onBlocked={reload} />}
       <Err>{act.error}</Err>
     </div>
   )

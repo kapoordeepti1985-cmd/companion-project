@@ -6,6 +6,7 @@ To run several, add a pub/sub layer (for example a self-hosted Redis)."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import datetime as dt
 import json
 import logging
@@ -20,7 +21,7 @@ from fastapi import Depends, HTTPException, Query, WebSocket, WebSocketDisconnec
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from common import features, internal, push
+from common import features, internal, push, security
 from common.config import settings
 from common.security import (ACCESS_COOKIE, CurrentUser, current_user, make_ws_ticket, require_internal, user_from_token,
                              user_from_ws_ticket)
@@ -49,6 +50,18 @@ class Hub:
         """Called from normal (threaded) endpoints."""
         if self.loop and self.conns.get(user_id):
             asyncio.run_coroutine_threadsafe(self.send(user_id, event), self.loop)
+
+    async def kick(self, user_id: str):
+        """An admin suspended or banned this person: their open connections end now."""
+        for ws in list(self.conns.pop(user_id, ())):
+            try:
+                await ws.close(code=4403)
+            except Exception:
+                pass
+
+    def kick_from_thread(self, user_id: str):
+        if self.loop and self.conns.get(user_id):
+            asyncio.run_coroutine_threadsafe(self.kick(user_id), self.loop)
 
     def online(self, user_id: str) -> bool:
         return bool(self.conns.get(user_id))
@@ -155,7 +168,7 @@ def by_ref(ref_id: uuid.UUID):
 def _close(conv_id):
     s = get_store()
     c = s.get("conversations", {"conversation_id": conv_id})
-    if not c:
+    if not c or c.get("closed_at"):
         return
     s.update("conversations", {"conversation_id": conv_id}, {"closed_at": now()})
     for uid in c["member_ids"] or ():
@@ -186,6 +199,24 @@ def close_between(body: PairIn):
         if r["other_user_id"] == body.b:
             _close(r["conversation_id"])
     return {"ok": True}
+
+
+@app.post("/internal/members/{user_id}/kick", dependencies=[Depends(require_internal)])
+def kick_member(user_id: uuid.UUID):
+    security._status_cache.pop(user_id, None)   # the next request or connection looks again
+    hub.kick_from_thread(str(user_id))
+    return {"ok": True}
+
+
+@app.post("/internal/members/{user_id}/erase", dependencies=[Depends(require_internal)])
+def erase_member(user_id: uuid.UUID):
+    """Dating: the account is deleted for good, so its chats go for both people, and its notices."""
+    with get_store().pool.connection() as c, c.transaction():
+        ids = [r["conversation_id"] for r in c.execute("SELECT conversation_id FROM conversations WHERE app = 'dating' AND %s = ANY(member_ids)", (user_id,)).fetchall()]
+        for table in ("messages", "conversation_members", "conversations_by_user", "conversations_by_ref", "conversations"):
+            c.execute(f"DELETE FROM {table} WHERE conversation_id = ANY(%s)", (ids,))
+        c.execute("DELETE FROM notifications_by_user WHERE user_id = %s", (user_id,))
+    return {"erased": True, "chats": len(ids)}
 
 
 class NotifyIn(BaseModel):
@@ -233,6 +264,9 @@ def call_off(body: CallOffIn):
 def list_conversations(user: CurrentUser = Depends(current_user)):
     rows = get_store().select("conversations_by_user", {"user_id": user.user_id})
     rows.sort(key=lambda r: r["last_message_at"] or dt.datetime.min.replace(tzinfo=dt.timezone.utc), reverse=True)
+    if user.app == "dating":   # someone I blocked, or who blocked me, is gone from the list
+        gone = set(internal.get(settings.profile_url, f"/internal/blocked/{user.user_id}")["ids"])
+        rows = [r for r in rows if str(r["other_user_id"]) not in gone]
     out, busy = [], _busy_companions()
     for r in rows:
         item = jsonable(r)
@@ -616,9 +650,12 @@ class PresenceIn(BaseModel):
 
 @app.post("/chat/presence")
 def presence(body: PresenceIn):
-    """Live status for lists and profiles (public: shows only online / busy / offline)."""
-    busy = _busy_companions()
-    return {"statuses": {str(u): status_of(u, busy) for u in body.user_ids}}
+    """Live status for lists and profiles (public: shows only online / busy / offline). Helpers and customers only:
+    whether a member of the dating website is online is for their matches (GET /conversations)."""
+    busy, s = _busy_companions(), get_store()
+    here = {u for u in body.user_ids if is_connected(u)}
+    here = {u for u in here if (s.get("users", {"user_id": u}) or {}).get("app") == "companion"}
+    return {"statuses": {str(u): status_of(u, busy) if u in here else "offline" for u in body.user_ids}}
 
 
 def _miss(sess: dict) -> None:
@@ -916,6 +953,9 @@ async def ws_endpoint(ws: WebSocket, ticket: str | None = Query(None)):
     except HTTPException:
         await ws.close(code=4401)
         return
+    if not user.admin and await run_in_threadpool(security._blocked, user.user_id):
+        await ws.close(code=4403)
+        return
     await ws.accept()
     uid = str(user.user_id)
     hub.conns[uid].add(ws)
@@ -929,6 +969,10 @@ async def ws_endpoint(ws: WebSocket, ticket: str | None = Query(None)):
                 await ws.send_text(json.dumps({"type": "error", "detail": "Bad event"}))
                 continue
             etype = ev.get("type")
+            if not user.admin and await run_in_threadpool(security._blocked, user.user_id):   # suspended or banned meanwhile
+                with contextlib.suppress(RuntimeError):   # closed already by kick
+                    await ws.close(code=4403)
+                break
             try:
                 conv = await run_in_threadpool(_conv_for, conv_id, user.user_id)
             except HTTPException:
@@ -939,6 +983,9 @@ async def ws_endpoint(ws: WebSocket, ticket: str | None = Query(None)):
                     await run_in_threadpool(_post_message, conv_id, user, str(ev.get("body", ""))[:2000])
                 except HTTPException as e:
                     await ws.send_text(json.dumps({"type": "error", "detail": e.detail}))
+                continue
+            if conv.get("closed_at") and etype not in ("call.end", "call.decline"):   # unmatched or blocked
+                await ws.send_text(json.dumps({"type": "error", "conversation_id": str(conv_id), "detail": "This chat is closed"}))
                 continue
             if etype in CALL_EVENTS:
                 if etype == "call.offer" and not await _call_allowed(conv):

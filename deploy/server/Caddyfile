@@ -39,4 +39,4 @@ http:// {
 	redir https://{host}{uri} permanent
 }
 
-# To put Spark online too, add a block for {$DATING_HOST} like the first one (and set DATING_HOST in .env).
+# The dating website: DATING_HOST in .env (deploy/server/set-dating-domain.sh) is enough, the block above serves it.

@@ -18,6 +18,7 @@ from common.security import (REFRESH_COOKIE, CurrentUser, clear_auth_cookies, cu
                              make_signup_token, new_otp, new_refresh_token, require_internal)
 from common.me_api import public_user as _public_user
 from common.store import get_store
+from common.textsafety import mask_contacts
 from common.web import age_on, client_ip, create_app, jsonable, new_id, now
 
 app = create_app("auth-service")
@@ -77,6 +78,7 @@ class Signup(BaseModel):
     signup_token: str
     date_of_birth: dt.date | None = None
     gender: str | None = Field(default=None, min_length=1, max_length=30)
+    terms: bool = False   # dating: ticked "I'm 18 or older and agree to the terms and the privacy policy"
     adult: bool = False   # the short sign-up in the booking popup: "By continuing you confirm you are 18 or older"
     password: str | None = Field(default=None, min_length=8, max_length=200)   # optional: an email code always works
     role: str
@@ -87,6 +89,7 @@ class Signup(BaseModel):
 
 
 PREFERS = {"women", "men", "anyone"}
+DATING_GENDERS = ("woman", "man", "non-binary", "other")
 
 
 class PrefersIn(BaseModel):
@@ -158,6 +161,12 @@ def _note_failure(subject: str, limit: int):
         s.insert("login_locks", {"subject": subject, "locked_until": now() + dt.timedelta(minutes=settings.login_lock_minutes)})
 
 
+def _check_dating_open(app_name: str, email: str) -> None:
+    """Live, the dating website takes members only once it has an address of its own (deploy/server/set-dating-domain.sh)."""
+    if app_name == "dating" and not settings.dating_open and email not in settings.admin_emails:
+        raise HTTPException(403, "This website isn't open yet.")
+
+
 def _check_test_site(email: str) -> None:
     if test_site.on() and not test_site.may_sign_in(email):
         raise HTTPException(403, "This is a private test website. Only its owner can sign in here.")
@@ -167,6 +176,7 @@ def _check_test_site(email: str) -> None:
 def request_code(body: OtpRequest, request: Request):
     app_name, email = _norm(body.app, body.email)
     _check_test_site(email)
+    _check_dating_open(app_name, email)
     ip = client_ip(request)
     _check_locks(f"ip:{ip}", f"email:{app_name}:{email}")
     if _count(f"codes-ip:{ip}", 60) >= settings.code_requests_per_ip_hour:
@@ -340,6 +350,12 @@ def signup(body: Signup, response: Response):
     data = decode(body.signup_token, "signup")
     app_name, email = data["app"], data["email"]
     _check_test_site(email)
+    _check_dating_open(app_name, email)
+    if app_name == "dating":
+        if not body.terms:
+            raise HTTPException(400, "Please tick the box to agree to the terms and the privacy policy")
+        if mask_contacts(body.display_name)[1]:
+            raise HTTPException(400, "Use only your first name here, without a number or a handle")
     if body.role not in APPS[app_name]:
         raise HTTPException(400, f"Role must be one of {sorted(APPS[app_name])}")
     # A customer of the helper marketplace signs up with a name and a mobile number, and confirms being 18+; the
@@ -359,6 +375,10 @@ def signup(body: Signup, response: Response):
     if not body.gender and not short:
         raise HTTPException(400, "Choose your gender")
     gender = body.gender.lower() if body.gender else None
+    if app_name == "dating":
+        gender = {"female": "woman", "male": "man"}.get(gender, gender)
+        if gender not in DATING_GENDERS:
+            raise HTTPException(400, f"Gender must be one of {list(DATING_GENDERS)}")
     if body.prefers is not None and body.prefers not in PREFERS:
         raise HTTPException(400, f"prefers must be one of {sorted(PREFERS)}")
     if app_name == "companion":  # the full sign-up form asks for everything
@@ -375,6 +395,7 @@ def signup(body: Signup, response: Response):
         "app": app_name, "role": body.role, "email": email, "date_of_birth": body.date_of_birth, "gender": gender,
         "prefers": body.prefers, **place, "phone": crypto.encrypt(phone), "is_fake": _signups_are_test(app_name),
         "password_hash": hash_password(body.password) if body.password and email not in settings.admin_emails else None,
+        "terms_accepted_at": now() if body.terms else None,
     }, body.display_name.strip())
     return _issue(user, response)
 
@@ -583,12 +604,63 @@ def erase_account(user_id: uuid.UUID) -> dict:
         internal.post(settings.booking_url, f"/internal/account/{user_id}/close")
     if u["app"] == "companion":
         internal.post(settings.booking_url, f"/internal/account/{user_id}/erase")
+    if u["app"] == "dating":   # before the profile: if one of these fails, the admin can press Delete again
+        internal.post(settings.chat_url, f"/internal/members/{user_id}/erase")
+        internal.post(settings.match_url, f"/internal/members/{user_id}/erase")
     internal.post(settings.profile_url, f"/internal/profiles/{user_id}/erase")
     _free_phone(u["app"], user_id, crypto.decrypt(u.get("phone")))
     s.update("users", {"user_id": user_id}, {"status": "deleted", "phone": None, "address_line": None, "pincode": None})
     s.delete("users_by_email", {"app": u["app"], "email": u["email"]})
+    if u["app"] == "dating":
+        s.update("users", {"user_id": user_id}, {"password_hash": None, "state": None, "district": None})
+        jobs.enqueue("account.forget", {"user_id": str(user_id)}, after=now() + dt.timedelta(days=KEEP_REGISTRATION_DAYS))
     _sign_out_everywhere(user_id)
+    _kick(user_id)
     return u
+
+
+# IT Rules 2021, rule 3(1)(h): what was given at registration is kept for 180 days after an account is closed.
+KEEP_REGISTRATION_DAYS = 180
+
+
+@jobs.handler("account.forget")
+def _forget_account(p: dict):
+    """180 days after a dating account was deleted: the email, date of birth and gender go too."""
+    s, key = get_store(), {"user_id": uuid.UUID(p["user_id"])}
+    if (s.get("users", key) or {}).get("status") != "deleted":
+        return
+    s.update("users", key, {"email": None, "date_of_birth": None, "gender": None})
+    s.update("profiles", key, {"gender": None, "birth_year": None})
+    if s.get("deletion_requests", key):
+        s.update("deletion_requests", key, {"email": None, "display_name": None})
+
+
+def _open_reports(u: dict) -> None:
+    """Dating: deleting removes the chats, so reports about the person are decided first."""
+    if u["app"] == "dating" and any((get_store().get("reports", {"report_id": r["report_id"]}) or {}).get("status") == "open"
+                                    for r in get_store().select("reports_by_reported", {"reported_id": u["user_id"]})):
+        raise HTTPException(409, "There is an open report about this person. Decide it first (Reports), because deleting removes the chats.")
+
+
+def _kick(user_id) -> None:
+    try:
+        internal.post(settings.chat_url, f"/internal/members/{user_id}/kick")
+    except HTTPException:
+        log.warning("could not close the live connection of %s", user_id)   # it ends by itself within 30 seconds
+
+
+def _apply_status(user_id: uuid.UUID, status: str) -> None:
+    """Suspended or banned: out of every list, refused everywhere, live connection closed. Active again: back in the lists."""
+    get_store().update("users", {"user_id": user_id}, {"status": status})
+    on = status in ("active", "paused")
+    try:
+        internal.post(settings.profile_url, f"/internal/profiles/{user_id}/{'show' if on else 'hide'}")
+    except HTTPException:
+        log.warning("could not %s the profile of %s", "show" if on else "hide", user_id)
+    if not on:
+        _kick(user_id)   # and the long sign-in is refused from now on (refresh)
+    from common import security
+    security._status_cache.pop(user_id, None)
 
 
 # ---------------- admin: deletion requests ----------------
@@ -622,6 +694,7 @@ def admin_approve_deletion(user_id: uuid.UUID, request: Request, admin: CurrentU
         blockers = deletion_blockers(user_id)
         if blockers:
             raise HTTPException(409, "Settle these first: " + " ".join(blockers))
+    _open_reports(r)
     u = erase_account(user_id)
     s.update("deletion_requests", {"user_id": user_id}, {"status": "deleted", "decided_by": admin.user_id, "decided_at": now()})
     audit.record(admin, "user.delete", "user", user_id, {"email": u["email"], "on_request": True}, request)
@@ -646,6 +719,25 @@ def admin_restore_account(user_id: uuid.UUID, request: Request, admin: CurrentUs
     if r["email"] and not r["email"].endswith(".test"):
         jobs.enqueue("email.account", {"app": r["app"], "email": r["email"], "kind": "restored"})
     return {"restored": True}
+
+
+TEAM = {"report": ("A member was reported", "A new report is waiting. Nudity, impersonation, threats or someone under 18: act within 2 hours.", "reports"),
+        "photo": ("Photos are waiting for a check", "Members can't be seen until their photos are checked.", "photos"),
+        "selfie": ("Selfies are waiting for a check", "Members can't like anyone until their selfie is checked.", "verify")}
+
+
+@jobs.handler("email.team")
+def _send_team_job(p: dict):
+    """Dating: tells our own mailbox that something waits in Admin. No names: Admin has them."""
+    from common.email_html import layout
+    from common.notices import _brand, _site_url
+    if not settings.contact_email:
+        return
+    title, text, tab = TEAM[p["what"]]
+    brand, url = _brand(p["app"]), _site_url("companion") + f"/admin#{tab}"
+    how = 'In Admin, choose "Dating website" at the top first.'
+    html = layout(brand=brand, site_url=url, title=title, greeting=text, paragraphs=[how], tone="warn", cta=("Open Admin", url))
+    mailer.send(settings.contact_email, f"{title} · {brand}", f"{text}\n\n{how}\n{url}\n", html)
 
 
 @jobs.handler("email.account")
@@ -728,7 +820,7 @@ class StatusIn(BaseModel):
 def internal_set_status(user_id: uuid.UUID, body: StatusIn):
     if body.status not in ("active", "paused", "suspended", "banned"):
         raise HTTPException(400, "Bad status")
-    get_store().update("users", {"user_id": user_id}, {"status": body.status})
+    _apply_status(user_id, body.status)
     return {"ok": True}
 
 
@@ -817,7 +909,7 @@ def admin_set_status(user_id: uuid.UUID, body: AdminStatusIn, request: Request, 
     if u["status"] == "deleted":
         raise HTTPException(400, "This account is deleted")
     s = get_store()
-    s.update("users", {"user_id": user_id}, {"status": body.status})
+    _apply_status(user_id, body.status)
     audit.record(admin, "user.status", "user", user_id, {"from": u["status"], "to": body.status, "email": u["email"]}, request)
     return _admin_row(s.get("users", {"user_id": user_id}), s)
 
@@ -859,6 +951,7 @@ def admin_delete_user(user_id: uuid.UUID, request: Request, admin: CurrentUser =
     """Closes the account. The email is freed so the person could sign up again;
     ban instead if they should not come back."""
     u = _target(user_id, admin)
+    _open_reports(u)
     erase_account(user_id)   # name, photos and profile text removed; records kept without the name
     s = get_store()
     if (s.get("deletion_requests", {"user_id": user_id}) or {}).get("status") == "pending":

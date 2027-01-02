@@ -99,6 +99,7 @@ function PhotoChecks() {
       {rows.map((r) => (
         <div className="card" key={r.photo_id}>
           <div className="spread"><b>{r.display_name}{r.is_verified && ' ✓'}</b><span className="muted small">{r.created_at ? when(r.created_at) : ''}</span></div>
+          {r.same_photo?.length > 0 && <p className="warn">The same photo is also on another account: <b>{r.same_photo.join(', ')}</b>. One of them may be fake.</p>}
           <div className="row" style={{ alignItems: 'flex-start' }}>
             <img src={r.url} alt="Waiting for a check" style={{ width: 220, borderRadius: 10 }} />
             {r.approved_photos.map((p) => <img key={p.photo_id} src={p.url} alt="Already approved" style={{ width: 90, borderRadius: 10, opacity: 0.85 }} />)}
@@ -199,6 +200,16 @@ function Verifications() {
   ))
 }
 
+// Dating: nudity, impersonation, threats and under 18 within 2 hours, everything else within a day.
+const URGENT = ['inappropriate_photos', 'sexual_request', 'fake_profile', 'harassment', 'underage', 'safety_threat', 'sos']
+function ActBy({ report }) {
+  const hours = URGENT.includes(report.reason) ? 2 : 24
+  const left = Date.parse(report.created_at) + hours * 3600000 - Date.now()
+  return left > 0
+    ? <p className="small warn" style={{ margin: 0 }}>Decide within {hours} hours: {left > 5400000 ? `${Math.round(left / 3600000)} hours` : `${Math.ceil(left / 60000)} minutes`} left.</p>
+    : <p className="small err" style={{ margin: 0 }}>Late: this should have been decided within {hours} hours.</p>
+}
+
 function Reports() {
   const [rows, err, reload] = useLoad(() => get('/admin/reports'))
   const act = useAction()
@@ -215,6 +226,7 @@ function Reports() {
         <b>{r.reason === 'sos' ? 'SOS from a booking' : r.reason.replaceAll('_', ' ')}</b>
         <span className="muted small">{when(r.created_at)}</span>
       </div>
+      {appName() === 'dating' || adminApp() ? <ActBy report={r} /> : null}
       <p>About <b>{r.reported_name}</b> ({r.reports_against_user} report{r.reports_against_user === 1 ? '' : 's'} in total). Context: {r.context_type}.</p>
       {r.details && <p className="muted">“{r.details}”</p>}
       <div className="row">

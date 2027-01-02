@@ -36,7 +36,7 @@ export const home = {
   safety: [
     ['Selfie verification', 'Take a selfie with a random pose. Our team checks it against your photos and adds a verified badge.'],
     ['Your number stays hidden', 'Phone numbers, emails and social handles are hidden in bios and chats until both people choose to share.'],
-    ['Report and block anywhere', 'One tap on any profile or chat. Blocking ends the chat and they cannot see you again.'],
+    ['Report and block anywhere', 'You can do it on every profile and chat. Blocking ends the match and the chat, and they cannot see you again.'],
     ['Real people review reports', 'Every report is read by our team, who can warn, suspend or ban.'],
   ],
   faq: [
@@ -45,7 +45,7 @@ export const home = {
     ['Why do I sign in with email?', 'You get a 6-digit code by email, so there is no password to remember and no phone number to give away.'],
     ['Can people see my phone number?', 'No. Contact details stay hidden until both of you choose to share them.'],
     ['How do video calls work?', 'Both people turn on video calls for that match on the Matches page. Until then, no one can call you.'],
-    ['How do I delete my account?', 'Sign in, open Settings and press Delete my account. It cannot be undone.'],
+    ['How do I delete my account?', 'Sign in, open Settings and press Delete my account. You are hidden straight away, and our team deletes everything, usually within 7 days.'],
   ],
   finalTitle: 'Your next plan is one match away',
   finalPhoto: P.coupleBeach,

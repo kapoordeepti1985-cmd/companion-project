@@ -8,8 +8,8 @@ from tests.conftest import H, PNG, sign_up
 from tests.test_dating import approve_photos, dating_admin, setup_member, verify
 
 
-def member(clients, email, name, dob="1995-05-05", city=4, **profile):
-    t = sign_up(clients, "dating", email, "member", name, dob=dob)
+def member(clients, email, name, dob="1995-05-05", city=4, gender="female", **profile):
+    t = sign_up(clients, "dating", email, "member", name, dob=dob, gender=gender)
     r = clients["profile_service"].put("/profiles/me", headers=H(t), json={"city_id": city, "activity_slugs": ["walks"], **profile})
     assert r.status_code == 200, r.text
     return t

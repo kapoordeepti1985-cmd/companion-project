@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { get, post } from '@shared/api.js'
+import { SafetyButton } from '@shared/Safety.jsx'
 import { Avatar, Err, Loading, Modal, useAction, useLoad } from '@shared/ui.jsx'
+import Person from './Person.jsx'
 
 export default function Likes() {
   const [rows, err, reload] = useLoad(() => get('/likes'))
   const act = useAction()
   const [match, setMatch] = useState(null)
+  const [open, setOpen] = useState(null)
   const nav = useNavigate()
   if (err) return <Err>{err}</Err>
   if (!rows) return <Loading />
@@ -35,11 +38,14 @@ export default function Likes() {
             <div className="row">
               <button disabled={act.busy} onClick={() => answer(p, 'like')}>Like back</button>
               <button className="ghost" disabled={act.busy} onClick={() => answer(p, 'pass')}>Pass</button>
+              <button className="ghost" onClick={() => setOpen(p)}>See profile</button>
+              <SafetyButton userId={p.user_id} name={p.display_name} onBlocked={reload} />
             </div>
           </div>
         ))}
       </div>
       <Err>{act.error}</Err>
+      {open && <Person userId={open.user_id} name={open.display_name} onClose={() => setOpen(null)} onBlocked={reload} />}
       {match && (
         <Modal title="It's a match!" onClose={() => setMatch(null)}>
           <p>You and {match.name} like each other.</p>

@@ -72,7 +72,7 @@ export default function ProfileEditor() {
     e.preventDefault()
     save.run(async () => {
       const body = {
-        display_name: f.display_name, bio: f.bio, job_title: f.job_title || null,
+        display_name: f.display_name, bio: f.bio, job_title: f.job_title,
         city_id: f.city_id ? Number(f.city_id) : null, height_cm: f.height_cm ? Number(f.height_cm) : null,
         languages: f.languages.split(',').map((s) => s.trim()).filter(Boolean), activity_slugs: f.activity_slugs,
       }
@@ -309,9 +309,9 @@ export default function ProfileEditor() {
 
         {/* Side column */}
         <div className="stack">
-          <ProfileClicksCard />
+          {app !== 'dating' && <ProfileClicksCard />}
           <Verification verified={me.is_verified} />
-          <AddressCard />
+          {app !== 'dating' && <AddressCard />}
           <PasswordCard />
           {app === 'companion' && <DeleteAccount />}
         </div>

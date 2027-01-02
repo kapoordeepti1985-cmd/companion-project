@@ -93,6 +93,7 @@ export function SignIn({ title, tagline, roles }) {
   const asked = params.get('role')
   const startRole = roles?.some(([v]) => v === asked) ? asked : (roles?.[0]?.[0] || 'member')
   const [form, setForm] = useState({ display_name: '', date_of_birth: '', gender: '', role: startRole, prefers: '', phone: '', pincode: '', state: '', district: '' })
+  const [terms, setTerms] = useState(false)   // dating: the box to tick
   const { busy, error, run } = useAction()
   const app = appName()
   // only the old companion listing uses "who would you like to spend time with"
@@ -112,7 +113,7 @@ export function SignIn({ title, tagline, roles }) {
       if (!rest.gender) throw new Error('Choose your gender')
       if (app === 'companion' && !state) throw new Error('Enter a valid 6-digit pincode so we can fill in your state')
       if (askPrefers && !prefers) throw new Error('Choose who you would like to spend time with')
-      const r = await post('/auth/signup', { signup_token: signupToken, ...rest, ...(askPrefers ? { prefers } : {}), ...(pincode ? { pincode } : {}), ...(phone ? { phone } : {}) })
+      const r = await post('/auth/signup', { signup_token: signupToken, ...rest, ...(app === 'dating' ? { terms } : {}), ...(askPrefers ? { prefers } : {}), ...(pincode ? { pincode } : {}), ...(phone ? { phone } : {}) })
       setAuth(r)
     })
   }
@@ -151,7 +152,10 @@ export function SignIn({ title, tagline, roles }) {
                 options={[['women', 'Women', '👩'], ['men', 'Men', '👨'], ['anyone', 'Anyone', '✨']]} compact
                 hint="We use this only to order the companions you see. You can change it any time." /></div>
             )}
-            <p className="small muted">{short ? 'By continuing you confirm you are 18 or older, and agree to the community rules.' : 'You must be 18 or older. By continuing you agree to the community rules.'}</p>
+            {app === 'dating' ? (
+              <label style={{ fontWeight: 400 }}><input type="checkbox" required data-msg="Please tick this box to go on." checked={terms} onChange={(e) => setTerms(e.target.checked)} />
+                I am 18 or older, and I agree to the <Link to="/legal/terms" target="_blank">terms</Link> and the <Link to="/legal/privacy" target="_blank">privacy policy</Link>.</label>
+            ) : <p className="small muted">{short ? 'By continuing you confirm you are 18 or older, and agree to the community rules.' : 'You must be 18 or older. By continuing you agree to the community rules.'}</p>}
             <button className="wide-btn" disabled={busy}>{busy ? 'Creating your account…' : 'Create my account'}</button>
             <button type="button" className="ghost" onClick={() => { run(async () => {}); setSignupToken(null) }}>I have an account with another email</button>
           </CheckedForm>

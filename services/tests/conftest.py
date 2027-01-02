@@ -83,7 +83,19 @@ def clients():
         c.execute(f"DROP DATABASE {dbname} WITH (FORCE)")
 
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 200
+
+
+def picture(fmt="PNG", color="teal", **save) -> bytes:
+    """A small real photo: the services open every photo and save it again."""
+    import io
+
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new("RGB", (60, 80), color).save(out, fmt, **save)
+    return out.getvalue()
+
+
+PNG = picture()
 
 
 def sign_up(clients, app_name, email, role, name, dob="1995-05-05", gender="female", host=None):
@@ -96,7 +108,7 @@ def sign_up(clients, app_name, email, role, name, dob="1995-05-05", gender="fema
     assert r.status_code == 200, r.text
     if not r.json()["needs_signup"]:
         return r.json()
-    extra = {"pincode": "201301", **({"prefers": "anyone"} if role == "seeker" else {})} if app_name == "companion" else {}
+    extra = {"pincode": "201301", **({"prefers": "anyone"} if role == "seeker" else {})} if app_name == "companion" else {"terms": True}
     r = a.post("/auth/signup", json={"signup_token": r.json()["signup_token"], "date_of_birth": dob,
                                      "gender": gender, "role": role, "display_name": name, **extra}, headers=hh)
     assert r.status_code == 200, r.text

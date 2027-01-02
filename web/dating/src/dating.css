@@ -1,0 +1,25 @@
+/* Only for the dating website. */
+.side { background: var(--card); border: 1px solid var(--line); }
+.side :is(a, button) { color: var(--text); }
+.side :is(a, button):hover { background: var(--line); color: var(--text); }
+.side a.active { color: var(--brand-ink); }
+.side .badge { background: var(--brand); color: var(--brand-ink); }
+.side a.active .badge { background: var(--brand-ink); color: var(--brand); }
+.side button { border-top-color: var(--line); }
+@media (max-width: 860px) {
+  .side { border-width: 1px 0 0; }
+  .side a { position: relative; }
+  .side a:hover { background: none; }
+  .side a.active { color: var(--brand); }
+  .side .badge { position: absolute; top: .2rem; left: 55%; }
+}
+.chat > * { min-width: 0; }   /* a long name or button row wraps instead of pushing the page wider than the phone */
+.composer input { min-width: 0; }
+.deck { height: min(560px, 62vh); }
+.under-deck { display: flex; justify-content: center; gap: .6rem; margin-top: .8rem; flex-wrap: wrap; }
+.person-photos { display: flex; gap: .5rem; overflow-x: auto; scroll-snap-type: x mandatory; }
+.person-photos img { flex: none; width: min(100%, 420px); max-height: 60vh; object-fit: cover; border-radius: 12px; scroll-snap-align: start; }
+.person-photos img:not(:only-child) { width: 86%; }
+.plain { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.phone-only { display: none; }
+@media (max-width: 860px) { .phone-only { display: block; } }

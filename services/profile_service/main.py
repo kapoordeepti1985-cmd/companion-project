@@ -7,15 +7,17 @@ import hashlib
 import os
 import random
 import re
+import threading
 import uuid
 
 from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from common import audit, catalogue, geo, inbox, internal, pincodes, sample_data
+from common import audit, catalogue, geo, images, inbox, internal, jobs, pincodes, sample_data
 from common.config import settings
-from common.security import CurrentUser, current_user, current_user_for_files, require_admin, require_internal
+from common.security import CurrentUser, current_user, current_user_for_files, hash_secret, require_admin, require_internal
 from common.site_settings import APPS, site_settings as site_settings_of
 from common.store import get_store
 from common.textsafety import mask_contacts
@@ -26,7 +28,6 @@ app = create_app("profile-service")
 
 # A starter list of Indian cities (approximate centres). Load the free GeoNames list for more.
 from common.cities import CITIES  # noqa: E402
-ALLOWED_IMAGE = {b"\xff\xd8\xff": "jpg", b"\x89PNG": "png", b"RIFF": "webp"}
 MAX_PHOTO_BYTES = 6 * 1024 * 1024
 
 
@@ -47,6 +48,27 @@ def seed():
         _ensure_clicks_table(s)
     except Exception:
         log.warning("profile_clicks table creation deferred to first request")
+
+
+@app.on_event("startup")
+def _clean_old_photos():
+    """Photos sent before we removed hidden details (the place a photo was taken) are cleaned once."""
+    def one_site():
+        n = 0
+        for r in get_store().scan("photos_by_user", limit=1_000_000):
+            key = r["storage_key"] or ""
+            if key and not key.startswith("https://"):
+                n += images.clean_file(os.path.join(settings.media_dir, key))
+        if n:
+            log.info("removed hidden details from %d photos", n)
+
+    def run():
+        try:
+            from common import sites
+            sites.each(one_site)
+        except Exception:   # never stop the service over a clean-up; the next start tries again
+            log.exception("cleaning old photos failed")
+    threading.Thread(target=run, daemon=True).start()
 
 
 def _city(city_id: int | None):
@@ -99,7 +121,7 @@ def _reindex(old: dict | None, new: dict) -> None:
         for slug in old.get("activity_slugs") or []:
             s.delete("profiles_by_activity", {"app": old["app"], "activity_slug": slug,
                                               "geohash4": old["geohash5"][:4], "user_id": old["user_id"]})
-    if not new.get("geohash5"):
+    if not new.get("geohash5") or not _app_status_ok(new["user_id"]):   # suspended or banned: stays out of every list
         return
     cover = _cover(new["user_id"])
     s.insert("profiles_by_geohash", {
@@ -132,6 +154,10 @@ def cities():
 
 
 # ---------------- my profile ----------------
+
+GOALS = ("long_term", "short_term", "friends", "figuring_out")
+MAX_DATING_ACTIVITIES = 3
+
 
 class ProfileIn(BaseModel):
     display_name: str | None = Field(default=None, max_length=40)
@@ -168,25 +194,35 @@ def update_profile(body: ProfileIn, user: CurrentUser = Depends(current_user)):
     values: dict = {"updated_at": now()}
     note = None
     if body.display_name is not None:
+        if user.app == "dating" and mask_contacts(body.display_name)[1]:
+            raise HTTPException(400, "Use only your first name here, without a number or a handle")
         values["display_name"] = body.display_name.strip() or old["display_name"]
     if body.bio is not None:
         values["bio"], hidden = mask_contacts(body.bio.strip())
         if hidden:
             note = "Phone numbers, emails and handles are hidden from bios."
-    for f in ("gender", "height_cm", "job_title", "relationship_goal"):
-        if getattr(body, f) is not None:
-            values[f] = getattr(body, f)
+    if body.gender is not None:
+        values["gender"] = body.gender
+    for f in ("height_cm", "job_title", "relationship_goal"):   # sent empty: the person cleared it
+        if f in body.model_fields_set:
+            values[f] = getattr(body, f) or None
+    if values.get("relationship_goal") and values["relationship_goal"] not in GOALS:
+        raise HTTPException(400, f"relationship_goal must be one of {list(GOALS)}")
+    if user.app == "dating" and values.get("job_title"):
+        values["job_title"], hidden = mask_contacts(values["job_title"].strip())
+        if hidden:
+            note = "Phone numbers, emails and handles are hidden from profiles."
     if body.ai_simulation_enabled is not None:
         values["ai_simulation_enabled"] = body.ai_simulation_enabled
     if body.languages is not None:
-        values["languages"] = set(x.strip() for x in body.languages if x.strip())
+        values["languages"] = {mask_contacts(x.strip()[:30])[0] for x in body.languages[:15] if x.strip()}
     if body.activity_slugs is not None:
         allowed = {a["slug"] for a in catalogue.for_app(user.app)}
         bad = [x for x in body.activity_slugs if x not in allowed]
         if bad:
             raise HTTPException(400, f"Unknown activities: {bad}")
-        if user.app == "dating" and len(body.activity_slugs) > 5:
-            raise HTTPException(400, "Pick up to 5 activities")
+        if user.app == "dating" and len(body.activity_slugs) > MAX_DATING_ACTIVITIES:
+            raise HTTPException(400, f"Pick up to {MAX_DATING_ACTIVITIES} activities")
         values["activity_slugs"] = set(body.activity_slugs)
     lat, lon = body.lat, body.lon
     if body.city_id is not None:
@@ -210,17 +246,36 @@ def update_profile(body: ProfileIn, user: CurrentUser = Depends(current_user)):
     return out
 
 
+async def _photo_from(file: UploadFile) -> tuple[bytes, str, int]:
+    data = await file.read(MAX_PHOTO_BYTES + 1)
+    if len(data) > MAX_PHOTO_BYTES:
+        raise HTTPException(400, "Photos must be under 6 MB")
+    try:
+        return await run_in_threadpool(images.clean, data)
+    except ValueError:
+        raise HTTPException(400, "Use a JPG, PNG or WebP photo")
+
+
+def _ask_team(app_name: str, what: str, every_minutes: int = 60) -> None:
+    """Dating: an email to our team that something waits in Admin. Waiting photos and selfies: at most one an hour."""
+    if app_name != "dating":
+        return
+    try:
+        s, t, key = get_store(), now(), f"team:{what}"
+        if every_minutes and s.select("contact_rate", {"sender": key}, ranges=[("created_at", ">", t - dt.timedelta(minutes=every_minutes))]):
+            return
+        s.insert("contact_rate", {"sender": key, "created_at": t}, ttl=86400)
+        jobs.enqueue("email.team", {"app": app_name, "what": what})   # the auth service sends it
+    except Exception:
+        log.exception("could not tell the team about %s", what)
+
+
 @app.post("/profiles/me/photos")
 async def upload_photo(position: int = Form(...), file: UploadFile = File(...),
                        user: CurrentUser = Depends(current_user)):
     if not 0 <= position <= 8:
         raise HTTPException(400, "Position must be 0 to 8")
-    data = await file.read(MAX_PHOTO_BYTES + 1)
-    if len(data) > MAX_PHOTO_BYTES:
-        raise HTTPException(400, "Photos must be under 6 MB")
-    ext = next((e for magic, e in ALLOWED_IMAGE.items() if data.startswith(magic)), None)
-    if ext is None or (ext == "webp" and data[8:12] != b"WEBP"):
-        raise HTTPException(400, "Use a JPG, PNG or WebP photo")
+    data, ext, looks = await _photo_from(file)
     photo_id = new_id()
     key = f"{user.user_id}/{photo_id}.{ext}"
     path = os.path.join(settings.media_dir, key)
@@ -228,10 +283,16 @@ async def upload_photo(position: int = Form(...), file: UploadFile = File(...),
     with open(path, "wb") as f:
         f.write(data)
     s = get_store()
+    old = s.get("photos_by_user", {"user_id": user.user_id, "position": position})
     s.insert("photos_by_user", {"user_id": user.user_id, "position": position, "photo_id": photo_id,
                                 "storage_key": key, "created_at": now(),
                                 # dating photos show to others only after an admin approves them (Admin → Photo checks)
-                                "status": "pending" if user.app == "dating" else "approved"})
+                                "status": "pending" if user.app == "dating" else "approved", "phash": looks})
+    if user.app == "dating":
+        s.insert("photos_by_phash", {"phash": looks, "photo_id": photo_id, "user_id": user.user_id})
+        _ask_team(user.app, "photo")
+    if old:
+        _remove_photo_file(s, old)
     _drop_stale_badge(user)
     p = s.get("profiles", {"user_id": user.user_id})
     _reindex(p, p)
@@ -244,14 +305,20 @@ def delete_photo(position: int, user: CurrentUser = Depends(current_user)):
     row = s.get("photos_by_user", {"user_id": user.user_id, "position": position})
     if row:
         s.delete("photos_by_user", {"user_id": user.user_id, "position": position})
-        try:
-            os.remove(os.path.join(settings.media_dir, row["storage_key"]))
-        except OSError:
-            pass
+        _remove_photo_file(s, row)
     _drop_stale_badge(user)
     p = s.get("profiles", {"user_id": user.user_id})
     _reindex(p, p)
     return {"photos": _photos(user.user_id)}
+
+
+def _remove_photo_file(s, row: dict) -> None:
+    if row.get("phash") is not None:
+        s.delete("photos_by_phash", {"phash": row["phash"], "photo_id": row["photo_id"]})
+    try:
+        os.remove(os.path.join(settings.media_dir, row["storage_key"]))
+    except OSError:
+        pass
 
 
 def _drop_stale_badge(user: CurrentUser) -> None:
@@ -289,7 +356,9 @@ def admin_photos(admin: CurrentUser = Depends(require_admin)):
         if u.get("app") != admin.app or u.get("status") not in (None, "active"):
             continue
         p = s.get("profiles", {"user_id": r["user_id"]}) or {}
-        out.append({"user_id": str(r["user_id"]), "photo_id": str(r["photo_id"]), "url": media_url(r["storage_key"]),
+        same = {x["user_id"] for x in s.select("photos_by_phash", {"phash": r["phash"]})} - {r["user_id"]} if r.get("phash") is not None else set()
+        out.append({"same_photo": sorted((s.get("profiles", {"user_id": x}) or {}).get("display_name") or "Someone" for x in same),   # also on these accounts
+                    "user_id": str(r["user_id"]), "photo_id": str(r["photo_id"]), "url": media_url(r["storage_key"]),
                     "created_at": r["created_at"].isoformat() if r["created_at"] else None,
                     "display_name": p.get("display_name"), "is_verified": bool(p.get("is_verified")),
                     "approved_photos": [x for x in _photos(r["user_id"]) if x["status"] == "approved"]})
@@ -361,9 +430,12 @@ def public_profile(user_id: uuid.UUID, user: CurrentUser = Depends(current_user)
     if user_id in _blocked_ids(user.user_id):
         raise HTTPException(404, "Profile not found")
     p = get_store().get("profiles", {"user_id": user_id})
-    if not p or p["app"] != user.app:
+    if not p or p["app"] != user.app or (user.app == "dating" and not _app_status_ok(user_id)):
         raise HTTPException(404, "Profile not found")
     out = summary(p)
+    if user.app == "dating":
+        for k in ("birth_year", "is_fake", "ai_simulation_enabled"):
+            del out[k]
     out["photos"] = [x for x in _photos(user_id) if x["status"] == "approved"]
     return out
 
@@ -372,20 +444,24 @@ def public_profile(user_id: uuid.UUID, user: CurrentUser = Depends(current_user)
 
 CHALLENGES = ["turn your head left", "turn your head right", "blink twice", "smile", "touch your ear",
               "show a thumbs up", "look up"]
+POSE_SECONDS = 1800
 
 
 @app.get("/verification/challenge")
 def challenge(user: CurrentUser = Depends(current_user)):
-    return {"challenge": ", then ".join(random.sample(CHALLENGES, 2))}
+    return {"challenge": _poses(user.user_id)[0]}
+
+
+def _poses(user_id) -> list[str]:
+    """The pose asked of this person now, and the one before it. Worked out from a secret, so the browser can't choose it."""
+    turn = int(now().timestamp() // POSE_SECONDS)
+    return [", then ".join(random.Random(hash_secret(f"pose:{user_id}:{t}")).sample(CHALLENGES, 2)) for t in (turn, turn - 1)]
 
 
 @app.post("/verification/selfie")
 async def submit_selfie(challenge: str = Form(...), file: UploadFile = File(...),
                         user: CurrentUser = Depends(current_user)):
-    data = await file.read(MAX_PHOTO_BYTES + 1)
-    ext = next((e for magic, e in ALLOWED_IMAGE.items() if data.startswith(magic)), None)
-    if ext is None or len(data) > MAX_PHOTO_BYTES:
-        raise HTTPException(400, "Use a JPG, PNG or WebP photo under 6 MB")
+    data, ext, _ = await _photo_from(file)
     vid = new_id()
     key = f"private/{user.user_id}/{vid}.{ext}"
     path = os.path.join(settings.media_dir, key)
@@ -394,10 +470,12 @@ async def submit_selfie(challenge: str = Form(...), file: UploadFile = File(...)
         f.write(data)
     s, t = get_store(), now()
     s.insert("verifications_by_user", {"user_id": user.user_id, "created_at": t, "verification_id": vid,
-                                       "kind": "selfie", "evidence_key": key, "challenge": challenge[:120],
+                                       "kind": "selfie", "evidence_key": key,
+                                       "challenge": challenge if challenge in (poses := _poses(user.user_id)) else poses[0],
                                        "status": "pending"})
     s.insert("verification_queue", {"status": "pending", "day": t.date(), "created_at": t,
                                     "verification_id": vid, "user_id": user.user_id, "kind": "selfie"})
+    _ask_team(user.app, "selfie")
     return {"status": "pending"}
 
 
@@ -479,9 +557,16 @@ def block(body: BlockIn, user: CurrentUser = Depends(current_user)):
     if body.user_id == user.user_id:
         raise HTTPException(400, "You can't block yourself")
     s = get_store()
+    if not s.get("users", {"user_id": body.user_id}):
+        raise HTTPException(404, "Person not found")
     s.insert("blocks_by_blocker", {"blocker_id": user.user_id, "blocked_id": body.user_id, "created_at": now()})
     s.insert("blocks_by_blocked", {"blocked_id": body.user_id, "blocker_id": user.user_id})
-    # close any chat between the two
+    # end the match (dating) and close any chat between the two
+    if user.app == "dating":
+        try:
+            internal.post(settings.match_url, "/internal/matches/end-between", {"a": str(user.user_id), "b": str(body.user_id)})
+        except HTTPException:
+            pass   # every list and call checks the block itself
     try:
         internal.post(settings.chat_url, "/internal/conversations/close-between",
                       {"a": str(user.user_id), "b": str(body.user_id)})
@@ -511,10 +596,13 @@ REASONS = {"sos", "fake_profile", "harassment", "inappropriate_photos", "asked_f
            "underage", "safety_threat", "spam", "no_show", "other"}
 
 
+REPORTS_PER_DAY = 20
+
+
 class ReportIn(BaseModel):
     reported_id: uuid.UUID
-    context_type: str = "profile"
-    context_id: str | None = None
+    context_type: str = Field("profile", max_length=30)
+    context_id: str | None = Field(None, max_length=80)
     reason: str
     details: str | None = Field(default=None, max_length=1000)
 
@@ -524,6 +612,14 @@ def report(body: ReportIn, user: CurrentUser = Depends(current_user)):
     if body.reason not in REASONS:
         raise HTTPException(400, f"Reason must be one of {sorted(REASONS)}")
     s, t, rid = get_store(), now(), new_id()
+    if body.reported_id == user.user_id:
+        raise HTTPException(400, "You can't report yourself")
+    if _app_of(body.reported_id) != user.app:
+        raise HTTPException(404, "Person not found")
+    sent = {"sender": f"report:{user.user_id}"}
+    if len(s.select("contact_rate", sent, ranges=[("created_at", ">", t - dt.timedelta(days=1))])) >= REPORTS_PER_DAY:
+        raise HTTPException(429, "You have sent many reports today. We are looking at them. If you are in danger, call 112.")
+    s.insert("contact_rate", {**sent, "created_at": t}, ttl=86400)
     row = {"report_id": rid, "reporter_id": user.user_id, "reported_id": body.reported_id,
            "context_type": body.context_type, "context_id": body.context_id, "reason": body.reason,
            "details": body.details, "status": "open", "created_at": t}
@@ -532,6 +628,7 @@ def report(body: ReportIn, user: CurrentUser = Depends(current_user)):
                                    "reported_id": body.reported_id, "reason": body.reason})
     s.insert("reports_by_reported", {"reported_id": body.reported_id, "created_at": t, "report_id": rid,
                                      "reason": body.reason})
+    _ask_team(user.app, "report", every_minutes=0)
     return {"report_id": str(rid), "status": "open"}
 
 
@@ -542,7 +639,7 @@ def internal_profile(user_id: uuid.UUID):
     p = get_store().get("profiles", {"user_id": user_id})
     if not p:
         raise HTTPException(404, "No profile")
-    out = summary(p)
+    out = {**summary(p), "active": _app_status_ok(user_id)}
     out["lat"], out["lon"], out["geohash5"] = p.get("lat"), p.get("lon"), p.get("geohash5")
     return out
 
@@ -557,7 +654,7 @@ def internal_batch(body: Ids):
     for i in body.ids[:200]:
         p = s.get("profiles", {"user_id": i})
         if p:
-            out[str(i)] = summary(p)
+            out[str(i)] = {**summary(p), "active": _app_status_ok(i)}
     return out
 
 
@@ -594,10 +691,7 @@ def internal_erase(user_id: uuid.UUID):
     p = s.get("profiles", {"user_id": user_id})
     for row in s.select("photos_by_user", {"user_id": user_id}):
         s.delete("photos_by_user", {"user_id": user_id, "position": row["position"]})
-        try:
-            os.remove(os.path.join(settings.media_dir, row["storage_key"]))
-        except OSError:
-            pass
+        _remove_photo_file(s, row)
     for v in s.select("verifications_by_user", {"user_id": user_id}):   # a selfie nobody decided on yet
         if v.get("evidence_key"):
             s.update("verifications_by_user", {"user_id": user_id, "created_at": v["created_at"], "verification_id": v["verification_id"]},

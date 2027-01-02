@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS users (
   status text,
   created_at timestamptz,
   last_active_at timestamptz,
+  terms_accepted_at timestamptz,
   _expires_at timestamptz,
   CONSTRAINT users_pkey PRIMARY KEY (user_id)
 );
@@ -48,6 +49,7 @@ ALTER TABLE users ALTER COLUMN is_fake SET NOT NULL;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS status text;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at timestamptz;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS last_active_at timestamptz;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_accepted_at timestamptz;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS _expires_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS users_by_email (

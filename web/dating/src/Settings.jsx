@@ -43,11 +43,30 @@ export default function Settings() {
         <div className="row"><button disabled={act.busy || !form}>Save</button>{saved && <span className="ok">Saved</span>}</div>
         <Err>{act.error}</Err>
       </form>
+      <Blocked />
       <div className="card stack">
         <h2>Account</h2>
         <p className="muted small">Safety tips: meet in public the first time, tell a friend where you're going, and never send money to someone you met here.</p>
         <button className="danger" onClick={deleteAccount} disabled={act.busy}>Delete my account</button>
       </div>
+    </div>
+  )
+}
+
+function Blocked() {
+  const [rows, err, reload] = useLoad(() => get('/safety/blocks'))
+  const act = useAction()
+  return (
+    <div className="card stack">
+      <h2>Blocked people</h2>
+      {err ? <Err>{err}</Err> : !rows ? <Loading /> : rows.length === 0 ? <p className="muted small">You haven't blocked anyone.</p> : rows.map((p) => (
+        <div className="spread" key={p.user_id}>
+          <span>{p.display_name || 'Someone'}</span>
+          <button type="button" className="ghost small" disabled={act.busy} onClick={() => act.run(async () => { await del(`/safety/blocks/${p.user_id}`); reload() })}>Unblock</button>
+        </div>
+      ))}
+      <p className="muted small">After unblocking you can see each other again, but an old match doesn't come back.</p>
+      <Err>{act.error}</Err>
     </div>
   )
 }

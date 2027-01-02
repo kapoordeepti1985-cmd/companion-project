@@ -21,12 +21,12 @@ export function SafetyButton({ userId, name, contextType = 'profile', contextId,
     e.preventDefault()
     run(async () => {
       await post('/safety/reports', { reported_id: userId, reason, details: details || null, context_type: contextType, context_id: contextId || null })
-      if (alsoBlock) await post('/safety/blocks', { blocked_id: userId })
+      if (alsoBlock) await post('/safety/blocks', { user_id: userId })
       setDone(alsoBlock ? `Thanks. We'll review it, and you won't see ${name} again.` : "Thanks. We'll review it.")
     })
   }
   const blockOnly = () => run(async () => {
-    await post('/safety/blocks', { blocked_id: userId })
+    await post('/safety/blocks', { user_id: userId })
     setDone(`You won't see ${name} again, and they can't message you.`)
   })
   const close = () => { setOpen(false); if (done && alsoBlock) onBlocked?.(); setDone(null) }

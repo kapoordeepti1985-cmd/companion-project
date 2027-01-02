@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS users (
   is_fake            boolean,       -- true = test/sample account, false = real person (set at sign-up; admins can change)
   status             text,          -- 'active' | 'paused' | 'suspended' | 'banned' | 'deleted'
   created_at         timestamp,
-  last_active_at     timestamp
+  last_active_at     timestamp,
+  terms_accepted_at  timestamp      -- dating: when they ticked the terms and the privacy policy
 );
 
 CREATE TABLE IF NOT EXISTS users_by_email (

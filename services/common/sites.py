@@ -24,6 +24,7 @@ import time
 from fastapi import HTTPException
 
 from . import request_context
+from .config import settings
 
 MAIN = "main"
 KEY_RE = re.compile(r"^[a-z][a-z0-9_]{1,30}$")
@@ -87,7 +88,7 @@ def site_for_host(host: str) -> str:
 def allowed_domain(domain: str) -> bool:
     """For Caddy: HTTPS certificates only for addresses added in Admin, and the main website's own (MAIN_DOMAINS)."""
     d = normalise(domain)
-    if d and d in {normalise(x) for x in os.environ.get("MAIN_DOMAINS", "").split(",") if x.strip()}:
+    if d and d in {normalise(x) for x in f"{os.environ.get('MAIN_DOMAINS', '')},{settings.dating_host}".split(",") if x.strip()}:
         return True
     return any(r.get("active") is not False and d in (r.get("domains") or ()) for r in rows().values())
 

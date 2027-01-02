@@ -36,7 +36,7 @@ export const site = {
       ['Privacy by default', 'Your exact location, email and phone number are never shown to other members.'],
       ['Honest about what we are', 'We are a small team building something new. When we get it wrong, tell us and we will fix it.'],
     ],
-    team: 'Spark is built by [company name], a small team based in Noida, Uttar Pradesh. [Add a line about the founders here.]',
+    team: 'Spark is built by [company name], a small team based in Noida, Uttar Pradesh.',
   },
 
   contact: {
@@ -53,7 +53,7 @@ export const site = {
     groups: [
       { title: 'Before you meet', items: ['Chat on Spark for a while first. Keep your number private until you trust them.', 'Do a video call. Spark lets you call once you both turn it on.', 'Everyone you see here has passed a selfie check, but still be careful with profiles that have one photo or no bio.', 'Never send money, gift cards or OTPs to someone you met online, whatever the story.'] },
       { title: 'On the date', items: ['Meet in a busy public place, like a cafe, mall or popular market.', 'Tell a friend where you are going and who with, and check in with them.', 'Get there and back on your own. Do not accept a ride home on a first date.', 'Keep an eye on your drink and stay in control of how much you have.'] },
-      { title: 'If something feels wrong', items: ['You can leave at any time. You do not owe anyone an explanation.', 'Block and report them on Spark. It takes one tap.', 'If you feel in danger, call 112. Women can also call 181.', 'Keep screenshots of messages if you plan to go to the police.'] },
+      { title: 'If something feels wrong', items: ['You can leave at any time. You do not owe anyone an explanation.', 'Block and report them on Spark: the button is on every profile and chat.', 'If you feel in danger, call 112. Women can also call 181.', 'Keep screenshots of messages if you plan to go to the police.'] },
       { title: 'Watch out for scams', items: ['Someone who quickly moves the chat to WhatsApp or Telegram.', 'Talk of investments, crypto, trading apps or "guaranteed returns".', 'Sudden emergencies that need money: hospital bills, customs fees, a stuck parcel.', 'Refusing every video call or always having a broken camera.'] },
     ],
   },
@@ -128,5 +128,8 @@ export const site = {
 site.legal = legalPages({
   brand: site.brand,
   what: 'your likes, passes and matches',
+  keep: 'We keep your data while your account is open. When we delete your account, your profile, photos, likes, matches and chats are removed. The email, date of birth and gender you registered with are locked away for 180 days, as the Information Technology Rules, 2021 require, and then deleted. Reports about safety are kept without your name.',
+  urgent: 'Photos or videos that show a person naked, in a sexual act or impersonated (also edited or AI-made ones), shared without consent, are removed within 2 hours of a complaint. Content that a court or the government orders us to remove is taken down within 3 hours. Other content that breaks the law or our rules is acted on within 36 hours.',
+  deleted: 'Your profile, photos, likes, matches and chats are removed for both people. The email, date of birth and gender you registered with are locked away for 180 days, as the law requires, and then deleted.',
   deleteSteps: 'Sign in, open Settings and press Delete my account. Your account is deactivated straight away and our team deletes it, usually within 7 days. We email you when it is done.',
 })
