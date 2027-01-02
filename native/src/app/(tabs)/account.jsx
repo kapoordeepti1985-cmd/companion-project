@@ -9,6 +9,7 @@ import LangPick from '../../ui/LangPick.jsx'
 export default function Account() {
   const user = useUser()
   const me = useLoad('/helpers/me')
+  const police = useLoad('/helpers/me/police').data   // only where the server asks for it
   const act = useAction()
   if (!user) return null
   const t = me.data?.trust
@@ -28,6 +29,7 @@ export default function Account() {
       <Card style={{ paddingVertical: 2 }}>
         <LinkRow icon="account-check-outline" title="My photo and checks" sub="Selfie check, address, password" onPress={() => router.push('/profile')} />
         {me.data?.profile && <LinkRow icon="card-account-details-outline" title={payOnline() ? 'ID, PAN and bank account' : 'ID and PAN'} onPress={() => router.push('/papers')} />}
+        {me.data?.profile && police?.required && <LinkRow icon="shield-check-outline" title="Police check" onPress={() => router.push('/police')} />}
         {payOnline() && <LinkRow icon="wallet-outline" title="Wallet" onPress={() => router.push('/wallet')} />}
         <LinkRow icon="star-outline" title="Ratings" onPress={() => router.push('/ratings')} />
         {feature('visit_plans') && <LinkRow icon="calendar-sync-outline" title="Regular visits" onPress={() => router.push('/regular-visits')} />}
