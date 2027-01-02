@@ -29,7 +29,7 @@ this). Not in it yet: an iPhone that was tried, and paying online: with that swi
   run checks the picture the server got.
 - **The camera** (`src/ui/GuidedCamera.jsx`) has the website's oval and card frame and looks at each photo with the website's own
   checks (`web/companion/src/camera/look.js`), on the phone. Hints while you aim are only on the website. Photos of a visit use the phone's camera app.
-  Keep `barcodeScannerEnabled: false` in `app.config.cjs`: Google's readers would change the answers under Data safety.
+  Google's barcode and document readers are left out of it (`plainCamera` in `app.config.cjs`): they would change the answers under Data safety.
 - **Privacy policy and terms** are the website's own text (`web/companion/src/site.js`), packed into the app. After a change there,
   the app needs an update too.
 

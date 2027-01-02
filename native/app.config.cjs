@@ -2,7 +2,7 @@
 const api = process.env.SAATHI_API || 'https://mera-saathi.com'
 const STORE_VERSION = 41   // Google Play: every upload needs a higher number (the webview app before it ended at 36)
 const store = process.env.SAATHI_STORE === '1'   // the app in the stores; otherwise "Saathi Native Test", which sits next to it
-const { withAndroidManifest } = require('expo/config-plugins')
+const { withAndroidManifest, withGradleProperties } = require('expo/config-plugins')
 // a phone without a camera or GPS may install it too
 const optional = (c) => withAndroidManifest(c, (m) => {
   const all = (m.modResults.manifest['uses-feature'] ||= [])
@@ -10,6 +10,13 @@ const optional = (c) => withAndroidManifest(c, (m) => {
     if (!all.some((f) => f.$['android:name'] === name)) all.push({ $: { 'android:name': name, 'android:required': 'false' } })
   }
   return m
+})
+// expo-camera without Google's barcode and document readers: they would send Google usage data. Works only while expo-camera is built
+// from its source (package.json, expo.autolinking): the ready-made one has them inside. native.yml checks the result.
+const plainCamera = (c) => withGradleProperties(c, (g) => {
+  const key = 'expo.camera.document-scanner-enabled'
+  g.modResults = [...g.modResults.filter((p) => p.key !== key), { type: 'property', key, value: 'false' }]
+  return g
 })
 module.exports = {
   name: store ? 'Saathi' : 'Saathi Native Test',
@@ -34,11 +41,12 @@ module.exports = {
   web: { bundler: 'metro', output: 'single' },
   plugins: [
     optional,
+    plainCamera,
     'expo-router',
     ['expo-splash-screen', { image: './assets/splash.png', imageWidth: 130, backgroundColor: '#ffffff' }],
     ['expo-location', { locationWhenInUsePermission: 'Saathi sends your location to our team only when you press SOS.' }],
     ['expo-image-picker', { cameraPermission: 'For your selfie check, your ID photos and photos of a visit.', photosPermission: 'To send a photo you choose.', microphonePermission: false }],
-    // no microphone, and without Google's barcode and document readers, which would come with it and send Google usage data
+    // no microphone; see plainCamera above
     ['expo-camera', { cameraPermission: 'For your selfie check, your ID photos and photos of a visit.', microphonePermission: false, recordAudioAndroid: false, barcodeScannerEnabled: false }],
     ...(api.startsWith('http://') ? [['expo-build-properties', { android: { usesCleartextTraffic: true } }]] : []),
   ],

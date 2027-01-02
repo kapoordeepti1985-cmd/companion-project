@@ -53,6 +53,8 @@ jobs:
             cp app/build/outputs/bundle/release/app-release.aab ../out/saathi-store-unsigned.aab
             zip -q -d ../out/saathi-store-unsigned.aab 'META-INF/*'   # the build's own test signature
             cp $(find app/build/intermediates/merged_manifest -name AndroidManifest.xml | grep -i release | head -1) ../out/manifest.xml
+            # Google's Data safety answers depend on these not being in the app
+            ! grep -E 'RECORD_AUDIO|AD_ID|com\.google\.mlkit\.[a-z.]*internal' ../out/manifest.xml || { echo "The app got a permission or a Google reader it must not have"; exit 1; }
             ls -l ../out; exit 0
           fi
           arch=${{ matrix.what == 'to-try' && 'arm64-v8a,armeabi-v7a' || 'x86_64' }}
