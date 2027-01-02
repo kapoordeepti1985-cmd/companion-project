@@ -15,12 +15,11 @@ from common.security import CurrentUser, require_admin
 from common.store import get_store
 from common.web import now
 
-from . import checks, kyc
+from . import checks, kyc, police
 
 router = APIRouter()
 KINDS = {"id": "ID check", "face": "Face check", "police": "Police check"}
 AGAIN_AFTER = dt.timedelta(hours=24)   # emailing a whole list leaves out whoever was asked in this time
-POLICE_READY = False   # the police email waits for the owner's yes to its words: until then there is no button and nothing is sent
 KIND = "^(id|face|police)$"
 
 
@@ -41,8 +40,6 @@ def _face_state(user_id, verified: bool) -> str:
 
 
 def _police_state(user_id) -> str:
-    if not POLICE_READY:
-        return "off"
     state = next(c["state"] for c in checks.listing(user_id) if c["kind"] == "police")
     return {"passed": "done", "failed": "failed"}.get(state, "todo")
 
@@ -58,8 +55,10 @@ def listing(h: dict, verified: bool) -> list[dict]:
 
 def _payload(user_id, kind: str, note: str) -> dict:
     p = {"check": kind, "note": note.strip()}
-    if kind == "id" or (kind == "police" and features.on("helper_kyc")):   # our team needs the ID for the police check
+    if kind == "id":
         p["missing"] = kyc.state(user_id)["missing"]
+    if kind == "police":   # our team needs the ID and the addresses for it
+        p["missing"] = (kyc.state(user_id)["missing"] if features.on("helper_kyc") else []) + (["address details for the police check"] if police.missing(user_id) else [])
     return p
 
 

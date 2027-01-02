@@ -282,13 +282,15 @@ def registration_missing(user_id, h: dict | None, prof: dict | None = None) -> l
     refused without them (older versions of the app send the services alone), and the admin can approve anyone at any time.
     A selfie or papers waiting for our check count as sent; refused ones have to be sent again."""
     if not h:
-        return ["services", *(["papers"] if features.on("helper_kyc") else []), "selfie"]
+        return ["services", *(["papers"] if features.on("helper_kyc") else []), *(["police"] if features.on("helper_police") else []), "selfie"]
     if h["status"] != "pending":
         return []
-    from . import kyc
+    from . import kyc, police
     out = []
     if features.on("helper_kyc") and kyc.state(user_id)["missing"]:
         out.append("papers")
+    if police.missing(user_id):
+        out.append("police")
     if prof is None:
         prof = _names([user_id]).get(str(user_id)) or {}
     if not prof.get("is_verified"):
@@ -686,7 +688,7 @@ def remove_person(person_id: uuid.UUID, user: CurrentUser = Depends(_customer)):
 
 def erase_people(user_id) -> None:
     """The account is deleted for good. The bookings stay as records, without the visited person's details."""
-    from . import check_emails, family, kyc, plans, visits
+    from . import check_emails, family, kyc, plans, police, visits
     s = get_store()
     plans.end_all(user_id)
     family.leave_all(user_id)
@@ -702,6 +704,7 @@ def erase_people(user_id) -> None:
     for r in s.select("helper_checks", {"user_id": user_id}):
         s.delete("helper_checks", {"user_id": user_id, "kind": r["kind"]})
     kyc.erase(user_id)
+    police.erase(user_id)
     check_emails.erase(user_id)
     if s.get("helper_profiles", {"user_id": user_id}):   # the row stays for the jobs they did, without who and where
         s.update("helper_profiles", {"user_id": user_id}, {"status": "paused", "pincode": None, "city": None, "state": None,
@@ -1947,7 +1950,7 @@ def save_service(slug: str, body: ServiceIn, request: Request, admin: CurrentUse
 @router.get("/admin/helpers")
 def admin_helpers(status: str = "pending", admin: CurrentUser = Depends(require_admin)):
     """status "kyc": everyone whose ID and PAN (and bank account, while online payment is on) wait for our check, also helpers approved long ago."""
-    from . import browse, check_emails, kyc
+    from . import browse, check_emails, kyc, police
     ask = features.on("helper_kyc")
     states = {}
     rows = get_store().scan("helper_profiles", limit=20000)
@@ -1964,7 +1967,8 @@ def admin_helpers(status: str = "pending", admin: CurrentUser = Depends(require_
         p = names.get(str(h["user_id"])) or {}
         out.append({**jsonable(h), "name": p.get("display_name"), "selfie_verified": bool(p.get("is_verified")), "registration_missing": registration_missing(h["user_id"], h, p),
                     "trust": _trust(h, p), "regions": _regions(h), "availability": worktime.get(h["user_id"]), "photo_state": browse.photo_state(h), "checks": checks.listing(h["user_id"], notes=True), "checks_missing": checks.missing(h["user_id"]), "ask": check_emails.listing(h, bool(p.get("is_verified"))),
-                    "kyc": (states.get(h["user_id"]) or kyc.state(h["user_id"])) if ask else None})
+                    "kyc": (states.get(h["user_id"]) or kyc.state(h["user_id"])) if ask else None,
+                    "police": police.state(h["user_id"]) if features.on("helper_police") else None})
     out.sort(key=lambda r: r.get("applied_at") or "", reverse=True)
     out.sort(key=lambda r: bool(r["registration_missing"]))   # complete registrations first
     return out

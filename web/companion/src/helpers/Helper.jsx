@@ -20,6 +20,7 @@ import { KycCards, KycReminder } from './Kyc.jsx'
 import { CallLink, PhoneField, savePhone, StarForm, Stars, Status, VisitFor } from './Customer.jsx'
 import { ApprovalPending, PendingNotice } from './Pending.jsx'
 import { AlertsCard, ANSWERED } from './RequestAlert.jsx'
+import { PoliceCard } from './Police.jsx'
 import { Registration } from './Registration.jsx'
 import { THANKS } from './Thanks.jsx'
 import { HelperMoney } from '../Wallet.jsx'
@@ -298,7 +299,7 @@ export function HelperProfile() {
       <Err>{act.error}</Err>
     </CheckedForm>
   )
-  if (missing.length) return <Registration missing={missing} kycOn={partOn('helper_kyc')} reload={reload} form={form} />
+  if (missing.length) return <Registration missing={missing} kycOn={partOn('helper_kyc')} policeOn={partOn('helper_police')} reload={reload} form={form} />
   return (
     <div className="stack" style={{ maxWidth: 760 }}>
       <h1 style={{ margin: 0 }}>My helper profile</h1>
@@ -306,6 +307,7 @@ export function HelperProfile() {
       {money && <><HelperMoney w={money} /><Link to="/wallet">Open my wallet and withdraw →</Link></>}
       <FreeTimesCard a={d.availability} />
       <KycCards approved={p.status === 'approved'} />
+      {partOn('helper_police') && <PoliceCard />}
       {trust}
       {partOn('helper_browse') && <PhotoChoice state={d.photo_state} photo={d.trust.photo} onDone={reload} />}
       {form(() => nav(THANKS))}

@@ -51,6 +51,9 @@ FEATURES = [
      "On: a helper sends an ID (Aadhaar with the first 8 digits covered), a PAN card in the same name, and a bank account too while online payment is on. "
      "New helpers can be approved, and any helper can withdraw money, only after you checked them in Admin → Helper approvals. "
      "Off: nothing is asked and nothing is held back."),
+    ("helper_police", "new", "Police check details from helpers",
+     "On: a helper gives their father's or husband's name, both addresses, a proof of address and their consent at registration, so that "
+     "your team can apply for the police check. You see them in Admin → Helper approvals. Off: nothing is asked."),
     ("approval_checks", "new", "Checks before approving a helper",
      "On: a helper can be approved only after the selfie check and the check of their ID and PAN. "
      "Off: you can approve any helper, and Admin shows what is missing. Nobody is shown as checked who isn't, and care work still "

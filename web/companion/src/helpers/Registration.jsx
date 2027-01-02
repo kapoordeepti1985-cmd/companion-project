@@ -1,4 +1,4 @@
-// A new helper's registration: services, then ID and PAN, then a selfie. All are required. Only then does it say that the
+// A new helper's registration: services, ID and PAN, details for the police check, then a selfie. All are required. Only then does it say that the
 // details went to our team. Someone who stops halfway comes back to the open step. What is missing is decided by the server
 // (registration_missing in services/booking_service/tasks.py); the phone app uses the same list.
 import { useEffect, useRef, useState } from 'react'
@@ -7,14 +7,15 @@ import { get } from '@shared/api.js'
 import { Verification } from '@shared/Profile.jsx'
 import { Err, useAction } from '@shared/ui.jsx'
 import { KycCards } from './Kyc.jsx'
+import { PoliceCard } from './Police.jsx'
 import { THANKS } from './Thanks.jsx'
 import './kyc.css'
 
-const TITLES = { services: 'Your services', papers: 'Your ID and PAN', selfie: 'Your selfie' }
+const TITLES = { services: 'Your services', papers: 'Your ID and PAN', police: 'Police check details', selfie: 'Your selfie' }
 
 // form(done): the services form; it calls done() once it is saved.
-export function Registration({ missing, kycOn, reload, form }) {
-  const steps = ['services', ...(kycOn ? ['papers'] : []), 'selfie']
+export function Registration({ missing, kycOn, policeOn, reload, form }) {
+  const steps = ['services', ...(kycOn ? ['papers'] : []), ...(policeOn ? ['police'] : []), 'selfie']
   const [change, setChange] = useState(false)   // went back to the services
   const nav = useNavigate()
   const act = useAction()
@@ -44,6 +45,7 @@ export function Registration({ missing, kycOn, reload, form }) {
       </ol>
       {now === 'services' && form(next)}
       {now === 'papers' && <KycCards onSent={next} />}
+      {now === 'police' && <PoliceCard onSent={next} />}
       {now === 'selfie' && <Verification title="Take a selfie" text="Take a live selfie doing a pose. We compare it with your ID. Customers never see it." onSent={next} />}
       <Err>{act.error}</Err>
     </div>

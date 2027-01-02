@@ -184,6 +184,7 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
         "helper_area_open": ("Customers near you can now book", [f"Booking is open in {payload.get('district') or 'your area'}. You get a request when a customer near you needs a service you offer. The first helper to accept gets the job."], None, "success", "See tasks near you", "/"),
         "kyc_approved": ("Your ID and bank details are approved" if payload.get("bank") else "Your ID and PAN are approved", ["We checked your ID, PAN and bank account. Money you earn can now be sent to your bank." if payload.get("bank") else "We checked your ID and PAN. You don't need to add bank details: the customer pays you directly by UPI."], None, "success", "Open my helper profile", "/helper-profile"),
         "kyc_rejected": ("Please send your ID details again", [f"We couldn't accept your ID details: {payload.get('reason') or 'please check them'}", "We deleted the pictures. Please correct this and send them again from your helper profile."], None, "warn", "Send them again", "/helper-profile"),
+        "police_rejected": ("Please send your police check details again", [f"We couldn't use your details for the police check: {payload.get('reason') or 'please check them'}", "We deleted the photos. Please correct this and send them again from your helper profile."], None, "warn", "Send them again", "/helper-profile"),
         "helper_rejected": ("Your helper profile wasn't approved", ["Your helper profile wasn't approved. Write to us through the Contact page if you'd like to know more."], None, "warn", "Open the app", "/helper-profile"),
     })
     simple.update({   # the happy code
@@ -277,7 +278,7 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
                        "You don't need to get a certificate or send us one.",
                        f"We use the details in your profile for it, so please first add what is still missing: {need}." if payload.get("missing") else "We use the details in your profile for it. Our team may call you if something is unclear.",
                        *own, "If you have a question, or you don't want this check, just reply to this email."],
-                       *(("Add my ID and PAN", "/helper-profile#papers") if payload.get("missing") else ("Open my helper profile", "/helper-profile"))),
+                       *(("Add my details", "/helper-profile") if payload.get("missing") else ("Open my helper profile", "/helper-profile"))),
         }
         if payload.get("check") not in asks:
             return None

@@ -162,6 +162,7 @@ FOREIGN_KEYS = [
     ("helper_check_emails", ("user_id",), *U, "CASCADE"),
     ("helper_check_emails", ("sent_by",), *U, "SET NULL"),
     ("helper_kyc", ("user_id",), *U, "CASCADE"),
+    ("helper_police", ("user_id",), *U, "CASCADE"),
     ("helper_kyc", ("decided_by",), *U, "SET NULL"),
     ("task_photos", ("task_id",), "tasks", ("task_id",), "CASCADE"),
     ("task_alerts", ("task_id",), "tasks", ("task_id",), "CASCADE"),
@@ -240,6 +241,7 @@ CHECKS = [
     ("customer_ratings", "customer_ratings_ck", "rating BETWEEN 1 AND 5"),
     ("helper_checks", "helper_checks_ck", "status IN ('passed','failed','pending') AND kind IN ('id','address','police','references')"),
     ("helper_check_emails", "helper_check_emails_ck", "kind IN ('id','face','police')"),
+    ("helper_police", "helper_police_ck", "status IN ('sent','rejected')"),
     ("helper_kyc", "helper_kyc_ck", "status IN ('submitted','approved','rejected') AND id_type IN ('aadhaar','voter_id','driving_licence','passport') AND length(id_last4) = 4"),
     ("care_plans", "care_plans_ck", "visit_paise > 0 AND status IN ('asked','active','paused','declined','ended')"),
     ("sites", "sites_ck", "dark_mode IN ('auto','off') AND radius BETWEEN 0 AND 40 AND site_key ~ '^[a-z][a-z0-9_]{1,30}$' "

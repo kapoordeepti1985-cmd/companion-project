@@ -219,11 +219,12 @@ def test_registration_needs_services_papers_and_selfie(clients, monkeypatch):
     uid = h["user"]["user_id"]
     missing = lambda: b.get("/helpers/me", headers=H(h)).json()["registration_missing"]   # noqa: E731
     row = lambda: next(r for r in b.get("/admin/helpers?status=pending", headers=H(a)).json() if r["user_id"] == uid)   # noqa: E731
-    assert missing() == ["services", "papers", "selfie"]
+    assert missing() == ["services", "papers", "police", "selfie"]
     r = b.put("/helpers/me", headers=H(h), json={"skills": ["errands"], "pincode": "201301"})          # older apps send only this
-    assert r.status_code == 200 and r.json()["registration_missing"] == ["papers", "selfie"] == row()["registration_missing"]
-    assert b.get("/tasks/jobs/open", headers=H(h)).json()["registration_missing"] == ["papers", "selfie"]
-    assert _send(clients, h).status_code == 200 and missing() == ["selfie"]
+    assert r.status_code == 200 and r.json()["registration_missing"] == ["papers", "police", "selfie"] == row()["registration_missing"]
+    assert b.get("/tasks/jobs/open", headers=H(h)).json()["registration_missing"] == ["papers", "police", "selfie"]
+    assert _send(clients, h).status_code == 200 and missing() == ["police", "selfie"]
+    assert _police(clients, h).status_code == 200 and missing() == ["selfie"]
     selfie = lambda: p.post("/verification/selfie", headers=H(h), data={"challenge": "smile"}, files={"file": ("s.jpg", _jpg(), "image/jpeg")})   # noqa: E731
     assert selfie().status_code == 200 and missing() == [] == row()["registration_missing"]
     # refused: to be sent again
@@ -238,3 +239,44 @@ def test_registration_needs_services_papers_and_selfie(clients, monkeypatch):
     assert flags == sorted(flags)
     assert b.post(f"/admin/helpers/{uid}/decide", headers=H(a), json={"status": "approved", "badges": []}).status_code == 200
     assert missing() == []                                                                          # approved: works on, not asked
+
+
+POLICE = {"relative_name": "Ramesh Iyer", "current_address": "12 Gandhi Road, Sector 18, Noida, UP 201301", "permanent_address": "House 4, Village Rampur, Ballia, UP 277 001",
+          "proof_type": "aadhaar", "covered": "true", "agree": "true"}
+
+
+def _police(clients, h, **change):
+    return clients["booking_service"].post("/helpers/me/police", headers=H(h), data={**POLICE, **change}, files={k: ("b.jpg", _jpg("green"), "image/jpeg") for k in ("proof_file", "photo_file")})
+
+
+def test_police_check_details(clients):
+    b, a = clients["booking_service"], _admin(clients)
+    h, uid = _new(clients, "police")
+    key = {"user_id": uuid.UUID(uid)}
+    for change, words in [({"agree": "false"}, "agree"), ({"covered": "false"}, "Cover"), ({"proof_type": "letter"}, "proof"), ({"relative_name": "रमेश"}, "English"),
+                          ({"current_address": "Noida 201301"}, "current"), ({"permanent_address": "House 4, Village Rampur, Ballia"}, "pincode")]:
+        r = _police(clients, h, **change)
+        assert r.status_code == 400 and words in r.json()["detail"], r.text
+    assert _files(uid) == [] and get_store().get("helper_police", key) is None
+    assert _police(clients, h).json()["status"] == "sent" and len(_files(uid)) == 2
+    assert _police(clients, h, proof_type="voter_id", covered="false").status_code == 200 and len(_files(uid)) == 2   # replaced
+    row = get_store().get("helper_police", key)
+    assert all(row[k].startswith("enc:") for k in ("relative_name", "current_address", "permanent_address")) and row["agreed_at"]
+    url = f"/admin/helpers/{uid}/police"
+    assert b.get(url, headers=H(h)).status_code == 403 and b.get(url + "/proof").status_code == 401
+    d = b.get(url, headers=H(a)).json()
+    assert d["relative_name"] == "Ramesh Iyer" and d["permanent_address"].endswith("277 001") and d["date_of_birth"] == "1995-05-05"
+    for pic in ("proof_url", "photo_url"):
+        assert b.get(d[pic], headers=H(a)).content.startswith(b"\xff\xd8")
+    assert b.get(url + "/other", headers=H(a)).status_code == 404
+    listed = next(r for r in b.get("/admin/helpers?status=pending", headers=H(a)).json() if r["user_id"] == uid)
+    assert listed["police"]["status"] == "sent" and "Gandhi Road" not in str(listed)
+    back = lambda seen: b.post(url + "/send-back", headers=H(a), json={"seen": seen, "reason": "The photo is blurred"}).status_code   # noqa: E731
+    assert back("2020") == 409 and back(d["seen"]) == 200 and _files(uid) == []
+    mine = b.get("/helpers/me/police", headers=H(h)).json()
+    assert mine["status"] == "rejected" and "blurred" in mine["reason"] and mine["relative_name"] == "Ramesh Iyer"
+    assert "police" in b.get("/helpers/me", headers=H(h)).json()["registration_missing"]
+    assert _police(clients, h).status_code == 200
+    assert clients["auth_service"].request("DELETE", "/auth/me", headers=H(h), json={"confirm": "DELETE"}).status_code == 200
+    assert clients["auth_service"].post(f"/admin/deletion-requests/{uid}/delete", headers=H(a)).json() == {"deleted": True}
+    assert _files(uid) == [] and get_store().get("helper_police", key) is None

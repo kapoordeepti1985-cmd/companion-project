@@ -26,12 +26,13 @@ export const hiringHome = {
   steps: [
     ['Register with your email', 'We send you a code. There is no password to remember.'],
     ['Choose services, prices and regions', 'Tick the work you can do and set your price for each. Not in the list? Pick "Other" and type it. Then add the regions you can work in.'],
-    ['Add your ID, PAN, bank account and selfie', 'All of them are required to register. Our team checks them, may call you, and then approves you.'],
+    ['Add your ID, PAN, bank account, address and selfie', 'All of them are required to register. Our team checks them, may call you, and then approves you.'],
   ],
   needs: [
     ['You are 18 or older', 'Everyone who joins must be an adult.'],
     ['A mobile number and an email', 'Customers call you on your mobile. Sign-in codes and requests come by email.'],
     ['Aadhaar or another government ID, and PAN', 'We ask for a photo of your Aadhaar with the first 8 digits covered.'],
+    ['A proof of your address', 'For the police check, which our team does for you. The back of your Aadhaar is enough.'],
     ['A bank account in your own name', 'With the IFSC code, so that you can be paid.'],
   ],
   faq: [
@@ -50,8 +51,8 @@ export const hiringHome = {
     ['I want to book a helper. Can I?', 'Not yet. Booking opens area by area once enough helpers have joined. Send us a message with your pincode through the Contact page.'],
   ],
   direct: {
-    steps: { 2: ['Add your ID, PAN and selfie', 'All three are required to register. Our team checks them, may call you, and then approves you.'] },
-    needs: { 3: ['A way to take UPI payments', 'The customer pays you directly after the job. You don\'t need to give us bank details.'] },
+    steps: { 2: ['Add your ID, PAN, address and selfie', 'All of them are required to register. Our team checks them, may call you, and then approves you.'] },
+    needs: { 4: ['A way to take UPI payments', 'The customer pays you directly after the job. You don\'t need to give us bank details.'] },
     faq: {
       1: ['Does it cost anything to join?', 'No. Joining is free and there is no plan to buy. For now you also keep the full amount the customer pays. A fee may come later, and we will tell you before it starts. Never pay anyone who says they can get you in.'],
       0: ['Who can join?', 'Anyone aged 18 or over with a government ID and a PAN card in the same name. Students, homemakers, retired people and full-time workers are all welcome.'],
