@@ -56,7 +56,7 @@ The same GitHub run builds the store version: `saathi-store-unsigned.aab` in Rel
 with the upload key, which is never in this repository:
 
 ```bash
-jarsigner -keystore saathi-upload.jks -signedjar saathi-play-store-40.aab saathi-store-unsigned.aab saathi
+jarsigner -keystore saathi-upload.jks -signedjar saathi-play-store-41.aab saathi-store-unsigned.aab saathi
 ```
 
 It replaces the earlier app, which showed the website (branch `phone-app`, last version 36). `.github/workflows/native-update.yml` installs
