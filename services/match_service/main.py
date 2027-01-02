@@ -8,7 +8,7 @@ import uuid
 from fastapi import Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from common import internal
+from common import internal, sample_people
 from common.config import settings
 from common.security import CurrentUser, current_user, require_internal
 from common.store import get_store
@@ -104,7 +104,8 @@ SELECT * FROM (
   FROM profiles p
   JOIN users u ON u.user_id = p.user_id AND u.status = 'active'
   LEFT JOIN discovery_prefs d ON d.user_id = p.user_id
-  WHERE p.app = 'dating' AND p.user_id <> %(me)s AND p.is_verified
+  WHERE p.app = 'dating' AND p.user_id <> %(me)s
+    AND CASE WHEN u.email LIKE %(sample)s THEN %(samples)s ELSE p.is_verified END
     AND p.lat BETWEEN %(lat)s - %(dlat)s AND %(lat)s + %(dlat)s
     AND p.lon BETWEEN %(lon)s - %(dlon)s AND %(lon)s + %(dlon)s
     AND p.birth_year BETWEEN %(year)s - %(max_age)s AND %(year)s - %(min_age)s
@@ -128,7 +129,8 @@ def _candidates(me: dict, prefs: dict, activity: str | None) -> list[dict]:
     args = {"me": uuid.UUID(me["user_id"]), "year": dt.date.today().year, "lat": lat, "lon": lon, "km": km,
             "dlat": km / 111 + 0.01, "dlon": km / (111 * max(0.1, math.cos(math.radians(lat)))) + 0.01,
             "min_age": prefs["min_age"], "max_age": prefs["max_age"], "genders": list(prefs["genders"] or ()) or None,
-            "acts": acts or None, "my_age": me["age"], "my_gender": GENDER.get(me["gender"], me["gender"]), "spread": AGE_SPREAD}
+            "acts": acts or None, "my_age": me["age"], "my_gender": GENDER.get(me["gender"], me["gender"]), "spread": AGE_SPREAD,
+            "sample": "%@" + sample_people.DOMAIN, "samples": settings.sample_people}
     with get_store().pool.connection() as c:
         return [dict(r) for r in c.execute(FEED_SQL, args).fetchall()]
 
@@ -138,6 +140,8 @@ def feed(limit: int = Query(20, ge=1, le=50), activity: str | None = Query(None,
     me = _profile(user.user_id)
     if me.get("lat") is None:
         raise HTTPException(409, "Set your city or location on your profile first")
+    if settings.sample_people:
+        internal.post(settings.profile_url, f"/internal/sample-people/{user.user_id}", {})
     found = _candidates(me, _prefs(user.user_id, me["age"]), activity)
     mine, goal = set(me["activity_slugs"]), me.get("relationship_goal")
     for c in found:
@@ -151,7 +155,8 @@ def feed(limit: int = Query(20, ge=1, le=50), activity: str | None = Query(None,
               "liked_you": c["liked_me"], "same_goal": c["same_goal"]} for c in found if str(c["user_id"]) in profiles]
     likes, supers = _today_counts(user.user_id)
     return {"cards": cards, "can_like": bool(me["is_verified"]), "likes_left": max(0, DAILY_LIKES - likes),
-            "superlikes_left": max(0, DAILY_SUPERLIKES - supers)}
+            "superlikes_left": max(0, DAILY_SUPERLIKES - supers),
+            "asked": bool(get_store().get("discovery_prefs", {"user_id": user.user_id}))}   # False: ask who they'd like to meet first
 
 
 class SwipeIn(BaseModel):
@@ -190,6 +195,8 @@ def swipe(body: SwipeIn, user: CurrentUser = Depends(_dating)):
         note = mask_contacts(body.note)[0]
     s.insert("likes_received", {"swiped_id": body.target_id, "created_at": t, "swiper_id": user.user_id,
                                 "direction": body.direction, "note": note})
+    if settings.sample_people and sample_people.is_sample(s.get("users", {"user_id": body.target_id})):   # so a match can be tried
+        s.insert("swipes_by_swiper", {"swiper_id": body.target_id, "swiped_id": user.user_id, "direction": "like", "created_at": t})
     if not _likes(body.target_id, user.user_id):
         try:
             internal.post(settings.chat_url, "/internal/notify",

@@ -114,6 +114,8 @@ class Settings:
         # The dating website's own address, e.g. dating.example.com. Live, nobody can join it before this is set.
         self.dating_host = e("DATING_HOST", "")
         self.dating_open = not self.production or bool(self.dating_host)
+        # Sample people in Discover while testing on a computer (common/sample_people.py). Never on a live website.
+        self.sample_people = _bool("SAMPLE_PEOPLE", True) and not self.production and not self.dating_host
 
         # media
         self.media_dir = e("MEDIA_DIR", os.path.join(os.path.dirname(__file__), "..", "data", "media"))

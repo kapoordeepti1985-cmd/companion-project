@@ -4,6 +4,7 @@ import { del, get, post } from '@shared/api.js'
 import { SafetyButton } from '@shared/Safety.jsx'
 import { Err, Loading, Modal, useLoad } from '@shared/ui.jsx'
 import Person, { GOAL } from './Person.jsx'
+import Start from './Start.jsx'
 
 export default function Discover() {
   const [feed, err, reload, setFeed] = useLoad(() => get('/discovery/feed?limit=20'))
@@ -14,6 +15,8 @@ export default function Discover() {
   const [open, setOpen] = useState(null)
   const nav = useNavigate()
 
+  const needPlace = !!err?.startsWith('Set your city')
+  if (needPlace || (feed && !feed.asked)) return <Start key={needPlace} needPlace={needPlace} onDone={reload} />
   if (err) return <Err>{err.includes('location') || err.includes('Profile') ? <>{err} <Link to="/profile">Finish your profile</Link></> : err}</Err>
   if (!feed) return <Loading what="Finding people near you" />
   const cards = feed.cards

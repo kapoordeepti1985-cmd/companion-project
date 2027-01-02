@@ -2,7 +2,7 @@
 
 Two web apps that share eight Python microservices and one PostgreSQL database:
 
-- **Desire Dooze (dating app):** profiles with photos, swipe to like or pass, matches, live chat, and video calls once both people turn them on.
+- **Desire Dooze (dating app):** profiles with photos, swipe to like or pass, matches, live chat, and video calls once both people turn them on. While testing (not with `APP_ENV=production` or a `DATING_HOST`), Discover adds ten drawn people marked "(sample)" near whoever opens it; `SAMPLE_PEOPLE=false` in `.env` turns them off.
 - **Saathi (companion app):** browse verified companions by city and service, book a time slot, pay online through Razorpay, chat with the companion, check in and out on the day, reviews, and payouts to the companion.
 
 Everything uses free software. There are no paid APIs: sign-in codes go by any SMTP server, video calls use WebRTC with a free STUN server, and payments go through Razorpay (fees apply per payment).

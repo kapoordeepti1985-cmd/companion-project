@@ -15,7 +15,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from common import audit, catalogue, geo, images, inbox, internal, jobs, pincodes, sample_data
+from common import audit, catalogue, geo, images, inbox, internal, jobs, pincodes, sample_data, sample_people
 from common.config import settings
 from common.security import CurrentUser, current_user, current_user_for_files, hash_secret, require_admin, require_internal
 from common.site_settings import APPS, site_settings as site_settings_of
@@ -656,6 +656,26 @@ def internal_batch(body: Ids):
         if p:
             out[str(i)] = {**summary(p), "active": _app_status_ok(i)}
     return out
+
+
+@app.post("/internal/sample-people/{user_id}", dependencies=[Depends(require_internal)])
+def internal_sample_people(user_id: uuid.UUID):
+    """Testing only: a few sample people near this member (common/sample_people.py)."""
+    p = get_store().get("profiles", {"user_id": user_id})
+    if not settings.sample_people or not p or p["app"] != "dating" or p.get("lat") is None:
+        return {"added": 0}
+
+    def save(owner, data):
+        key = f"{owner}/{uuid.uuid4().hex}.jpg"
+        path = os.path.join(settings.media_dir, key)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data)
+        return key
+
+    known = {a["slug"] for a in catalogue.for_app("dating")}
+    age = dt.date.today().year - (p.get("birth_year") or dt.date.today().year - 30)
+    return {"added": sample_people.ensure(get_store(), p["lat"], p["lon"], age, known, p.get("city_id"), save)}
 
 
 @app.post("/internal/site-setup", dependencies=[Depends(require_internal)])

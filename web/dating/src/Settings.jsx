@@ -3,7 +3,7 @@ import { del, get, put } from '@shared/api.js'
 import { useAuth } from '@shared/auth.jsx'
 import { Chips, Err, Loading, useAction, useLoad } from '@shared/ui.jsx'
 
-const GENDERS = [{ slug: 'woman', name: 'Women' }, { slug: 'man', name: 'Men' }, { slug: 'non-binary', name: 'Non-binary people' }, { slug: 'other', name: 'Others' }]
+export const GENDERS = [{ slug: 'woman', name: 'Women' }, { slug: 'man', name: 'Men' }, { slug: 'non-binary', name: 'Non-binary people' }, { slug: 'other', name: 'Others' }]
 
 export default function Settings() {
   const [prefs, err] = useLoad(() => get('/discovery/prefs'))

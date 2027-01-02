@@ -12,7 +12,7 @@ from starlette.websockets import WebSocketDisconnect
 from common import images, jobs
 from common.config import settings
 from common.store import get_store
-from tests.conftest import H, PNG, picture
+from tests.conftest import H, PNG, picture, sign_up
 from tests.test_dating import approve_photos, dating_admin, verify
 from tests.test_dating_safety import add_photo, member, names
 
@@ -323,3 +323,56 @@ def test_pose_comes_from_the_server(clients):
     p.post("/verification/selfie", headers=h, data={"challenge": "whatever I like"}, files={"file": ("s.png", PNG, "image/png")})
     row = next(r for r in p.get("/admin/verifications", headers=H(dating_admin(clients))).json() if r["user_id"] == uid(t))
     assert row["challenge"] == asked
+
+
+def test_sample_people_only_while_testing(clients, monkeypatch):
+    m = clients["match_service"]
+    me = sign_up(clients, "dating", "explorer@test.in", "member", "Explorer", gender="woman")
+    assert m.get("/discovery/feed", headers=H(me)).status_code == 409   # the website then asks for the location
+    place = {"lat": 15.2993, "lon": 74.1240}
+    assert clients["profile_service"].put("/profiles/me", headers=H(me), json=place).status_code == 200
+    feed = lambda: m.get("/discovery/feed?limit=50", headers=H(me)).json()["cards"]
+    assert feed() == []
+    monkeypatch.setattr(settings, "sample_people", True)
+    cards = feed()
+    assert len(cards) == 10 and len(feed()) == 10   # made once
+    clients["profile_service"].put("/profiles/me", headers=H(me), json={"lat": 15.33, "lon": 74.07})
+    assert len(feed()) == 10   # a bit further on: still the same ten
+    assert all(c["display_name"].endswith("(sample)") and not c["is_verified"] and c["km"] < 15 for c in cards)
+    assert clients["profile_service"].get(cards[0]["cover_photo"].replace(settings.public_media_base, "/media"), headers=H(me)).status_code == 200
+    add_photo(clients, me)
+    verify(clients, me)
+    assert m.post("/swipes", headers=H(me), json={"target_id": cards[0]["user_id"], "direction": "like"}).json()["matched"]
+    monkeypatch.setattr(settings, "sample_people", False)   # a live website: gone, even from a copied database
+    assert feed() == []
+
+
+@pytest.mark.parametrize("env", [{"APP_ENV": "production"}, {"DATING_HOST": "love.example.com"}])
+def test_sample_people_are_off_on_a_live_website(env, monkeypatch):
+    from common.config import Settings
+    monkeypatch.setenv("SAMPLE_PEOPLE", "true")
+    assert Settings().sample_people
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    assert not Settings().sample_people
+
+
+def test_what_you_are_interested_in_decides_who_comes_first(clients):
+    m, pr = clients["match_service"], clients["profile_service"]
+    place = {"lat": 11.0168, "lon": 76.9558}
+    def person(name, gender, lat, **kw):
+        t = ready(clients, f"{name}.fit@test.in", name, 1, gender=gender)
+        assert pr.put("/profiles/me", headers=H(t), json={"lat": lat, "lon": place["lon"], "activity_slugs": [], **kw}).status_code == 200
+        return t
+    person("Nearest", "woman", 11.02)
+    person("Likeswalks", "woman", 11.05, activity_slugs=["walks"])
+    person("Samegoal", "woman", 11.08, relationship_goal="friends")
+    person("Both", "woman", 11.10, relationship_goal="friends", activity_slugs=["walks"])
+    person("Aman", "man", 11.02, relationship_goal="friends", activity_slugs=["walks"])
+    me = person("Chooser", "man", place["lat"], relationship_goal="friends", activity_slugs=["walks"])
+    assert m.get("/discovery/feed", headers=H(me)).json()["asked"] is False
+    prefs = m.get("/discovery/prefs", headers=H(me)).json()
+    assert m.put("/discovery/prefs", headers=H(me), json={**prefs, "genders": ["woman"]}).status_code == 200
+    r = m.get("/discovery/feed", headers=H(me)).json()
+    assert r["asked"] is True
+    assert [c["display_name"] for c in r["cards"]] == ["Both", "Samegoal", "Likeswalks", "Nearest"]
