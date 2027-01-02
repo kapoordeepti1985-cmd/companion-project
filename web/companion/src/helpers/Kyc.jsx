@@ -38,7 +38,8 @@ export function KycReminder({ approved }) {
   )
 }
 
-export function KycCards({ approved }) {
+// onSent: on the registration page, which decides itself what comes next
+export function KycCards({ approved, onSent }) {
   const nav = useNavigate()
   const [k, err, reload] = useLoad(() => get('/helpers/me/kyc'))
   const [bank, bankErr, reloadBank] = useLoad(() => (payOnline() ? get('/payments/payout-account') : Promise.resolve({})))
@@ -51,6 +52,7 @@ export function KycCards({ approved }) {
   // everything is with our team now: say thank you (and what comes next)
   const saved = async () => {
     reloadBank()
+    if (onSent) { reload(); onSent(); return }
     const now = await get('/helpers/me/kyc').catch(() => null)
     if (now?.status === 'submitted' && !now.missing.length) nav(THANKS); else reload()
   }
