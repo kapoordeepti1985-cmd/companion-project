@@ -106,13 +106,19 @@ def _norm(app_name: str, email: str) -> tuple[str, str]:
     return app_name, email
 
 
-def _issue(user: dict, response: Response) -> dict:
+def _issue(user: dict, response: Response, refresh: str | None = None) -> dict:
+    """refresh: the long sign-in this person already has; without it they get a new one."""
     s = get_store()
-    refresh = new_refresh_token()
-    s.insert("sessions", {
-        "refresh_hash": hash_secret(refresh), "user_id": user["user_id"], "device_label": "web",
-        "created_at": now(), "expires_at": now() + dt.timedelta(days=settings.refresh_days),
-    }, ttl=settings.refresh_days * 86400)
+    until = {"expires_at": now() + dt.timedelta(days=settings.refresh_days)}
+    ttl = settings.refresh_days * 86400
+    if refresh is None:
+        refresh = new_refresh_token()
+        s.insert("sessions", {"refresh_hash": hash_secret(refresh), "user_id": user["user_id"], "device_label": "web",
+                              "created_at": now(), **until}, ttl=ttl)
+    # if_: someone who signed out at this very moment stays signed out
+    elif not s.update("sessions", {"refresh_hash": hash_secret(refresh)}, until, if_={"user_id": user["user_id"]}, ttl=ttl):
+        clear_auth_cookies(response)
+        raise HTTPException(401, "Sign in again")
     s.update("users", {"user_id": user["user_id"]}, {"last_active_at": now()})
     admin = user["email"] in settings.admin_emails
     access = make_access_token(user["user_id"], user["app"], user["role"], user["email"], admin)
@@ -375,17 +381,19 @@ def signup(body: Signup, response: Response):
 
 @app.post("/auth/refresh")
 def refresh(request: Request, response: Response, body: RefreshIn | None = None):
+    """Opening the app again: 30 more days on the same long sign-in. It is not replaced by a new one: a phone saves
+    cookies late and can lose the answer on a bad connection, and would then be left with one that no longer works."""
     s = get_store()
     token = (body and body.refresh_token) or request.cookies.get(REFRESH_COOKIE)
     sess = token and s.get("sessions", {"refresh_hash": hash_secret(token)})
     if not sess or sess["expires_at"] < now():
         clear_auth_cookies(response)
         raise HTTPException(401, "Sign in again")
-    s.delete("sessions", {"refresh_hash": sess["refresh_hash"]})  # rotate
     user = s.get("users", {"user_id": sess["user_id"]})
     if not user or user["status"] in ("banned", "deleted", "suspended", "deactivated"):
+        s.delete("sessions", {"refresh_hash": sess["refresh_hash"]})
         raise HTTPException(403, "This account can't sign in")
-    return _issue(user, response)
+    return _issue(user, response, token)
 
 
 @app.post("/auth/logout")
