@@ -2,7 +2,7 @@
 .kyc-todo { display: grid; gap: .5rem; justify-items: start; border-left: 4px solid var(--brand); }
 .kyc-short { max-width: 9rem; letter-spacing: .2em; }
 .kyc-line { width: 100%; border: 0; border-top: 1px solid var(--line); margin: .4rem 0; }
-.kyc-label { font-weight: 600; }
+.kyc-label { display: block; font-weight: 600; }
 .kyc-how { margin: 0; padding: .7rem .9rem; border-radius: 12px; background: color-mix(in srgb, var(--brand) 10%, transparent); }
 .kyc-pic canvas { width: 100%; max-width: 520px; height: auto; border-radius: 12px; border: 1px solid var(--line); }
 .kyc-pic canvas.draw { touch-action: none; cursor: crosshair; }
