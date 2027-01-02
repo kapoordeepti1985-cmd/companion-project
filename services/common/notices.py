@@ -273,10 +273,11 @@ def render(kind: str, payload: dict, user: dict) -> tuple[str, str, str] | None:
             "face": ("Please complete your face check", ["We need a selfie from you, so that we know the person in the profile is really you. It takes about a minute.",
                      "Open your profile, go to \"Get verified\" and press \"Start verification\". Then take a selfie in the pose you see there.",
                      *own, "Our team then looks at your selfie."], "Take my selfie", "/profile"),
-            "police": ("Please complete your police check", ["We need a police check before you can get jobs with elders, children or pets.",
-                       "Please ask for a police clearance certificate (also called a character certificate) at your local police station or on your state police website. There may be a small fee.",
-                       "When you have it, reply to this email with a clear photo or PDF of the certificate. If you already have a recent one, send that.",
-                       *own, "Our team then checks it. Questions? Just reply to this email."], None, ""),
+            "police": ("Your police check: we do it for you", [f"{brand} does the police check for you. It is needed before you can get jobs with elders, children or pets.",
+                       "You don't need to get a certificate or send us one.",
+                       f"We use the details in your profile for it, so please first add what is still missing: {need}." if payload.get("missing") else "We use the details in your profile for it. Our team may call you if something is unclear.",
+                       *own, "If you have a question, or you don't want this check, just reply to this email."],
+                       *(("Add my ID and PAN", "/helper-profile#papers") if payload.get("missing") else ("Open my helper profile", "/helper-profile"))),
         }
         if payload.get("check") not in asks:
             return None

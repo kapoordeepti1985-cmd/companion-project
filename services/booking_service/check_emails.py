@@ -1,5 +1,5 @@
-"""Admin → Helper approvals → "Ask by email": asks a helper to finish the ID check, the face check (selfie) or the
-police check. The words are in common/notices.py ("check_needed"); the helper's name is filled in there. The helper also
+"""Admin → Helper approvals → "Ask by email": asks a helper to finish the ID check or the face check
+(selfie), and tells them that our team does the police check. The words are in common/notices.py ("check_needed"); the helper's name is filled in there. The helper also
 sees it under the bell. Nobody is asked for something that is done or waits for our own look."""
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from . import checks, kyc
 router = APIRouter()
 KINDS = {"id": "ID check", "face": "Face check", "police": "Police check"}
 AGAIN_AFTER = dt.timedelta(hours=24)   # emailing a whole list leaves out whoever was asked in this time
+POLICE_READY = False   # the police email waits for the owner's yes to its words: until then there is no button and nothing is sent
 KIND = "^(id|face|police)$"
 
 
@@ -40,6 +41,8 @@ def _face_state(user_id, verified: bool) -> str:
 
 
 def _police_state(user_id) -> str:
+    if not POLICE_READY:
+        return "off"
     state = next(c["state"] for c in checks.listing(user_id) if c["kind"] == "police")
     return {"passed": "done", "failed": "failed"}.get(state, "todo")
 
@@ -55,7 +58,7 @@ def listing(h: dict, verified: bool) -> list[dict]:
 
 def _payload(user_id, kind: str, note: str) -> dict:
     p = {"check": kind, "note": note.strip()}
-    if kind == "id":
+    if kind == "id" or (kind == "police" and features.on("helper_kyc")):   # our team needs the ID for the police check
         p["missing"] = kyc.state(user_id)["missing"]
     return p
 
@@ -73,7 +76,7 @@ def _why_not(user_id, kind: str) -> tuple[str | None, dict | None]:
     p = s.get("profiles", {"user_id": user_id}) or {}
     row = next(r for r in listing(h, bool(p.get("is_verified"))) if r["kind"] == kind)
     return {"todo": None, "done": "Already done", "waiting": "Already sent, waiting for your check", "failed": "Recorded as not passed",
-            "off": "ID and PAN are switched off in Features"}[row["state"]], u
+            "off": "Switched off"}[row["state"]], u
 
 
 @router.get("/admin/helpers/{user_id}/check-email/{kind}")

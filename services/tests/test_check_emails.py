@@ -4,6 +4,7 @@ import uuid
 
 import pytest
 
+from booking_service import check_emails
 from common import features, jobs, mailer, notices
 from common.config import settings
 from common.store import get_store
@@ -16,6 +17,7 @@ from tests.test_tasks import _admin
 def _as_live(monkeypatch):
     monkeypatch.setattr(features, "DEFAULT", {k: k != "online_payment" for k in features.KEYS})
     features.clear_cache()
+    monkeypatch.setattr(check_emails, "POLICE_READY", True)
 
 
 @pytest.fixture
@@ -39,7 +41,7 @@ def test_each_email_has_the_name_and_says_what_to_do(clients, mails):
     h, uid = _new(clients, "ask")
     get_store().update("profiles", {"user_id": uuid.UUID(uid)}, {"is_verified": False})
     assert _states(b, a, uid) == {"id": "todo", "face": "todo", "police": "todo"}
-    for kind, words in {"id": "ID and PAN", "face": "/profile", "police": "reply to this email"}.items():
+    for kind, words in {"id": "ID and PAN", "face": "/profile", "police": "don't need to send us a certificate"}.items():
         p = b.get(f"/admin/helpers/{uid}/check-email/{kind}", headers=H(a), params={"note": "Before Friday <b>"}).json()
         assert p["to"] == "kyc-ask@test.in" and p["text"].startswith("Hi Meera,") and words in p["text"] and "Before Friday" in p["text"]
         assert _ask(b, a, kind, uid, note="Before Friday <b>").json() == {"sent": [uid], "skipped": []}
@@ -98,3 +100,11 @@ def test_nothing_is_left_of_a_deleted_account(clients, mails):
     assert get_store().select("helper_check_emails", key)
     assert clients["auth_service"].delete(f"/admin/users/{uid}", headers=H(a)).status_code == 200
     assert not get_store().select("helper_check_emails", key)
+
+
+def test_no_police_email_before_its_words_are_agreed(clients, mails, monkeypatch):
+    monkeypatch.setattr(check_emails, "POLICE_READY", False)
+    b, a = clients["booking_service"], _admin(clients)
+    _, uid = _new(clients, "nopolice")
+    assert _states(b, a, uid) == {"id": "todo", "face": "done", "police": "off"}
+    assert not _ask(b, a, "police", uid, again=True).json()["sent"] and not mails
