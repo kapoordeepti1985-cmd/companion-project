@@ -9,6 +9,7 @@ import { Paper, Picture } from './Kyc.jsx'
 import './kyc.css'
 
 const NO_PIN = 'Write the full address with its 6-digit pincode.'
+const CARDS = ['aadhaar', 'voter_id', 'driving_licence', 'passport']   // these fit the camera's card frame; the others are whole pages
 const full = (a) => a.trim().length >= 15 && /(^|\D)[1-9]\d{2} ?\d{3}(?!\d)/.test(a)
 
 export function PoliceCard({ onSent }) {
@@ -57,8 +58,8 @@ function PoliceForm({ d, onSaved }) {
       <label className="row kyc-agree"><input type="checkbox" checked={f.same} onChange={(e) => setF({ ...f, same: e.target.checked })} /><span>My permanent address is the same</span></label>
       {!f.same && <label data-check="permanent">Permanent address<textarea required rows={3} maxLength={400} value={f.permanent_address} onChange={set('permanent_address')} placeholder="House number, street or village, district, state and pincode" /></label>}
       <label>Proof of address<select value={f.proof_type} onChange={(e) => { setF({ ...f, proof_type: e.target.value }); setPic(null) }}>{Object.entries(d.proof_types).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-      <Picture key={f.proof_type} name="proof" label="Photo of the side with your address" cover={aadhaar} onChange={setPic} />
-      <Picture name="face" label="A clear photo of your face, like a passport photo" onChange={setFace} />
+      <Picture key={f.proof_type} name="proof" label="Photo of the side with your address" cover={aadhaar} shape={CARDS.includes(f.proof_type) ? 'card' : 'paper'} onChange={setPic} />
+      <Picture name="face" label="A clear photo of your face, like a passport photo" shape="face" onChange={setFace} />
       <div data-check="agree-police"><label className="row kyc-agree"><input type="checkbox" checked={f.agree} onChange={(e) => setF({ ...f, agree: e.target.checked })} /><span>I agree that your team gives these details, my ID and my photo to the police to check my record. You delete them when my account is deleted for good.</span></label></div>
       <div><button disabled={act.busy}>{act.busy ? 'Sending…' : 'Send my details'}</button></div>
       <Err>{act.error}</Err>

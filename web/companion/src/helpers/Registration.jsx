@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import { get } from '@shared/api.js'
 import { Verification } from '@shared/Profile.jsx'
 import { Err, useAction } from '@shared/ui.jsx'
+import GuidedCamera from '../camera/GuidedCamera.jsx'
 import { KycCards } from './Kyc.jsx'
 import { PoliceCard } from './Police.jsx'
 import { THANKS } from './Thanks.jsx'
@@ -46,7 +47,7 @@ export function Registration({ missing, kycOn, policeOn, reload, form }) {
       {now === 'services' && form(next)}
       {now === 'papers' && <KycCards onSent={next} />}
       {now === 'police' && <PoliceCard onSent={next} />}
-      {now === 'selfie' && <Verification title="Take a selfie" text="Take a live selfie doing a pose. We compare it with your ID. Customers never see it." onSent={next} />}
+      {now === 'selfie' && <Verification title="Take a selfie" text="Take a live selfie doing a pose. We compare it with your ID. Customers never see it." onSent={next} Camera={GuidedCamera} />}
       <Err>{act.error}</Err>
     </div>
   )

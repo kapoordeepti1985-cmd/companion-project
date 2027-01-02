@@ -1,6 +1,6 @@
 // The customer's account: the dashboard (welcome, numbers, latest bookings), all bookings, every payment, ratings and the
 // profile. Every number comes from the customer's own bookings and payments. One booking is TaskDetail in Customer.jsx.
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { del, get, getAuth, put, setAuth, upload } from '@shared/api.js'
 import { PasswordCard, useAuth } from '@shared/auth.jsx'
@@ -10,6 +10,7 @@ import { howLong, phoneText, rupees, when } from '@shared/format.js'
 import { CheckedForm } from '@shared/form.jsx'
 import { PincodeInput } from '@shared/pincode.jsx'
 import { Avatar, Err, Loading, useAction, useLoad } from '@shared/ui.jsx'
+import GuidedCamera from '../camera/GuidedCamera.jsx'
 import { partOn } from './Care.jsx'
 import { servicePhoto } from './content.js'
 import { PhoneField, RateHelper, savePhone, Stars, Status } from './Customer.jsx'
@@ -212,7 +213,7 @@ export function CustomerProfile() {
   const [saved, setSaved] = useState(false)
   const act = useAction()
   const photo = useAction()
-  const file = useRef(null)
+  const [camera, setCamera] = useState(false)
   if (err) return <Err>{err}</Err>
   if (!me) return <Loading />
   const base = { name: me.display_name || '', phone: phoneText(user.phone), pincode: user.pincode || '', address: user.address_line || '' }
@@ -231,10 +232,7 @@ export function CustomerProfile() {
     })
   }
   const pic = me.photos?.[0]
-  const change = (e) => {
-    const picked = e.target.files[0]; e.target.value = ''
-    if (picked) photo.run(async () => { await upload('/profiles/me/photos', { position: pic?.position ?? 0, file: picked }); reload() })
-  }
+  const change = (file) => photo.run(async () => { await upload('/profiles/me/photos', { position: pic?.position ?? 0, file }); setCamera(false); reload() })
   return (
     <div className="ac ac-narrow">
       <h1>My profile</h1>
@@ -242,12 +240,12 @@ export function CustomerProfile() {
         <Avatar src={pic?.url} name={me.display_name} size={84} />
         <div><b>{me.display_name}</b><span className="muted">{user.email}</span>
           <div className="row">
-            <button type="button" className="ghost small" disabled={photo.busy} onClick={() => file.current.click()}>{photo.busy ? 'Please wait…' : pic ? 'Change photo' : 'Add a photo'}</button>
+            <button type="button" className="ghost small" disabled={photo.busy} onClick={() => setCamera(true)}>{photo.busy ? 'Please wait…' : pic ? 'Change photo' : 'Add a photo'}</button>
             {pic && <button type="button" className="ghost small" disabled={photo.busy} onClick={() => photo.run(async () => { await del(`/profiles/me/photos/${pic.position}`); reload() })}>Remove</button>}
           </div>
           <Err>{photo.error}</Err>
         </div>
-        <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={change} />
+        {camera && <GuidedCamera shape="face" title="Your photo" busy={photo.busy} error={photo.error} onPhoto={change} onClose={() => setCamera(false)} />}
       </div>
       <CheckedForm className="card stack" onSubmit={save}>
         <h2>Edit profile</h2>

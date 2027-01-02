@@ -17,7 +17,8 @@ const PREFER_LABEL = Object.fromEntries(PREFERS)
 const helpersOnly = () => appName() === 'companion' && brandSettings().features?.companion_listing === false
 const ROLE_LABEL = { seeker: 'Book companions', companion: 'Companion', member: 'Member' }
 
-export default function ProfileEditor() {
+// Camera: an own camera screen for photos of a face (Saathi's is companion/src/camera/GuidedCamera.jsx)
+export default function ProfileEditor({ Camera }) {
   const app = appName()
   const { user } = useAuth()
   const [me, err, reload] = useLoad(() => get('/profiles/me'))
@@ -29,6 +30,7 @@ export default function ProfileEditor() {
   const photo = useAction()
   const [saved, setSaved] = useState(false)
   const fileInput = useRef(null)
+  const [snap, setSnap] = useState(false)
 
   if (err) return <Err>{err}</Err>
   if (!me || !cities || !acts) return <Loading />
@@ -65,8 +67,10 @@ export default function ProfileEditor() {
   const cancelEdit = () => { setForm(null); setEditing(false) }
 
   const triggerUpload = () => {
-    if (nextFreeSlot !== null && !photo.busy) fileInput.current?.click()
+    if (nextFreeSlot === null || photo.busy) return
+    if (Camera) setSnap(true); else fileInput.current?.click()
   }
+  const addPhoto = (file) => photo.run(async () => { await upload('/profiles/me/photos', { position: nextFreeSlot, file }); setSnap(false); reload() })
 
   const submit = (e) => {
     e.preventDefault()
@@ -111,8 +115,9 @@ export default function ProfileEditor() {
       <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" hidden
         onChange={(e) => {
           const file = e.target.files[0]; e.target.value = ''
-          if (file && nextFreeSlot !== null) photo.run(async () => { await upload('/profiles/me/photos', { position: nextFreeSlot, file }); reload() })
+          if (file && nextFreeSlot !== null) addPhoto(file)
         }} />
+      {snap && <Camera shape="face" title="Your photo" busy={photo.busy} error={photo.error} onPhoto={addPhoto} onClose={() => setSnap(false)} />}
 
       {/* Hero banner card */}
       <div className="pf-hero">
@@ -310,7 +315,7 @@ export default function ProfileEditor() {
         {/* Side column */}
         <div className="stack">
           <ProfileClicksCard />
-          <Verification verified={me.is_verified} />
+          <Verification verified={me.is_verified} Camera={Camera} />
           <AddressCard />
           <PasswordCard />
           {app === 'companion' && <DeleteAccount />}
@@ -350,7 +355,7 @@ function ProfileClicksCard() {
 }
 
 // title, text, onSent: on a helper's registration page (helpers/Registration.jsx)
-export function Verification({ verified, title = 'Get verified', text, onSent }) {
+export function Verification({ verified, title = 'Get verified', text, onSent, Camera }) {
   const [state, err, reload] = useLoad(() => get('/verification/me'))
   const [challenge, setChallenge] = useState(null)
   const [camera, setCamera] = useState(false)
@@ -379,7 +384,8 @@ export function Verification({ verified, title = 'Get verified', text, onSent })
           }} />
         </>
       )}
-      {camera && <SelfieCamera pose={challenge} busy={act.busy} onClose={() => setCamera(false)} onSend={send}
+      {camera && Camera && <Camera shape="selfie" title="Take a selfie" pose={challenge} busy={act.busy} error={act.error} onPhoto={send} onClose={() => setCamera(false)} />}
+      {camera && !Camera && <SelfieCamera pose={challenge} busy={act.busy} onClose={() => setCamera(false)} onSend={send}
         onNoCamera={() => { setCamera(false); input.current.click() }} />}
       <Err>{err || act.error}</Err>
     </div>
