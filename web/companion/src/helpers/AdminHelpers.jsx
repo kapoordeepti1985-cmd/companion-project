@@ -277,6 +277,7 @@ function HelperRow({ h, badgeable, act, reload }) {
         <span>📍 {h.city} {h.pincode}</span>{h.regions?.filter((r) => r.pincode !== h.pincode).map((r) => <span key={r.pincode}>Also works in {r.district} {r.pincode}</span>)}{h.college && <span>🎓 {h.college}</span>}
         <span>{h.tasks_done || 0} tasks · ⭐ {h.trust?.rating ?? '–'}</span>{h.no_shows > 0 && <span>⚠️ Didn't come: {h.no_shows}</span>}
       </div>
+      {h.registration_missing?.length > 0 && <p className="small warn" style={{ margin: 0 }}>📝 <b>Registration not finished.</b> The helper still has to send: {h.registration_missing.map((x) => ({ papers: payOnline() ? 'ID, PAN and bank account' : 'ID and PAN', selfie: 'selfie' }[x])).join(', ')}.{!approvalChecks() && ' You can still approve them.'}</p>}
       <p className="small" style={{ margin: 0 }}>Skills: {(h.skills || []).join(', ').replaceAll('_', ' ') || 'none from our list'}</p>
       {h.other_service && <p className="small warn" style={{ margin: 0 }}>Other service they can do: <b>{h.other_service}</b>. To offer it, add it in Services &amp; prices; then the helper can tick it.{!(h.skills || []).length && ' They picked none of our services, so they get no jobs until then.'}</p>}
       {h.about && <p className="small muted" style={{ margin: 0 }}>{h.about}</p>}

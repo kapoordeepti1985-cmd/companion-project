@@ -209,3 +209,32 @@ def test_admin_can_approve_before_the_checks(clients, monkeypatch):
     row = next(r for r in b.get("/admin/helpers?status=approved", headers=H(a)).json() if r["user_id"] == uid)
     assert row["selfie_verified"] is False and row["kyc"]["status"] == "none" and not row["trust"]["selfie_verified"]
     assert row["trust"]["checks"] == [] and row["badges"] in ([], None) and count() == before + 1
+
+
+def test_registration_needs_services_papers_and_selfie(clients, monkeypatch):
+    monkeypatch.setattr(features, "DEFAULT", {k: k not in ("approval_checks", "online_payment") for k in features.KEYS})
+    features.clear_cache()
+    b, p, a = clients["booking_service"], clients["profile_service"], _admin(clients)
+    h = sign_up(clients, "companion", "kyc-steps@test.in", "companion", "Steps")
+    uid = h["user"]["user_id"]
+    missing = lambda: b.get("/helpers/me", headers=H(h)).json()["registration_missing"]   # noqa: E731
+    row = lambda: next(r for r in b.get("/admin/helpers?status=pending", headers=H(a)).json() if r["user_id"] == uid)   # noqa: E731
+    assert missing() == ["services", "papers", "selfie"]
+    r = b.put("/helpers/me", headers=H(h), json={"skills": ["errands"], "pincode": "201301"})          # older apps send only this
+    assert r.status_code == 200 and r.json()["registration_missing"] == ["papers", "selfie"] == row()["registration_missing"]
+    assert b.get("/tasks/jobs/open", headers=H(h)).json()["registration_missing"] == ["papers", "selfie"]
+    assert _send(clients, h).status_code == 200 and missing() == ["selfie"]
+    selfie = lambda: p.post("/verification/selfie", headers=H(h), data={"challenge": "smile"}, files={"file": ("s.jpg", _jpg(), "image/jpeg")})   # noqa: E731
+    assert selfie().status_code == 200 and missing() == [] == row()["registration_missing"]
+    # refused: to be sent again
+    v = get_store().select("verifications_by_user", {"user_id": uuid.UUID(uid)})[0]["verification_id"]
+    assert p.post(f"/admin/verifications/{uid}/{v}", headers=H(a), json={"approve": False, "reason": "Too dark"}).status_code == 200
+    assert missing() == ["selfie"]
+    seen = b.get(f"/admin/helpers/{uid}/kyc", headers=H(a)).json()["seen"]
+    b.post(f"/admin/helpers/{uid}/kyc/decide", headers=H(a), json={"approve": False, "seen": seen, "reason": "Blurred"})
+    assert missing() == ["papers", "selfie"]
+    # complete registrations come first, and the admin can approve anyone at any time
+    flags = [bool(r["registration_missing"]) for r in b.get("/admin/helpers?status=pending", headers=H(a)).json()]
+    assert flags == sorted(flags)
+    assert b.post(f"/admin/helpers/{uid}/decide", headers=H(a), json={"status": "approved", "badges": []}).status_code == 200
+    assert missing() == []                                                                          # approved: works on, not asked

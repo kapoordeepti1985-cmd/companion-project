@@ -242,6 +242,11 @@ Each part has its own switch in **Admin → Features**. If you switch one off, t
   also those already approved; they keep getting jobs, and withdrawals wait for the check. **Admin → Features → "Checks before
   approving a helper"** (off for now) decides whether the selfie, ID and PAN checks must be done before an approval. While it is
   off, Admin shows what is missing, and "Helpers by area" counts the approved helpers who still need the checks before booking opens.
+* **What a helper's registration needs** (`registration_missing` in `booking_service/tasks.py`, `helpers/Registration.jsx`): services,
+  ID and PAN, and a selfie, all required. The server answers what is missing in `registration_missing` (`services`, `papers`,
+  `selfie`; empty = complete), the same list for the website and the app. Until it is empty the helper sees the open step instead of
+  "Approval pending". Nothing is refused, so older app versions keep working. Admin marks these helpers "Registration not
+  finished", lists them last, and can still approve them. Helpers approved earlier are not asked.
 * **Background checks** (`booking_service/checks.py`, `helper_checks`): your team does the checks and records them in
   Admin → Helper approvals: ID, address, police, references, with the date, until when it counts and a private note. No ID
   numbers or documents are stored. Care services (every service with "Needs care clearance") go only to helpers with a passed
