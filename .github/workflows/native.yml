@@ -103,7 +103,7 @@ jobs:
           (yes || true) | sdkmanager "$img" emulator > /dev/null
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd" && mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n phone -k "$img" -d pixel_7 > /dev/null
-          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swangle_indirect -memory 4096 > emulator.log 2>&1 &
+          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -camera-back emulated -camera-front emulated -gpu swangle_indirect -memory 4096 > emulator.log 2>&1 &
           for i in $(seq 100); do
             [ "$(adb shell getprop sys.boot_completed 2>/dev/null)" = 1 ] && break
             kill -0 $! && [ $i -lt 100 ] || { tail -40 emulator.log; echo "The emulator did not start"; exit 1; }

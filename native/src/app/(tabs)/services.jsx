@@ -52,7 +52,7 @@ export default function Services() {
       keep(saved)
       setF(null); setTried(false); loadBoard()
       const next = nextStep(saved.registration_missing)
-      router.push(next ? next[3] : '/thanks')
+      router.push(next ? next[3] : saved.registration_missing?.length ? '/' : '/thanks')
     })
   }
   const groups = [...new Set(d.services.map((s) => s.category_name))]

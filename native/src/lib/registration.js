@@ -12,6 +12,6 @@ export const nextStep = (missing) => STEPS.find(([k]) => missing?.includes(k))
 
 // After a step is saved: the next open one, or the thank you page. What is behind is the home page, so "back" stops here.
 export async function goOn(me) {
-  const next = nextStep((me || await get('/helpers/me')).registration_missing)
-  router.replace(next ? next[3] : '/thanks')
+  const missing = (me || await get('/helpers/me')).registration_missing, next = nextStep(missing)
+  router.replace(next ? next[3] : missing?.length ? '/' : '/thanks')   // a step this version doesn't know: the home page says so
 }

@@ -352,8 +352,10 @@ export default {
   "Lehenga, sherwani, jewellery and gifts: a helper who knows the markets and keeps the list on track.": "लहंगा, शेरवानी, गहने और गिफ़्ट: ऐसे हेल्पर जो बाज़ार जानते हैं और सूची का ध्यान रखते हैं।",
 
   'Finish your registration': 'अपना रजिस्ट्रेशन पूरा कीजिए', 'Your services and areas': 'आपके काम और इलाके', 'Done': 'हो गया',
-  'We can check and approve you only when all three steps are done.': 'तीनों चरण पूरे होने पर ही हम जाँच करके आपको मंज़ूरी दे सकते हैं।',
+  'One more step is needed. Please update the app. Or finish on our website: sign in there with the same email.': 'एक चरण और बाकी है। कृपया ऐप अपडेट कीजिए। या हमारी वेबसाइट पर इसी ईमेल से साइन इन करके पूरा कीजिए।',
+  'We can check and approve you only when all steps are done.': 'सभी चरण पूरे होने पर ही हम जाँच करके आपको मंज़ूरी दे सकते हैं।',
   'Continue registration': 'रजिस्ट्रेशन आगे बढ़ाइए', 'Registration: step {} of {}': 'रजिस्ट्रेशन: चरण {0} / {1}', 'Registration not finished': 'रजिस्ट्रेशन अधूरा है',
   'Save and continue': 'सेव करके आगे बढ़िए',
   'Tick every service you can do and set your price. Then choose the regions and times you can work. After this we ask for your ID, your PAN and a selfie.': 'जो काम आप कर सकते हैं उन पर टिक कीजिए और अपना दाम लिखिए। फिर इलाके और समय चुनिए। इसके बाद हम आपकी ID, PAN और एक सेल्फ़ी माँगेंगे।',
+  'Send for approval': 'मंज़ूरी के लिए भेजिए',
 }

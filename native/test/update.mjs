@@ -43,11 +43,11 @@ try {
     if (r.user) { localStorage.testSignIn = 1; location.reload() }
   })()</script>`))
   adb('install', '-r', before); open(); await sleep(30000); shot('before'); console.log('version', version(), '|', screen().map((e) => e.text).filter(Boolean).join(' | ').slice(0, 600))
-  await see(words(/Approval pending|waiting for approval/i)); console.log('✓ signed in to the earlier app')
+  await see(words(/Approval pending|waiting for approval|registration/i)); console.log('✓ signed in to the earlier app')
   adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); await sleep(40000); adb('shell', 'am', 'force-stop', APP)
   adb('install', '-r', after); console.log('✓ installs over the earlier app, version', version())
-  open(); await sleep(12000); await see(words(/Approval pending|Email me a code/)); shot('after')
-  console.log(screen().some(words(/Approval pending/)) ? '✓ still signed in after the update' : '! opens, but asks to sign in once after the update')
+  open(); await sleep(12000); await see(words(/Approval pending|Finish your registration|Email me a code/)); shot('after')
+  console.log(screen().some(words(/Approval pending|Finish your registration/)) ? '✓ still signed in after the update' : '! opens, but asks to sign in once after the update')
 
   // the pictures for the Google Play page, in both languages: made-up people only
   for (const [k, v] of [['enter'], ['clock', { hhmm: '1000' }], ['battery', { level: '100', plugged: 'false' }], ['network', { wifi: 'show', level: '4', mobile: 'hide', fully: 'true' }], ['notifications', { visible: 'false' }]]) {
