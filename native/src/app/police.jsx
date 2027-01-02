@@ -30,7 +30,7 @@ export default function Police() {
   )
 }
 
-const noPin = (x) => (!/(^|\D)[1-9]\d{5}(\D|$)/.test(x) || x.trim().length < 12) && 'Please write the full address with its 6-digit pincode.'
+const noPin = (x) => (!/(^|\D)[1-9]\d{2} ?\d{3}(\D|$)/.test(x) || x.trim().length < 15) && 'Please write the full address with its 6-digit pincode.'
 function Form({ d, onSaved }) {
   const [f, setF] = useState({ relative_name: d.relative_name || '', current_address: d.current_address || '', permanent_address: d.permanent_address || '', proof_type: d.proof_type || '', agree: false })
   const [same, setSame] = useState(!!d.current_address && d.current_address === d.permanent_address)
@@ -41,7 +41,7 @@ function Form({ d, onSaved }) {
   const set = (key) => (x) => setF((v) => ({ ...v, [key]: x }))
   const aadhaar = f.proof_type === 'aadhaar'
   const bad = {
-    name: f.relative_name.trim().length < 2 && 'Please fill this in.', now: noPin(f.current_address), home: !same && noPin(f.permanent_address),
+    name: (f.relative_name.trim().length < 2 && 'Please fill this in.') || (/[^\x20-\x7e]/.test(f.relative_name) && 'Please write the name in English letters.'), now: noPin(f.current_address), home: !same && noPin(f.permanent_address),
     type: !f.proof_type && 'Please choose one.', pic: !pic && 'Add a photo of the paper.', face: !face && 'Add a photo of your face.', agree: !f.agree && 'Tick this box so that the police check can be done.',
   }
   const wrong = Object.values(bad).some(Boolean)
@@ -57,10 +57,10 @@ function Form({ d, onSaved }) {
   return (
     <>
       <Card style={{ gap: 14 }}>
-        <Field label="Father's or husband's name" value={f.relative_name} onChangeText={set('relative_name')} maxLength={120} autoCapitalize="words" autoComplete="off" error={tried && bad.name} />
-        <Field label="Where you live now" placeholder="House, street, area, city and pincode" multiline maxLength={300} value={f.current_address} onChangeText={set('current_address')} error={tried && bad.now} />
+        <Field label="Father's or husband's name, in English" value={f.relative_name} onChangeText={set('relative_name')} maxLength={120} autoCapitalize="words" autoComplete="off" error={tried && bad.name} />
+        <Field label="Where you live now" placeholder="House, street, area, city and pincode" multiline maxLength={400} value={f.current_address} onChangeText={set('current_address')} error={tried && bad.now} />
         <Tick on={same} onPress={() => setSame(!same)}><T>My permanent address is the same</T></Tick>
-        {!same && <Field label="Permanent address" placeholder="House, street, area, city and pincode" multiline maxLength={300} value={f.permanent_address} onChangeText={set('permanent_address')} error={tried && bad.home} />}
+        {!same && <Field label="Permanent address" placeholder="House, street, area, city and pincode" multiline maxLength={400} value={f.permanent_address} onChangeText={set('permanent_address')} error={tried && bad.home} />}
       </Card>
       <Card style={{ gap: 14 }}>
         <H2>Proof of address</H2>

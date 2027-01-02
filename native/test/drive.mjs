@@ -92,7 +92,7 @@ try {
   execFileSync('python3', [join(shots, '../pictures.py'), 'make', dir])
   adb('push', join(dir, 'card.jpg'), '/sdcard/Pictures/card.jpg'); adb('shell', 'content', 'call', '--method', 'scan_volume', '--uri', 'content://media', '--arg', 'external_primary')
   adb('reverse', 'tcp:8090', 'tcp:8090')
-  const a = await people.admin(); await people.call(a, 'PUT', '/admin/features', { key: 'helper_kyc', enabled: true })   // as on the live website
+  const a = await people.admin(); await people.call(a, 'PUT', '/admin/features', { key: 'helper_kyc', enabled: true }); await people.call(a, 'PUT', '/admin/features', { key: 'helper_police', enabled: true })
   open()
   await see('Email me a code', { ms: 90000 }); await sleep(1500); shot('start')
   const mail = `ravi${Date.now()}@example.com`
@@ -111,7 +111,7 @@ try {
   await tap('Create my account', { scroll: true })
   await see('Which services do you want to provide?'); await sleep(1000); shot('services'); ok('registered')
   await tap(/Errands and shopping/, { scroll: true }); await see('Your price (₹)'); shot('service-chosen')
-  await tap('Save and continue'); await see('Registration: step 2 of 3'); ok('after the services the ID is asked for')
+  await tap('Save and continue'); await see('Registration: step 2 of 4'); ok('after the services the ID is asked for')
   open(); await see('Finish your registration', { ms: 60000 }); shot('unfinished'); ok('still signed in when the app is closed right away, and the registration goes on at the open step')
 
   await part('alerts', async () => {
@@ -137,10 +137,20 @@ try {
   await type('Name on the PAN card', 'Ravi Test', { scroll: true }); await hideKeys()
   await type('PAN number', 'ABCPK1234F', { scroll: true }); await hideKeys()
   await pick('Choose a photo', { scroll: true }); await tap(/^I agree/, { scroll: true }); shot('papers-filled')
-  await tap('Send ID and PAN', { scroll: true }); await see('Registration: step 3 of 3'); shot('papers-sent')
+  await tap('Send ID and PAN', { scroll: true }); await see('Registration: step 3 of 4'); shot('papers-sent')
   const kyc = (await people.call(a, 'GET', `/admin/helpers/${me.user_id}/kyc`)).data
   writeFileSync(join(dir, 'got.jpg'), await people.file(a, kyc.id_url))
   console.log('  ' + String(execFileSync('python3', [join(shots, '../pictures.py'), 'check', join(dir, 'got.jpg')])).trim()); ok('ID and PAN sent, with the Aadhaar number covered')
+  }, 'Finish your registration')
+  await part('police check', async () => {
+  open(); await see('Finish your registration', { ms: 60000 }); await tap('Continue registration', { scroll: true })
+  await type("Father's or husband's name, in English", 'Mohan Test', { scroll: true }); await hideKeys()
+  await type('Where you live now', 'B-14 Sector 50 Noida 201301', { scroll: true }); await hideKeys()
+  await tap('My permanent address is the same', { scroll: true })
+  await tap(/^Which paper shows your address/, { scroll: true }); await sleep(800); await tap(/Voter/i)
+  await pick('Choose a photo', { scroll: true, first: true }); await see('Take again', { scroll: true })
+  await pick('Choose a photo', { scroll: true }); await tap(/^I agree/, { scroll: true }); shot('police-filled')
+  await tap('Send the details', { scroll: true }); await see('Registration: step 4 of 4'); ok('details for the police check sent')
   }, 'Finish your registration')
   await part('selfie with the camera', async () => {
   open(); await see('Finish your registration', { ms: 60000 }); await tap('Continue registration', { scroll: true })

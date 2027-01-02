@@ -363,7 +363,7 @@ export default {
   'Our team has the police check done for you. For that we need these details.': 'पुलिस जाँच हमारी टीम करवाती है। उसके लिए यह जानकारी चाहिए।',
   'Only you and our team can use these details. Customers never see them.': 'यह जानकारी सिर्फ़ आप और हमारी टीम देख सकते हैं। ग्राहकों को यह कभी नहीं दिखती।',
   'Your details for the police check are with our team.': 'पुलिस जाँच की आपकी जानकारी हमारी टीम के पास है।',
-  "Father's or husband's name": 'पिता या पति का नाम', 'Where you live now': 'अभी आप कहाँ रहते हैं', 'House, street, area, city and pincode': 'मकान, गली, इलाका, शहर और पिनकोड',
+  "Father's or husband's name, in English": 'पिता या पति का नाम, अंग्रेज़ी में', 'Please write the name in English letters.': 'नाम अंग्रेज़ी अक्षरों में लिखिए।', 'Where you live now': 'अभी आप कहाँ रहते हैं', 'House, street, area, city and pincode': 'मकान, गली, इलाका, शहर और पिनकोड',
   'My permanent address is the same': 'मेरा स्थायी पता भी यही है', 'Permanent address': 'स्थायी पता',
   'Please write the full address with its 6-digit pincode.': 'पूरा पता 6 अंकों के पिनकोड के साथ लिखिए।',
   'Proof of address': 'पते का सबूत', 'Which paper shows your address?': 'किस कागज़ पर आपका पता है?', 'Photo of the proof of address': 'पते के सबूत की फ़ोटो', 'Add a photo of the paper.': 'कागज़ की फ़ोटो जोड़िए।',
