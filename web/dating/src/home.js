@@ -8,7 +8,7 @@ export const home = {
   sub: 'Desire Dooze matches you with people nearby who want to do the same things: coffee, a walk, a gig, street food. Like each other, chat, and make a plan.',
   ctas: [['/signin', 'Get started free'], ['/#how', 'See how it works']],
   trust: [['✅', 'Selfie verified', 'Real people, checked by our team'], ['🔒', 'Number stays private', 'Share only when you both want'], ['☕', 'Plans, not just photos', 'Match on what you want to do'], ['💸', 'Free to join', 'Swipe, match and chat free']],
-  heroPhotos: [P.coupleBoat, P.coupleCafe, P.coupleWindow],
+  heroPhotos: [P.coupleBoat, P.friendsCafe, P.coupleWindow],
   heroChips: ['☕ Coffee this Sunday?', '✓ Selfie verified', '📍 3 km away'],
   steps: [
     ['Make your profile', 'Add a few photos, a short bio and up to three things you would like to do on a first date.'],

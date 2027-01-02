@@ -26,3 +26,17 @@
 /* The name stays on one line, also on a small phone. */
 .brand-logo-text { white-space: nowrap; }
 @media (max-width: 420px) { .lp-logo .brand-logo-text, .brand .brand-logo-text { font-size: 1.05rem; } }
+/* Homepage: words on the left, the photos in full colour on the right (on a phone: photos first, words under them). */
+.lp-hero .lp-hero-media { inset: 2.6rem max(1.25rem, calc((100% - 1180px) / 2 + 1.25rem)) 2.6rem auto; width: min(46%, 560px); border-radius: 28px; overflow: hidden; box-shadow: 0 30px 70px -24px rgba(0,0,0,.7); }
+.lp-hero .lp-hero-fade { display: none; }
+.lp-hero .lp-hero-copy { max-width: min(48%, 560px); }
+.lp-hero .lp-hero-h1 { font-size: clamp(2.1rem, 4.3vw, 3.5rem); }
+.lp-hero .lp-float-0 { top: 6%; right: 6%; }
+.lp-hero .lp-float-1 { bottom: 20%; right: auto; left: 6%; }
+.lp-hero .lp-float-2 { bottom: 10%; right: 6%; }
+@media (max-width: 860px) {
+  .lp-hero { flex-direction: column; align-items: stretch; min-height: 0; }
+  .lp-hero .lp-hero-media { position: relative; inset: auto; width: auto; height: min(36vh, 340px); margin: 1rem 1.25rem 0; border-radius: 22px; }
+  .lp-hero .lp-hero-in { padding-top: 1.6rem; padding-bottom: 2.4rem; }
+  .lp-hero .lp-hero-copy { max-width: none; }
+}
